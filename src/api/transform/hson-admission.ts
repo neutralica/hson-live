@@ -1,5 +1,5 @@
 import { parse_hson } from "./parsers/parse-hson.js";
-import { scan_hson_template_segments, type HsonTemplateSlot } from "./parsers/hson-scanner.js";
+import { hson_lexical_cursor, scan_hson_template_segments, type HsonTemplateSlot } from "./parsers/hson-scanner.js";
 import { serialize_hson } from "./serializers/serialize-hson.js";
 import type { HsonCanonical } from "./transform.types.js";
 import { detach_hson_root_value } from "./utils/node-utils/detach-hson-root-value.js";
@@ -48,4 +48,23 @@ export function reconstruct_hson_interpolated_template(
 /** Substitution-free canonical admission for literal editor diagnostics. */
 export function admit_hson(strings: TemplateStringsArray): HsonCanonical {
   return admit_hson_source(reconstruct_hson_interpolated_template(strings, []).source);
+}
+
+/** A declaration slot occupies the entire source apart from reader trivia. */
+export function is_whole_declaration_slot(source: string, offset: number,
+  onTriviaError?: (error: unknown, following: boolean) => false,
+): boolean {
+  // Appending a token detects a hole still inside a line comment.
+  const before = hson_lexical_cursor(source.slice(0, offset) + "<");
+  const after = hson_lexical_cursor(source.slice(offset));
+  let following = false;
+  try {
+    before.skipTrivia();
+    following = true;
+    after.skipTrivia();
+  } catch (error) {
+    if (onTriviaError === undefined) throw error;
+    return onTriviaError(error, following);
+  }
+  return before.offset() === offset && after.peek() === "";
 }

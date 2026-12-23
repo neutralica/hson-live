@@ -226,15 +226,16 @@ test("production name recognition preserves Part ownership with quoted and escap
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   const event = 'event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}';
   for (const [name, decoded, header] of [
-    ["output", "output", " hson:part " + event],
-    ["'output'", "output", " hson:part " + event],
-    ["'output'", "output", "hson:part " + event],
-    [String.raw`'res\u0075lt'`, "result", "hson:part " + event],
-    [String.raw`'re\'sult'`, "re'sult", "// trivia\r\nhson:part " + event],
-    ["'preview'", "preview", ' title="caption"hson:part ' + event],
-    ["'preview'", "preview", " " + event + "hson:part"],
+    ["output", "output", " " + event],
+    ["'output'", "output", " " + event],
+    ["'output'", "output", event],
+    [String.raw`'res\u0075lt'`, "result", " " + event],
+    [String.raw`'re\'sult'`, "re'sult", "// trivia\r\n" + event],
+    ["'preview'", "preview", ' title="caption"' + event],
+    ["'preview'", "preview", " " + event + ' title="caption"'],
   ]) {
-    const body = '<' + name + header + ' num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
+    const head = '<hson:part:' + name;
+    const body = head + header + ' num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
     assert.doesNotThrow(() => Hson.part(literal(body)), body);
     for (const tagged of [false, true]) {
       const doc = input(body, tagged);
@@ -242,7 +243,7 @@ test("production name recognition preserves Part ownership with quoted and escap
       assert.equal(layout?.frames[0]?.tag, decoded);
       assert.equal(layout?.frames[0]?.partDefinition, true);
       assert.equal(layout?.events[0]?.complete, true);
-      assert.equal(layout?.events[0]?.scope, doc.text.indexOf("<" + name));
+      assert.equal(layout?.events[0]?.scope, doc.text.indexOf(head));
       assert.equal(layout?.events[0]?.range.start, doc.text.indexOf("<hson:event"));
       assert.ok(layout?.pairs.some(pair => pair.role === "application" && pair.close));
       assert.ok(layout?.pairs.some(pair => pair.role === "arguments" && pair.close));
@@ -287,7 +288,7 @@ test("an Event Data operand closes locally in Event, Part and Document frames", 
       const attachment = doc.text.indexOf("={<hson:event");
       if (attachment >= 0) {
         assert.equal(layout.pairs.find(pair => pair.open?.start === attachment + 1)?.close?.start, operandClose + 2);
-        assert.equal(layout.pairs.find(pair => pair.open?.start === doc.text.indexOf("<output"))?.close?.start,
+        assert.equal(layout.pairs.find(pair => pair.open?.start === doc.text.indexOf("<hson:part:output"))?.close?.start,
           body!.endsWith("/>") ? doc.text.indexOf("/>") : undefined);
       }
       const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, tagged ? undefined : "mixed", revision);
@@ -379,7 +380,7 @@ test("nested maintained choices keep the branch facts before each incomplete cut
 
 test("Event Data insertion intervals are bounded independently of physical openers", () => {
   for (const tagged of [false, true]) for (const attached of [false, true]) {
-    const prefix = attached ? "<'preview'hson:part event:move={" : "";
+    const prefix = attached ? "<hson:part:'preview' event:move={" : "";
     const suffix = attached ? ">}/>" : ">";
     const start = prefix + '<hson:event on:click :value:data=';
     const kind = attached ? "part" : "event";
@@ -451,23 +452,23 @@ test("element header observations distinguish attached and structured operands f
   const event = 'event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}';
   const rest = ' num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}" <span "inside"/>/>';
   const variants = [
-    ['style=<color "red">hson:part ' + event, ["style", "hson:part", "event:move"]],
-    ['style=<width <value 2 unit "px">> // >\r\n hson:part ' + event, ["style", "hson:part", "event:move"]],
-    ['hson:part style=<> ' + event, ["hson:part", "style", "event:move"]],
-    ['title="preview"hson:part ' + event, ["title", "hson:part", "event:move"]],
-    ['str:title=%{title} hson:part ' + event, ["str:title", "hson:part", "event:move"]],
-    ['obj:settings=?{settings} hson:part ' + event, ["obj:settings", "hson:part", "event:move"]],
-    [event + 'hson:part style=<color "red">', ["event:move", "hson:part", "style"]],
-    ['#meter .panel hson:part --size="2px" ' + event, ["id", "class", "hson:part", "--size", "event:move"]],
+    ['style=<color "red"> ' + event, ["style", "event:move"]],
+    ['style=<width <value 2 unit "px">> // >\r\n ' + event, ["style", "event:move"]],
+    ['style=<> ' + event, ["style", "event:move"]],
+    ['title="preview"' + event, ["title", "event:move"]],
+    ['str:title=%{title} ' + event, ["str:title", "event:move"]],
+    ['obj:settings=?{settings} ' + event, ["obj:settings", "event:move"]],
+    [event + 'style=<color "red">', ["event:move", "style"]],
+    ['#meter .panel --size="2px" ' + event, ["id", "class", "--size", "event:move"]],
   ] as const;
   for (const [header, names] of variants) {
-    const body = "<'output' " + header + rest;
+    const body = "<hson:part:'output' " + header + rest;
     assert.doesNotThrow(() => Hson.part(literal(body)), body);
     for (const tagged of [false, true]) {
       const doc = input(body, tagged);
       const revision = source_revision(doc);
       const [layout] = structures(revision);
-      const root = doc.text.indexOf("<'output'");
+      const root = doc.text.indexOf("<hson:part:'output'");
       const headerObservation = layout?.elementHeaders.get(root);
       assert.equal(headerObservation?.name, "output", body);
       assert.deepEqual(headerObservation?.items.map(item => item.name), [...names, "num:d"], body);
@@ -496,10 +497,10 @@ test("element header observations distinguish attached and structured operands f
   }
 
   for (const tagged of [false, true]) {
-    const body = "<'output'hson:part style=<width <value 2";
+    const body = "<hson:part:'output'style=<width <value 2";
     const doc = input(body, tagged);
     const [layout] = structures(source_revision(doc));
-    const header = layout?.elementHeaders.get(doc.text.indexOf("<'output'"));
+    const header = layout?.elementHeaders.get(doc.text.indexOf("<hson:part:'output'"));
     assert.equal(header?.items.at(-1)?.value?.form, "structured");
     assert.equal(header?.items.at(-1)?.value?.end, undefined);
     assert.equal(header?.contentStart, undefined);
@@ -612,14 +613,14 @@ test("protected literal recovery keeps physical owners separate from grammar", (
   const part = '<hson:part:main ';
   const event = part + 'event:move={<hson:event on:click ';
   const cases = [
-    [event + ':packet:data= ' + opaque + ' >}/>',['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
-    [event + ':packet:data= ' + opaque + ' {[1,2]}>}/>', ['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
-    [event + ':packet:data= ' + opaque + ' <nested 4> >}/>', ['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
-    [event + ':packet:data= {' + opaque + '} >}', ['<main','={<hson:event','<hson:event',':data= {'], [undefined,'>}', ' >}', '} >}']],
-    [event + ':packet:data= ' + opaque + ' }/>', ['<main','={<hson:event','<hson:event'], ['/>',undefined,undefined]],
-    [event + '{local:RUN(' + opaque + ')}>}/>', ['<main','={<hson:event','<hson:event','{local:', 'RUN('], ['/>','}/>','>}/>','}>}/>',')}>}/>']],
-    [part + 'num:d=?{local:SELECT(' + opaque + ') OR 0}/>', ['<main','?{local:','SELECT('], ['/>','}/>',') OR 0}']],
-    [part + 'num:d=?{local:SELECT(' + opaque + ' }/>', ['<main','?{local:','SELECT('], ['/>',undefined,undefined]],
+    [event + ':packet:data= ' + opaque + ' >}/>',['<hson:part:main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
+    [event + ':packet:data= ' + opaque + ' {[1,2]}>}/>', ['<hson:part:main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
+    [event + ':packet:data= ' + opaque + ' <nested 4> >}/>', ['<hson:part:main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
+    [event + ':packet:data= {' + opaque + '} >}', ['<hson:part:main','={<hson:event','<hson:event',':data= {'], [undefined,'>}', ' >}', '} >}']],
+    [event + ':packet:data= ' + opaque + ' }/>', ['<hson:part:main','={<hson:event','<hson:event'], ['/>',undefined,undefined]],
+    [event + '{local:RUN(' + opaque + ')}>}/>', ['<hson:part:main','={<hson:event','<hson:event','{local:', 'RUN('], ['/>','}/>','>}/>','}>}/>',')}>}/>']],
+    [part + 'num:d=?{local:SELECT(' + opaque + ') OR 0}/>', ['<hson:part:main','?{local:','SELECT('], ['/>','}/>',') OR 0}']],
+    [part + 'num:d=?{local:SELECT(' + opaque + ' }/>', ['<hson:part:main','?{local:','SELECT('], ['/>',undefined,undefined]],
   ] as const;
   for (const [body, opens, closes] of cases) {
     const doc = input(body, true);
@@ -640,7 +641,7 @@ test("protected literal recovery keeps physical owners separate from grammar", (
       const closer = closes[index];
       const closeDelta = closer === '>}' || closer === ' >}' ? 1 : 0;
       assert.equal(pair.close?.start, closer === undefined ? undefined : origin + body.lastIndexOf(closer) + closeDelta, body);
-      if (marker !== '<main') assert.equal(pair.evidence, closer === undefined ? "unknown" : "physical", body);
+      if (marker !== '<hson:part:main') assert.equal(pair.evidence, closer === undefined ? "unknown" : "physical", body);
     }
     assert.ok(layout.events.every(child => child.range.end <= start && !child.complete), body);
     assert.ok(layout.applications.every(({origin,source}) => source.close === undefined && origin + source.end! <= start), body);
@@ -789,7 +790,7 @@ test("presentation roles own raw nested quotes and retain a later Event across C
     for (const prefix of ["", ...(tagged ? ['${suffix}'] : [])]) {
       const read = '?{settings «"a»}"» OR ?{settings «back» OR "a\\"b"}}';
       const literal = '"😀 ' + prefix + "\r\n  " + read + '"';
-      const body = "<svg\r\n aria-label=" + literal + ' #last hson:part event:move={' + M + '}/>';
+      const body = "<hson:part:svg\r\n aria-label=" + literal + ' #last event:move={' + M + '}/>';
       const doc = input(body, tagged);
       const revision = source_revision(doc);
       const [layout] = structures(revision);
@@ -818,9 +819,9 @@ test("an unfinished embedded literal leaves later closers unconfirmed", () => {
       const [layout] = structures(source_revision(doc));
       assert.ok(layout);
       assert.ok(layout.headers.every(header => header.name !== "hi"));
-      assert.ok(layout.references.every(ref => ref.end <= doc.text.indexOf("<div") + end));
+      assert.ok(layout.references.every(ref => ref.end <= doc.text.indexOf("<hson:part:div") + end));
       assert.ok(layout.pairs.every(pair => pair.evidence !== "reader"
-        || pair.close!.end <= doc.text.indexOf("<div") + end));
+        || pair.close!.end <= doc.text.indexOf("<hson:part:div") + end));
       assert.equal(layout.events.length, 0);
     }
   }

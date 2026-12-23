@@ -90,7 +90,7 @@ check("maintained reference navigation pairs while Query and Part source are inc
     ["part", '<hson:part:div .panel --distance="calc(?{track |})"/>', "[", "«", "»"],
     ["document", '<svg <circle cx=?{deckData |}/>', "[", undefined, undefined],
     ["document", '<hson-part lib:at=parts/x :slide:data=?{deckData|/>', "[", "«", "»"],
-    ["document", '<//tag\np hson:part data:slide=//input\n?{deckData |', "[", "«", "»"],
+    ["document", '<//tag\nhson:part:p data:slide=//input\n?{deckData |', "[", "«", "»"],
     ["document", '<hson:part:p <hson-part :value:num="?{deckData |}"/>/>', "[", "[", ""],
     ["document", '<p "literal ?{deckData |}"/>', "[", "[", ""],
     ["document", '<hson:part:p "literal \\u003f{deckData |}"/>', "[", "[", ""],
@@ -1445,8 +1445,8 @@ check("ED10-C1 retains all twelve Document and Part recovery witnesses", () => {
   const options = { insertSpaces: true, tabSize: 2 };
   const file = "/workspace/recovery.ts";
   for (const kind of ["document", "part"] as const) for (const [name, suffix, verdict, innerClose, middleClose] of shapes) {
-    const marker = kind === "part" ? " hson:part" : "";
-    const body = '<main' + marker + ' <middle <span ' + suffix;
+    const marker = kind === "part" ? "hson:part:" : "";
+    const body = '<' + marker + 'main <middle <span ' + suffix;
     const text = authored(body, kind);
     const label = kind + " " + name;
     const admission = () => runInNewContext("Hson." + kind + "`" + body + "`", { Hson, OPAQUE: 123 });
@@ -1510,9 +1510,9 @@ check("interrupted element endings keep subsequent edits tentative across nested
     ({ start: at, end: at + 1, beforeCursor: typed, afterCursor: "" });
 
   for (const kind of ["document", "part"] as const) for (const header of ambiguous) {
-    const marker = kind === "part" ? " hson:part" : "";
+    const marker = kind === "part" ? "hson:part:" : "";
     // Exercise a neighboring reader-owned sibling and two dependent closes.
-    const body = '<main' + marker + ' <middle <span ' + header + ' ' + sibling
+    const body = '<' + marker + 'main <middle <span ' + header + ' ' + sibling
       + '\n          />\n        />';
     const text = authored(body, kind);
     const evidence = structural_editing_evidence(file, "typescript", text);
@@ -1734,7 +1734,7 @@ check("Part layout keeps maintained HTML, SVG and CSS and forwarded operands thr
   assert.ok(formatted.includes('\r\n        title="first\r\n   exact ${OPAQUE}\r\n   last"'));
   assert.ok(formatted.includes("\r\n    <svg .meter"));
   assert.ok(formatted.includes("\r\n    <hson-part lib:at=leaf :packet:obj=^{packet} :rate:num=^{rate}/>"));
-  const start = formatted.indexOf("<'section'");
+  const start = formatted.indexOf("<hson:part:section");
   assert.equal(admit(formatted.slice(start, -2)), original);
   assert.equal(format(formatted, true, 4), formatted);
   const evidence = structural_editing_evidence("/workspace/layout.ts", "typescript", formatted);

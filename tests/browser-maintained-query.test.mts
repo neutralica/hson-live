@@ -158,7 +158,8 @@ test("inline Query OR selects the first present value in rich and linked evaluat
 
 test("linked Document text proves the entire authored choice and agrees with its rich updates", async () => {
   const source = '<main <hson-part lib:at=parts/status :state=?{visitor «current» OR ?{visitor «previous» OR "Offline"}}/>/>';
-  const part = document_authoring.parse('<hson:part:output id="status" str:state=%{state} "^{state}"/>');
+  const { css, ...part } = document_authoring.parse('<hson:part:output id="status" str:state=%{state} "^{state}"/>');
+  assert.equal(css, undefined);
   const definitions = {
     visitor: {json: {previous: "Before"}},
     parts: {parts: {status: {document: '<hson:part:output id="status" str:state=%{state} "^{state}"/>'}}},
@@ -170,7 +171,9 @@ test("linked Document text proves the entire authored choice and agrees with its
       const root = admit_projected_value(local);
       return (reference: {path: readonly (string | number)[]}) => ordered_projected_value_at(root, reference.path);
     };
-    const composed = document_authoring.compose("page", document_authoring.parse(source), () => part, read({previous: "Before"}));
+    const { css, ...document } = document_authoring.parse(source);
+    assert.equal(css, undefined);
+    const composed = document_authoring.compose("page", document, () => part, read({previous: "Before"}));
     const from = '?{visitor «current» OR ?{visitor «previous» OR "Offline"}}';
     const options = {local: "visitor", queries: {}};
     assert.throws(() => compileBrowserMaintained(composed, {...options, uses: [{id: "status", from: '?{visitor «current» OR "A different fallback"}'}]}), /consequence/i);

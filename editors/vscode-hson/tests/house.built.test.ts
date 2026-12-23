@@ -186,7 +186,7 @@ async function run() {
     }
     for (const [needle, type] of [['hson:', 'hsonDeclaration'], ['data:', 'hsonReceiving'], ['part:', 'hsonDirective'],
       ['for:', 'hsonIteration'], ['per:', 'hsonIteration'], ['title=', 'hsonProperty']] as const) {
-      const start = text.indexOf(needle);
+      const start = text.indexOf(needle === "part:" ? "part:optional" : needle);
       assert.equal(at(start)?.type, type);
       assert.equal(at(start + needle.length - 1)?.type, needle === 'hson:' ? 'hsonPartDeclarationColon' : needle.endsWith(':') ? 'hsonColon' : 'hsonOperator');
     }

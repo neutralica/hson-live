@@ -651,8 +651,9 @@ const eventPart = { document: Hson.document`<hson:part:button event:click/>`,
 const unvalidatedEvent: HsonEventSource = eventText;
 // @ts-expect-error Event sources and Document sources have separate brands.
 const eventDocument: HsonAuthored = authoredEvent;
+const interpolatedEvent: HsonEventSource = Hson.event`${authoredEvent}`;
+void interpolatedEvent;
 // @hson-expect-error HSON_TAGGED_TEMPLATE_REQUIRED
-// @ts-expect-error Event templates are substitution-free.
 Hson.event`<hson:event on:click {local:${"RUN"}}>`;
 void [eventPart, unvalidatedEvent, eventDocument];
 

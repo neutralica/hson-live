@@ -437,7 +437,7 @@
         parts: { parts: { control: { document: '<hson:part:button id="control" data:slide=%{slide} event:move event:down/>',
           events: { move: move.replace('num:offset=-0', 'data:selectedSlide=^{slide} str:note=^{slide.note?} num:offset=-0')
             .replace("'offset' ^{offset}", "'slide' ^{selectedSlide} 'note' ^{note?} 'offset' ^{offset}"), down } } } },
-        page: { document: '<main <hson-part lib:at=parts/control :slide:data="<index -0>"/>/>' },
+        page: { document: '<main <hson-part lib:at=parts/control :slide:data={<index -0>}/>/>' },
       });
       const seen = [], failures = [];
       composed.actions.define("move", ({ subject, event }, data) => { seen.push([subject.dom.el(), event, data]); }, { args: { required: true } });
@@ -1224,7 +1224,7 @@
         parts: { access: "private", parts: { slide: { document: '<hson:part:button id="host-control" data:slide=%{slide} event:run/>',
           events: { run: `<hson:event ${selector} ${keys ? "window" : "document"} capture preventDefault stopImmediateProp num:x=^{${coordinate}} data:selectedSlide=^{slide} num:offset=-0${keyboardFields}
             {host:move(<'x' ^{x} 'slide' ^{selectedSlide} 'offset' ^{offset}${keyboardArgs}>)}>` } } } },
-        page: { access: "shared", document: '<hson-part lib:at=parts/slide :slide:data="<index -0>"/>' },
+        page: { access: "shared", document: '<hson-part lib:at=parts/slide :slide:data={<index -0>}/>' },
       }, {
         authorizeProjection: ({ requested }) => requested,
       });

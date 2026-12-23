@@ -6,7 +6,7 @@ import { independent_event_operand_issues, parse_named_document_event } from "..
 import * as messages from "./diagnostic-messages.js";
 import { qualify_mixed_part_literal, admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source, schema_interpolation_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
-import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
+import { HSON_TAGGED_TEMPLATE_REQUIRED, is_whole_declaration_slot } from "../../../src/api/transform/hson-admission.js";
 import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { reject_portable_quid_tokens } from "../../../src/api/transform/parsers/parse-hson-source.js";
 import { parse_authored_document_library, register_document_quad_declaration } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
@@ -187,17 +187,34 @@ export function diagnose_schema_interpolation(source: InterpolatedEmbeddedHsonTe
 export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, literalQuadsOnly = false,
   site = interpolation_site(source, source.fileName),
 ): readonly DocumentDiagnosticSpec[] {
-  if (source.authoringKind === "event" || source.authoringKind === "query") return [{
-    message: `Hson.${source.authoringKind} requires a substitution-free tagged template.`,
-    range: source.substitutionRanges[0]!, source: "Hson", code: HSON_TAGGED_TEMPLATE_REQUIRED,
-    precision: "exact", related: [],
-  }];
   if (source.authoringKind === "schema") return literalQuadsOnly ? [] : diagnose_schema_interpolation(source, site);
   const literal = site.literals[0]!;
   const preview = scan_hson_template_segments(
     site.literals.map(part => part.raw),
     site.expressions.map(() => "x"),
   );
+  if (source.authoringKind === "event" || source.authoringKind === "query") {
+    const range = source.substitutionRanges[0]!;
+    const slot = preview.slots[0];
+    const failure: DocumentDiagnosticSpec = {
+      message: `Hson.${source.authoringKind} requires literal source or one whole declaration.`,
+      range, source: "Hson", code: HSON_TAGGED_TEMPLATE_REQUIRED, precision: "exact", related: [],
+    };
+    if (slot === undefined || preview.slots.length !== 1) return [failure];
+    if (site.literals.some(part => part.raw.includes("\\"))) {
+      const escapeRanges = hson_tagged_escape_ranges(source)
+        .filter(error => site.literals.some(part => part.range.start <= error.start && error.end <= part.range.end));
+      if (escapeRanges.length > 0) {
+        return escapeRanges.map(range => ({ ...failure, range, message: "Invalid Hson tagged template escape." }));
+      }
+    }
+    let triviaIssue: DocumentDiagnosticSpec | undefined;
+    const whole = is_whole_declaration_slot(preview.source, slot.offset, (error, following) => {
+      triviaIssue = diagnostic(error, following ? site.literals[1]! : literal, range, source.authoringKind);
+      return false;
+    });
+    return whole ? [] : [triviaIssue ?? failure];
+  }
   const mapPreview = (index: number): HostSourceRange | undefined => {
     let offset = 0;
     for (const part of site.literals) {

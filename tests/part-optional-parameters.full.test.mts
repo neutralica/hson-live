@@ -14,6 +14,11 @@ import { enumerate_livemap_issued_quids } from "../src/api/livemap/livemap.ident
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
 import { test } from "node:test";
 
+function parseUnstyledCompositionSource(document: string) {
+  const { css, ...source } = parse_authored_document_library(document);
+  assert.equal(css, undefined);
+  return source;
+}
 async function checkAcceptance() {
   const part = (document: string, stylesheet?: string) => ({ document, ...(stylesheet === undefined ? {} : { stylesheet }) });
   const fixture = (document: string) => hsonLiveMap.create({ components: { parts: { x: part(document) } } });
@@ -120,9 +125,9 @@ async function checkAcceptance() {
       const selected = operand === "" ? "" : "<'selection' ^{selection?}>";
       const event = parse_part_event(`<hson:event on:click ${local} {local:CHECK(${selected})}>`);
       const composed = expand_document_composition('page',
-        () => parse_authored_document_library(`<hson-part lib:at=components/card ${supplied}/>`),
+        () => parseUnstyledCompositionSource(`<hson-part lib:at=components/card ${supplied}/>`),
         document_composition_options(undefined), () => ({
-          ...parse_authored_document_library(`<hson:part:p ${receiver} event:go/>`),
+          ...parseUnstyledCompositionSource(`<hson:part:p ${receiver} event:go/>`),
           events: new Map([['go', event]]),
         }));
       const [interaction] = composed.interactions;
@@ -202,9 +207,9 @@ async function checkAcceptance() {
         const invocation = map.parts.components.x.write();
         map.admit({ page: { document: invocation } });
         assert.match(map.doc.must('page').render(), /<button><\/button>/);
-        const result = expand_document_composition('page', () => parse_authored_document_library(invocation),
+        const result = expand_document_composition('page', () => parseUnstyledCompositionSource(invocation),
           document_composition_options(undefined), () => ({
-            ...parse_authored_document_library(document),
+            ...parseUnstyledCompositionSource(document),
             events: new Map([[name, parse_part_event(event)]]),
           }));
         assert.deepEqual(result.interactions.map(({ key }) => key), ['CHECK']);
@@ -254,9 +259,9 @@ async function checkAcceptance() {
     }
     map.admit({ absent: { document: map.parts.components.x.write({ step: 5, rows: [] }) } });
     assert.equal(map.doc.must('absent').render(), complete_html('<main><button>5</button></main>'));
-    const composed = expand_document_composition('page', () => parse_authored_document_library(map.parts.components.x.write({ step: -0, rows: [{ title: 'x', value: -0 }] })),
+    const composed = expand_document_composition('page', () => parseUnstyledCompositionSource(map.parts.components.x.write({ step: -0, rows: [{ title: 'x', value: -0 }] })),
       document_composition_options(undefined), (_collection, name) => ({
-        ...parse_authored_document_library(parts[name === 'leaf' ? 'leaf' : 'x'].document),
+        ...parseUnstyledCompositionSource(parts[name === 'leaf' ? 'leaf' : 'x'].document),
         ...(name === 'leaf' ? { events: new Map([["inspect", parse_part_event(parts.leaf.events.inspect)]]) } : {}),
       }));
     assert.deepEqual(composed.interactions.map(interaction =>

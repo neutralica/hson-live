@@ -89,7 +89,7 @@ test("AP-02–04 preserve independent grammar pieces across mixed, fenced and ta
 });
 
 test("AP-07 and AP-09 split outer quotation, nested keys, fallbacks, and physical host ranges", async () => {
-  const part = String.raw`<hson:part:section data:row=%{row} --amount="a ?{settings «size» OR "x\ny"} b" title="^{row.\"a b\"}" "^{row.0?}"/>`;
+  const part = String.raw`<hson:part:'section' data:row=%{row} --amount="a ?{settings «size» OR "x\ny"} b" title="^{row.\"a b\"}" "^{row.0?}"/>`;
   for (const host of ["mixed", "markdown", "ts", "tsx"] as const) {
     const input = document(part, host);
     const spans = await classified(input);

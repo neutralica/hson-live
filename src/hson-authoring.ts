@@ -1,4 +1,4 @@
-import { HSON_TAGGED_TEMPLATE_REQUIRED, reconstruct_hson_interpolated_template } from "./api/transform/hson-admission.js";
+import { HSON_TAGGED_TEMPLATE_REQUIRED, is_whole_declaration_slot, reconstruct_hson_interpolated_template } from "./api/transform/hson-admission.js";
 import { HsonDataValue, hson_data_from_value } from "./api/data/hson-data.js";
 import { admit_canonical_hson_data_value, hson_data_text_from_value } from "./api/data/hson-data-hson.js";
 import { ExactDocumentCarrier } from "./api/document/hson-document.js";
@@ -6,7 +6,7 @@ import { qualify_authored_document_source, assemble_authored_document, serialize
 import { ELEM_TAG, STR_TAG } from "./core/constants.js";
 import type { HsonNode } from "./core/types.js";
 import { parse_hson, parse_hson_interpolated_template } from "./api/transform/parsers/parse-hson.js";
-import { hson_lexical_cursor, tokenize_hson, tokenize_authored_document_library } from "./api/transform/parsers/tokenize-hson.js";
+import { tokenize_hson, tokenize_authored_document_library } from "./api/transform/parsers/tokenize-hson.js";
 import { make_leaf } from "./api/transform/parsers/parse-tokens.js";
 import { admit_hson_number } from "./core/hson-number.js";
 import { projected_value_to_hson_node } from "./core/projected-value-graph.js";
@@ -192,12 +192,7 @@ function whole_declaration_template(strings: TemplateStringsArray, substitutions
   const template = reconstruct_hson_interpolated_template(strings, substitutions);
   const candidate = substitutions[0], slot = template.slots[0];
   if (template.slots.length !== 1 || slot === undefined || typeof candidate !== "string") return template;
-  // Appending a token detects a hole still inside a line comment.
-  const before = hson_lexical_cursor(template.source.slice(0, slot.offset) + "<");
-  const after = hson_lexical_cursor(template.source.slice(slot.offset));
-  before.skipTrivia();
-  after.skipTrivia();
-  return before.offset() === slot.offset && after.peek() === "" ? { source: candidate, slots: [] } : template;
+  return is_whole_declaration_slot(template.source, slot.offset) ? { source: candidate, slots: [] } : template;
 }
 
 /** Validate one authored Event declaration, preserving the raw source. */

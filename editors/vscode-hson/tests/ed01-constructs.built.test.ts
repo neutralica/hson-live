@@ -65,8 +65,8 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("section", "element.name", "document");
   has("@", "identity.prefix", "document");
   has("deck", "identity.quad", "document", text.indexOf("@:"));
-  has("hson", "declaration.prefix", "document", text.indexOf("section"));
-  has("part", "part.declaration", "document", text.indexOf("section"));
+  has("hson", "declaration.prefix", "document", text.indexOf("<hson:part:section"));
+  has("part", "part.declaration", "document", text.indexOf("<hson:part:section"));
   has("part", "part.directivePrefix", "document", text.indexOf("part:optional"));
   has("optional", "part.directive", "document");
   has("user", "part.receivingArgument", "document", text.indexOf("data:user"));

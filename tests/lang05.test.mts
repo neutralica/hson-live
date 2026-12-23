@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.js";
+import { produce_document_diagnostics } from "../editors/vscode-hson/src/document-diagnostics.js";
 import { hson_interpolation_roles, observe_element_header } from "../src/api/transform/parsers/tokenize-hson.js";
 
 test("first-class Part style embeds literal or substituted Data and owns no child", () => {
@@ -102,4 +103,36 @@ test("quoted native Part names retain their decoded custom and qualified roots",
   assert.match(html, /<x-été>Accent<\/x-été>/);
   assert.match(html, /<svg><linearGradient id="gradient"><\/linearGradient><\/svg>/);
   assert.match(html, /<x:y-été xmlns:x="urn:example">Qualified<\/x:y-été>/);
+});
+
+test("whole Event and Query slots preserve runtime and editor placement", () => {
+  const event = Hson.event`<hson:event on:click {local:RUN()}>`;
+  const query = Hson.query`<hson:query ?{state «title» OR "Fallback"}>`;
+  assert.equal(Hson.event`// before
+    ${event} // after`, event);
+  assert.equal(Hson.query`${query}`, query);
+  assert.throws(() => Hson.event`// ${event}
+  `, { code: "HSON_TAGGED_TEMPLATE_REQUIRED" });
+  assert.throws(() => Hson.query`${query}${query}`, { code: "HSON_TAGGED_TEMPLATE_REQUIRED" });
+  const host = [
+    'import { Hson } from "hson-live";',
+    'const event = Hson.event`<hson:event on:click {local:RUN()}>`;',
+    'const query = Hson.query`<hson:query ?{state «title» OR "Fallback"}>`;',
+    'Hson.event`// before',
+    '  ${event} // after`;',
+    'Hson.query`${query}`;',
+    'Hson.event`<hson:event on:click {local:${"RUN"}}>`;',
+    'Hson.query`// ${query}',
+    '`;',
+    'Hson.query`${query}${query}`;',
+    'Hson.event`  ${event} /* bad */`;',
+  ].join("\r\n");
+  const issues = produce_document_diagnostics({ fileName: import.meta.dirname + "/lang05.test.mts",
+    languageId: "typescript", text: host });
+  assert.deepEqual(issues.map(({ code, range }) => [code, host.slice(range.start, range.end)]), [
+    ["HSON_TAGGED_TEMPLATE_REQUIRED", '${"RUN"}'],
+    ["HSON_TAGGED_TEMPLATE_REQUIRED", "${query}"],
+    ["HSON_TAGGED_TEMPLATE_REQUIRED", "${query}"],
+    ["HSON_BLOCK_COMMENT_UNSUPPORTED", "/"],
+  ]);
 });

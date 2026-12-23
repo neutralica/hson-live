@@ -224,8 +224,13 @@ check("interpolated templates require complete segments on both sides of each su
       [frozenTemplate(['"', '"'], missingTail()), "x"],
     ]) assert.throws(() => Reflect.apply(tag, Hson, args), templateError);
   }
+  assert.throws(() => Reflect.apply(Hson.event, Hson, [genuine, "x"]), templateError);
+  assert.throws(() => Reflect.apply(Hson.schema, Hson, [genuine, "x"]),
+    /Expected a literal <hson:schema:data declaration/);
   for (const tag of [Hson.event, Hson.schema]) {
-    assert.throws(() => Reflect.apply(tag, Hson, [genuine, "x"]), templateError);
+    for (const template of [frozenTemplate(missingTail(), ['"', '"']), frozenTemplate(['"', '"'], missingTail())]) {
+      assert.throws(() => Reflect.apply(tag, Hson, [template, "x"]), templateError);
+    }
   }
 });
 
