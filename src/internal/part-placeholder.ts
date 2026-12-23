@@ -13,6 +13,17 @@ export const PART_OPTIONAL = "part:optional";
 export const PART_DECLARATION = "hson:part";
 export const PART_LOCAL_REFERENCE_MIGRATION = "Local Part references use ^{...}; replace the old #{...} spelling.";
 
+/** Closed metadata namespaces are distinct from user-named attributes and
+ * from governed prefixes whose suffixes are authored names. */
+export function reserved_part_attribute_issue(name: string): string | undefined {
+  if (name.startsWith("part:") && name !== PART_OPTIONAL) {
+    return `Unknown or incomplete reserved Part metadata ${JSON.stringify(name)}; use part:optional.`;
+  }
+  if (name.startsWith("hson:") && name !== PART_DECLARATION) {
+    return `Unknown or incomplete reserved Hson metadata ${JSON.stringify(name)}.`;
+  }
+}
+
 /** Reserved construction syntax, classified before receiving/sending attributes. */
 export function is_part_iterator_attribute(name: string): boolean { return name.startsWith("for:") || name.startsWith("per:"); }
 

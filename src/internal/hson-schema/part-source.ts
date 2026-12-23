@@ -20,6 +20,7 @@ import { is_event_attachment_attribute } from "../../core/authored-event-names.j
 import { read_transform_error_details } from "../../core/errors.js";
 import { is_hson_bare_name_char } from "../../core/hson-name.js";
 import { part_coordinates, part_quoted_coordinate_issue } from "../part-coordinates.js";
+import { reserved_part_attribute_issue } from "../part-placeholder.js";
 import { analyze_part_definition, type PartDefinitionAnalysis } from "../part-definition.js";
 import { transform_part_parameter_strings, type PartEventAlternative, type PartEventEvidence, type PartMaintainedEventRead, type PartLocalDeclaration, type PartReferenceUse } from "../part-definition-validation.js";
 import type ts from "typescript";
@@ -1025,6 +1026,12 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         },
         elementHeader(tag, range, attrs, complete) {
           const connector = tag.toLowerCase() === "hson-part";
+          if (complete) for (const attr of attrs) {
+            const issue = reserved_part_attribute_issue(attr.name);
+            const nameRange = attributeRanges.get(attr)?.name;
+            const where = nameRange === undefined ? undefined : map(nameRange);
+            if (issue !== undefined && where !== undefined) referenceIssues.push({ location: where, code: "HSON_SYSTEM_ATTRIBUTE_INVALID", message: issue });
+          }
           if (complete && (connector || attrs.some(attr => attr.name === PART_DECLARATION))) {
             for (const attr of attrs) {
               const issue = part_direction_issue(tag, attr.name, attr.value === undefined);

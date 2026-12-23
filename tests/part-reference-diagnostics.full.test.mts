@@ -163,6 +163,17 @@ check("qualified selector diagnostics share runtime coordinates and original val
   assert.deepEqual(inspect(application('<hson-part at="components/${dynamic}"/>')).codes, []);
 });
 
+check("reserved Part metadata diagnostics retain the exact name", () => {
+  for (const name of ['part:', 'part:unknown']) {
+    const result = inspect(application(`<span ${name} optional/>`));
+    assert.deepEqual(result.codes, ['HSON_SYSTEM_ATTRIBUTE_INVALID']);
+    assert.deepEqual(result.slices, [name]);
+  }
+  for (const name of ['metadata:row', 'foo:part:optional', 'particle:optional']) {
+    assert.deepEqual(inspect(application(`<span ${name}/>`)).codes, []);
+  }
+});
+
 check("missing Library diagnostics distinguish Part, ordinary Document and unknown receiving contexts", () => {
   const source = '<main hson:part <hson-part at="plain"/>/>';
   const detached = imports + 'export const definition=Hson.document`' + source + '`;';
@@ -2428,7 +2439,7 @@ check('event inputs reuse validated path proof and identify nested and repeated 
   const invocation = '<hson-part at=components/card :incoming:data="${input.toHson()}"/>';
   const repeated = inspect(source.replace(invocation, `<section ${invocation} ${invocation}/>`));
   const flags = [...repeated.text.matchAll(/event:go/g)].map(match => match.index);
-  const calls = [...repeated.text.matchAll(/"components\/card"/g)].map(match => match.index);
+  const calls = [...repeated.text.matchAll(/components\/card/g)].map(match => match.index);
   const errors = memberErrors(repeated);
   assert.deepEqual(errors.map(error => [error.start, error.related?.at(-1)?.start]), flags.flatMap(flag => calls.map(call => [call, flag])));
   for (const error of errors) assert.deepEqual(error.related?.map(related => repeated.text.slice(related.start, related.end)),
@@ -2445,7 +2456,7 @@ check('event inputs reuse validated path proof and identify nested and repeated 
   assert.deepEqual(memberErrors(opaque), []);
 });
 check('partial event opacity preserves each independently invalid caller Schema path', () => {
-  const missing = '^{record.missing}', selector = '"components/card"';
+  const missing = '^{record.missing}', selector = 'components/card';
   const source = schemaApplication('', undefined, undefined, '%{incoming}', true,
     '<main hson:part data:record=%{incoming} <button event:go/> <aside <button event:go/>/>/>',
     '{go:' + eventDeclaration(missing) + '}');
@@ -2482,7 +2493,7 @@ check('validated direct input proves one invocation member error with exact refe
   const errors = memberErrors(result);
   assert.equal(errors.length, 1, JSON.stringify(result.diagnostics));
   const error = errors[0]!;
-  assert.equal(result.text.slice(error.start, error.end), '"components/card"');
+  assert.equal(result.text.slice(error.start, error.end), 'components/card');
   assert.ok(result.text.indexOf('^{record.typo}') < error.start, 'the error belongs to the caller, not the reusable definition');
   assert.deepEqual(error.related!.slice(0, 2).map(related => result.program.getSourceFile(related.file)!.text.slice(related.start, related.end)), ['^{record.typo}', 'record']);
   assert.match(error.message, /validated/);
@@ -2506,7 +2517,7 @@ check('ordinary Data references share occurrence-specific optionality', () => {
     const errors = memberErrors(result);
     assert.equal(errors.length, count, body);
     for (const error of errors) {
-      assert.equal(result.text.slice(error.start, error.end), '"components/card"');
+      assert.equal(result.text.slice(error.start, error.end), 'components/card');
       const reference = error.related![0]!;
       assert.equal(result.text.slice(reference.start, reference.end), '^{record.typo}');
     }
@@ -2531,8 +2542,8 @@ check('two distinct caller Schemas produce an error only for the proven failing 
     .replace('const map=', 'const Other=Hson.schema`<hson:schema:data <root <\'typo\' <string>>>>`; const other:HsonDataValue<typeof Other>=Hson.data.parse`<typo "valid">`; const map=')
     .replace('<hson-part at=components/card :incoming:data="${input.toHson()}"/>', '<main <hson-part at=components/card :incoming:data="${input.toHson()}"/> <hson-part at=components/card :incoming:data="${other.toHson()}"/>/>');
   const result = inspect(source), errors = memberErrors(result);
-  assert.equal(errors.length, 1); assert.equal(errors[0]!.start, result.text.indexOf('"components/card"'));
-  assert.equal(result.text.slice(errors[0]!.start, errors[0]!.end), '"components/card"');
+  assert.equal(errors.length, 1); assert.equal(errors[0]!.start, result.text.indexOf('components/card'));
+  assert.equal(result.text.slice(errors[0]!.start, errors[0]!.end), 'components/card');
   for (const count of [1, 2, 16, 64]) {
     const names = Array.from({length: count}, (_, index) => `^{record.bad${index}}`);
     const many = inspect(schemaApplication([...names, names[0]].join(" ")));
@@ -2573,7 +2584,7 @@ check('TS and TSX escaped authored references retain exact diagnostic correspond
       .filter(diagnostic => diagnostic.code === 'HSON_PART_DATA_MEMBER_INVALID');
     assert.equal(diagnostics.length, 1, extension);
     const error = diagnostics[0]!;
-    assert.equal(program.getSourceFile(error.file)!.text.slice(error.start, error.end), '"components/card"');
+    assert.equal(program.getSourceFile(error.file)!.text.slice(error.start, error.end), 'components/card');
     const reference = error.related![0]!;
     assert.equal(program.getSourceFile(reference.file)!.text.slice(reference.start, reference.end), String.raw`^{record.\"typo\"}`);
     edit('member-app.tsx', 'export {};');
