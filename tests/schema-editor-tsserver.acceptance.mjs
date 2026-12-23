@@ -650,8 +650,8 @@ const loc = hsonLiveMap.locus.create({
       ['<hson-part lib=|"co"/>', 'components', '<hson-part lib=components/>'],
       ['<hson-part lib=components lib:at=|/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
       ['<hson-part lib=components lib:at=|"he"/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
-      ['<hson-part lib="co|', 'components', '<hson-part lib=components'],
-      ['<hson-part lib=components lib:at=\\u0068e|ading/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
+      ['<hson-part lib=co|', 'components', '<hson-part lib=components'],
+      [String.raw`<hson-part lib=components lib:at=|"\u0068eading"/>`, 'heading', '<hson-part lib=components lib:at=heading/>'],
       ['<hson-part lib=components lib:at=heading Ti|:tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib=components lib:at=heading :Title-Case:str="x" :content:str="kept"/>'],
       ['<main ${Hson.document`<hson-part lib=components lib:at=he|/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib=components lib:at=heading/>`}/>'],
     ];
@@ -659,7 +659,9 @@ const loc = hsonLiveMap.locus.create({
     for (const [body, label, expected] of fixtures) {
       const source = prefix + body.replace("|", "") + suffix;
       const offset = prefix.length + body.indexOf("|"); await editConsumer(source);
-      const result = await request("completionInfo", { file: file("consumer.ts"), ...location(source, offset) });
+      const result = await request("completionInfo", { file: file("consumer.ts"), ...location(source, offset) }).catch(cause => {
+        throw new Error(`Completion failed for ${body}`, { cause });
+      });
       const entry = result.entries.find(entry => entry.name === label); assert.ok(entry, JSON.stringify(result));
       const from = offsetAt(source, entry.replacementSpan.start), to = offsetAt(source, entry.replacementSpan.end);
       assert.equal(source.slice(0, from) + entry.insertText + source.slice(to), prefix + expected + suffix);
@@ -680,7 +682,7 @@ const loc = hsonLiveMap.locus.create({
       assert.ok(spelling, body);
       assert.equal(source.slice(0, offsetAt(source, spelling.replacementSpan.start)) + spelling.insertText + source.slice(offsetAt(source, spelling.replacementSpan.end)), before + expected + after);
     }
-    for (const body of ['<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
+    for (const body of ['<hson-part lib="co|', '<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
       const after = '`;\r\nconst owned = hson.liveMap.create({ parts: { parts: { item: { document: page } } } });';
       const source = prefix + body.replace('|', '') + after; await editConsumer(source);
       const result = await request('completionInfo', { file: file('consumer.ts'), ...location(source, prefix.length + body.indexOf('|')) }).catch(error => {
@@ -700,11 +702,11 @@ const loc = hsonLiveMap.locus.create({
     await editConsumer(consumer);
   });
   await check("bundled static Part diagnostics use authored ranges and withdraw on unsaved repair or uncertainty", async () => {
-    const prefix = 'import { Hson, hsonLiveMap as maps } from "hson-live";\r\nconst page = Hson.document`';
+    const prefix = 'import { Hson, hsonLiveMap as maps } from "hson-live";\r\nconst page = Hson.document`// 🧪\r\n';
     const suffix = '`;\r\nconst loc = maps.create({ page: { document: page }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
     for (const [body, message, anchor] of [
-      [String.raw`<hson-part lib=\u0061bsent lib:at=heading/>`, /Unknown Parts Library/, '"\\u0061bsent"'],
-      ['<hson-part lib=components lib:at=absent/>', /Unknown Part member/, '"absent"'],
+      ['<hson-part lib=absent lib:at=heading/>', /Unknown Parts Library/, 'absent'],
+      ['<hson-part lib=components lib:at=absent/>', /Unknown Part member/, 'absent'],
       ['<hson-part lib=components lib:at=heading/>', /Missing Part parameter "content"/, '<hson-part lib=components lib:at=heading'],
       ['<hson-part lib=components lib:at=heading :content:str="ok" :extra:str="x"/>', /Unknown Part parameter ":extra:str"/, ':extra:str'],
     ]) {
@@ -720,7 +722,7 @@ const loc = hsonLiveMap.locus.create({
     for (const source of [
       unknown.replace('document: page }', 'document: true ? page : dynamic }').replace('const page =', 'declare const dynamic: any; const page ='),
       unknown.replace('({ page:', '({ ...dynamic, page:').replace('const page =', 'declare const dynamic: any; const page ='),
-      unknown.replace('lib="absent" at="heading"/>', 'lib="absent" at="heading"'),
+      unknown.replace('lib=absent lib:at=heading/>', 'lib=absent lib:at=heading'),
       unknown.replace('maps.create', 'maps.locus.resume').replace(' });', ' }, dynamic);').replace('const page =', 'declare const dynamic: any; const page ='),
     ]) {
       await editConsumer(source); assert.deepEqual((await diagnostics("consumer.ts")).filter(error => error.code === 95002), [], source);

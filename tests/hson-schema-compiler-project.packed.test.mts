@@ -467,10 +467,10 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     return [start, start + text.length];
   }
   assert.deepEqual(partDiagnostics.map(issue => [issue.code, issue.start, issue.end]), [
-    ["HSON_PART_LIBRARY_UNKNOWN", ...range('"absent"', "lib=")],
-    ["HSON_PART_MEMBER_UNKNOWN", ...range('"absent"', 'lib="components" at=')],
+    ["HSON_PART_LIBRARY_UNKNOWN", ...range("absent", "lib=")],
+    ["HSON_PART_MEMBER_UNKNOWN", ...range("absent", "lib=components lib:at=")],
     ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib=components lib:at=heading :extra:str="x"')],
-    ["HSON_PART_ARGUMENT_UNKNOWN", ...range(":extra:str", 'at="heading" ')],
+    ["HSON_PART_ARGUMENT_UNKNOWN", ...range(":extra:str", "lib:at=heading ")],
     ["HSON_PART_ARGUMENT_INVALID", ...range('1e309')],
     ["HSON_PART_REFERENCE_INVALID", ...range('"^{missing}"')],
   ]);
@@ -524,7 +524,7 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
   }
   const partial = 'declare const spare: string;\n' + source
     .replace(':ctrl:data=^{key.ctrlKey}>" }', ':ctrl:data=^{key.ctrlKey}>", spare }')
-    .replace('at="scalar" text="hi"', 'at="scalar" bogus="hi"');
+    .replace('lib:at=scalar :text:str="hi"', 'lib:at=scalar :bogus:str="hi"');
   writeFileSync(consumer, partial);
   const editorOnly = generate(directory);
   succeed(editorOnly);

@@ -73,6 +73,8 @@ test("quoted and retired governed selectors fail while native at remains ordinar
     assert.throws(() => Hson.document(strings), /bare|retired|lib:at|unquoted/i, source);
     assert.throws(() => hsonTransform.fromHson(source).toNode(), /bare|retired|lib:at|unquoted/i, source);
   }
+  assert.throws(() => hsonTransform.fromHson('<hson-part lib:at=components//>').toNode(),
+    /use a member or Library\/member\./);
   assert.throws(() => Hson.document`<hson-part lib:at="${coordinate}"/>`, /bare/i);
   assert.equal(Hson.document`<span at="components/subtitle"/>`, '<span at="components/subtitle"/>');
 });

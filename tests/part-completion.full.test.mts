@@ -831,7 +831,7 @@ check("optional references preserve markers through complete and incomplete edit
 check("iterator aliases that match structured suffixes retain Data source completion", () => {
   const suffix = '\nconst loc=maps.create({components:{parts:{x:{document:page}}}});';
   for (const tag of ['i', 'hson-part']) for (const directive of ['for:item', 'for:data', 'for:doc', 'for:item:doc', 'per:doc', 'per:key:doc']) {
-    const body = `<main hson:part data:rows=%{rows} doc:nav=%{nav} <${tag} ${directive}=^{ro|ws}${tag === 'hson-part' ? ' at=leaf' : ''}/>/ >`.replace('/ >', '/>');
+    const body = `<main hson:part data:rows=%{rows} doc:nav=%{nav} <${tag} ${directive}=^{ro|ws}${tag === 'hson-part' ? ' lib:at=leaf' : ''}/>/ >`.replace('/ >', '/>');
     const result = complete(authored(body, suffix));
     assert.ok(result.labels.includes('rows'), `${tag}/${directive}: ${result.labels}`);
     assert.ok(!result.labels.includes('nav'), 'iterator sources remain Data');
@@ -1188,7 +1188,7 @@ check('unsaved upstream Schema and Part edits withdraw and restore exact destina
   edit('selector-schema.ts', schema('heading')); edit('selector-parts.ts', parts('heading'));
   const source = selectorFixture().replace('const S=Hson.schema`<hson:schema:data <root <\'kind\' "heading">>>`;', 'import {S} from "./selector-schema.js"; import {parts as upstream} from "./selector-parts.js";')
     .replace('components:{parts:{dispatch:{document:dispatch},' + destinations + '}}', 'dispatchers:{parts:{dispatch:{document:dispatch}}},components:{parts:upstream}')
-    .replace('at=components/dispatch', 'at=dispatchers/dispatch').replace('lib:at=^{block.kind}', 'lib=components lib:at=^{block.kind}');
+    .replace('lib:at=components/dispatch', 'lib:at=dispatchers/dispatch').replace('lib:at=^{block.kind}', 'lib=components lib:at=^{block.kind}');
   const first = select(source); assert.deepEqual(first.names, ['heading']);
   const consumerVersion = versions.get(file('app.ts'));
   assert.equal(first.definitions[0]!.fileName, file('selector-parts.ts'));

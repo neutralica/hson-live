@@ -79,3 +79,33 @@ test("a compatible explicit lexical fallback establishes presence without changi
     page: {document: '<hson-part lib:at=ui/sender :spec:data={<>}/>'}});
   assert.match(map.doc.must("page").render().replace(/<!--.*?-->/g, ""), /<span><\/span>/);
 });
+
+
+test("dynamic selection admits typed lexical sends and requires a fixed receiver for receiver-derived inference", () => {
+  const child = Hson.part`<p hson:part str:caption=%caption "^{caption}"/>`;
+  const explicit = Hson.part`<section hson:part str:target=%target
+    <hson-part lib:at=^target :caption:str=?{source «value»}/> />`;
+  const inferredLexical = Hson.part`<section hson:part str:target=%target str:value=?{source «value»}
+    <hson-part lib:at=^target :caption=^value/> />`;
+  const inferredMaintained = Hson.part`<section hson:part str:target=%target
+    <hson-part lib:at=^target :caption=?{source «value»}/> />`;
+  const map = hsonLiveMap.create({source: {json: {value: "Ready"}},
+    ui: {parts: {child, explicit, inferredLexical, inferredMaintained}}});
+  let publications = 0;
+  map.commits.observe(() => { publications++; });
+  const values = {target: "child"};
+  assert.throws(() => map.admit({
+    unrelated: {document: "<aside/>"},
+    rejected: {document: map.parts.ui.inferredMaintained.write(values)},
+  }), /statically selected/i);
+  assert.equal(map.rev, 0);
+  assert.equal(publications, 0);
+  assert.equal(map.doc("unrelated"), undefined);
+  map.admit({
+    explicit: {document: map.parts.ui.explicit.write(values)},
+    inferred: {document: map.parts.ui.inferredLexical.write(values)},
+  });
+  assert.match(map.doc.must("explicit").render(), /<p>Ready<\/p>/);
+  assert.equal(map.doc.must("inferred").render(), map.doc.must("explicit").render());
+  assert.equal(publications, 1);
+});

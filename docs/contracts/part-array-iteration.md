@@ -1,14 +1,14 @@
 # Structural collection iteration in governed Parts
 
 `for:` (array elements) and `per:` (object members) repeat a descendant element
-or an ordinary `lib`/`at` Part connector.
+or a `lib:at` Part connector.
 It is construction syntax in a governed Part definition. It cannot appear on
 the definition root or in a canonical Document. Each Part invocation still
 produces one rooted result, or zero through `part:optional`.
 
 ```hson
-<ul hson:part data:items="%{items}"
-  <li for:item:i="^{items}" title="^{item}"
+<ul hson:part data:items=%items
+  <li for:item:i=^items title="^{item}"
     "^{i}: ^{item}"
   />
 />
@@ -35,9 +35,9 @@ be different. Only the first position may be empty; the second position, if
 written, must name a binding. Mixed `for:` and `per:` declarations on one
 element reject.
 
-The source is a whole local `^{...}` reference. Existing property, numeric
-index and quoted-key selectors work, for example `^{column.blocks}` or
-`^{rows.0.children}`. A `for:` source must resolve to array Data; a `per:`
+The source is a whole local reference. Bare and braced forms such as
+`^column.blocks` and `^{rows.0.children}` work. A quoted key requires braces,
+as in `^{column."exact key"}`. A `for:` source must resolve to array Data. A `per:`
 source must resolve to object Data. Missing, null, scalar and wrong-collection sources reject the
 candidate. Incoming `%{...}` parameters remain distinct from local references: receive incoming Data on the definition
 root before using it as a collection.
@@ -59,8 +59,8 @@ its real Data members. A structured value remains Data and cannot render as
 scalar text or become Document markup implicitly.
 
 ```hson
-<dl hson:part data:properties="%{properties}"
-  <div per:key:value="^{properties}"
+<dl hson:part data:properties=%properties
+  <div per:key:value=^properties
     <dt "^{key}"/>
     <dd "^{value}"/>
   />
@@ -68,8 +68,8 @@ scalar text or become Document markup implicitly.
 ```
 
 The iterators may nest in either order and shadow outer aliases. `per:name:block`
-can directly decorate an ordinary connector with `lib=components lib:at=^{block.kind}` and
-`block:data="^{block}"`; it creates the same selected Part occurrence as `for:`.
+can directly decorate a connector with `lib:at=components/^{block.kind}` and
+`:block:data=^block`. This creates the selected Part occurrence as with `for:`.
 
 ## Direct Part selection
 
@@ -77,28 +77,28 @@ can directly decorate an ordinary connector with `lib=components lib:at=^{block.
 const map = hsonLiveMap.create({
   components: { parts: {
     Column: {
-      document: Hson.document`<section hson:part data:blocks="%{blocks}"
-        <hson-part for:block:i="^{blocks}"
-          lib=components lib:at=^{block.kind} :block:data="^{block}"/>
+      document: Hson.document`<section hson:part data:blocks=%blocks
+        <hson-part for:block:i=^blocks
+          lib=components lib:at=^block.kind :block:data=^block/>
       />`,
       css: { "& .content": { fontWeight: "bold" } },
     },
     Heading: {
-      document: Hson.document`<h1 hson:part data:block="%{block}"
+      document: Hson.document`<h1 hson:part data:block=%block
         class="content" "^{block.text}"/>`,
       css: { color: "blue" },
     },
     Paragraph: {
-      document: Hson.document`<p hson:part data:block="%{block}"
+      document: Hson.document`<p hson:part data:block=%block
         class="content" "^{block.text}"/>`,
       css: { color: "red" },
     },
   } },
   page: { document: Hson.document`<html <head/> <body
-    <hson-part lib=components lib:at=Column :blocks:data="${Hson.data.from([
+    <hson-part lib=components lib:at=Column :blocks:data={${Hson.data.from([
       { kind: "Heading", text: "Title" },
       { kind: "Paragraph", text: "Body" },
-    ])}"/>
+    ]).toHson()}}/>
   />/>` },
 });
 ```

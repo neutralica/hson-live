@@ -1184,7 +1184,14 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
       atomic(map,()=>map.admit({bad:{document:'<hson-part lib=parts lib:at=a/>'}}).commit,/cycle/);
     }
     const map=hsonLiveMap.create({parts:{ parts: {one:part('<p hson:part/>')} },ordinary:{json:{one:part('<p hson:part/>')}},other:{document:'<p/>'}});
-    for(const controls of ['lib="ordinary" at="one"','lib="other" at="one"','LIB="parts" AT="one"','lib="parts" at="One"','lib="parts" quad="one"','lib="" at="one"']) atomic(map,()=>map.admit({bad:{document:`<hson-part ${controls}/>`}}).commit);
+    for (const [controls, issue] of [
+      ['lib=ordinary lib:at=one', /not a governed Part collection/],
+      ['lib=other lib:at=one', /not a governed Part collection/],
+      ['LIB="parts" lib:AT="one"', /requires lib:at/],
+      ['lib=parts lib:at=One', /Unknown Part member/],
+      ['lib=parts quad="one"', /requires lib:at/],
+      ['lib="" lib:at=one', /written bare/],
+    ] as const) atomic(map, () => map.admit({bad:{document:`<hson-part ${controls}/>`}}).commit, issue);
     assert.throws(()=>map.admit({bad:{document:'<hson-part lib=parts lib=other lib:at=one/>'}}));
     const privateCycle=source('<section <hson-part @:loop lib:at=safe/>/>');
     assert.throws(()=>expand_document_composition("shell",()=>source('<hson-part @:slot lib=parts lib:at=outer/>'),

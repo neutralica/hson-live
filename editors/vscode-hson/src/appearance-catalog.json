@@ -72,19 +72,20 @@
       "examples": [
         {
           "code": "<hson-part lib=components lib:at=foo/>",
-          "highlight": "lib"
+          "highlight": "lib",
+          "occurrence": 1
         },
         {
           "code": "<hson-part lib=components lib:at=foo/>",
-          "highlight": "at"
+          "highlight": "lib:at"
         },
         {
           "code": "<hson-part lib:at=^{each.kind}/>",
-          "highlight": "at"
+          "highlight": "lib:at"
         },
         {
           "code": "<hson-part lib:at=components/%{member}/>",
-          "highlight": "at"
+          "highlight": "lib:at"
         }
       ],
       "binding": {

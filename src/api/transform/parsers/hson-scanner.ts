@@ -301,7 +301,7 @@ function classifyAttributeOperand(source: string, start: number,
       return { kind: "selector", end };
     }
     return { kind: "invalid", end, code: "HSON_PART_SELECTOR_INVALID",
-      message: `Invalid bare ${name} selector; use a ${name === "lib" ? "Library name" : "member or Library/member"}, or double-quote the value.` };
+      message: `Invalid bare ${name} selector; use a ${name === "lib" ? "Library name" : "member or Library/member"}.` };
   }
   return { kind: "invalid", end, code: text.includes("=") ? "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID" : "HSON_ATTRIBUTE_QUOTES_REQUIRED",
     message: text.includes("=") ? "Malformed unquoted attribute value." : "Literal attribute values require double quotes." };

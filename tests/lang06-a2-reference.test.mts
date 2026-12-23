@@ -72,11 +72,40 @@ test("inferred source sends retain their normalized identity without converting 
   const braced = '<section hson:part str:title=%{title} <hson-part lib:at=child :value=^{title}/>/>';
   const source = hsonTransform.fromHson(bare);
   assert.deepEqual(source.toNode(), hsonTransform.fromHson(braced).toNode());
-  const strings = Object.freeze(Object.assign([bare], {raw: Object.freeze([bare])}));
-  const parent = Hson.part(strings), child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
-  const map = hsonLiveMap.create({ui: {parts: {parent, child}},
-    page: {document: '<hson-part lib:at=ui/parent :title:str="Ready"/>'}});
-  assert.match(map.doc.must("page").render(), /<p>Ready<\/p>/);
+  const tagged = (text: string) => Object.freeze(Object.assign([text], {raw: Object.freeze([text])}));
+  const parent = Hson.part(tagged(bare));
+  const child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
+  const quotedPart = '<section hson:part str:title=%{title} <hson-part lib:at=child :value="^{title}"/>/>';
+  assert.deepEqual(source.toNode(), hsonTransform.fromHson(quotedPart).toNode());
+
+  const map = hsonLiveMap.create({ stable: { document: '<main "Existing"/>' } });
+  const stable = map.doc.must("stable");
+  const original = stable.render();
+  let publications = 0;
+  map.commits.observe(() => { publications++; });
+  for (const detached of [
+    hsonTransform.fromNode(source.toNode()),
+    hsonTransform.fromJson(source.toJson().serialize()),
+  ]) {
+    const document = detached.toHson().noBreak().serialize();
+    assert.match(document, /:value="\^\{title\}"/);
+    assert.throws(() => map.admit({
+      unrelated: { document: "<aside/>" },
+      ui: {parts: { parent: { document }, child }},
+      page: {document: '<hson-part lib:at=ui/parent :title:str="Ready"/>'},
+    }), /kind|infer|evidence/i);
+    assert.equal(map.rev, 0);
+    assert.equal(publications, 0);
+    assert.equal(map.doc("unrelated"), undefined);
+    assert.equal(stable.render(), original);
+  }
+
+  for (const document of [bare, braced, parent.document, Hson.document(tagged(bare))]) {
+    const authored = hsonLiveMap.create({ui: {parts: {parent: {document}, child}}});
+    const invocation = authored.parts.ui.parent.write({title: "Ready"});
+    authored.admit({page: {document: Hson.document`${invocation}`}});
+    assert.match(authored.doc.must("page").render(), /<p>Ready<\/p>/);
+  }
   const literal = hsonTransform.fromHson('<hson-part :value="^title"/>');
   assert.match(hsonTransform.fromNode(literal.toNode()).toHson().noBreak().serialize(), /:value="\^title"/);
   for (const quotedSource of ['<hson-part lib:at=child :value="^{title}"/>', String.raw`<hson-part lib:at=child :value="\u005e{title}"/>`]) {

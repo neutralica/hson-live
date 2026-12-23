@@ -522,8 +522,8 @@ async function runPartCompletions(workspace: string): Promise<void> {
     ['<hson-part lib=|/>', 'components', '<hson-part lib=components/>'],
     ['<hson-part lib=|"co"/>', 'components', '<hson-part lib=components/>'],
     ['<hson-part lib=components lib:at=|"he"/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
-    ['<hson-part lib="co|', 'components', '<hson-part lib=components'],
-    ['<hson-part lib=components lib:at=\\u0068e|ading/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
+    ['<hson-part lib=co|', 'components', '<hson-part lib=components'],
+    [String.raw`<hson-part lib=components lib:at=|"\u0068eading"/>`, 'heading', '<hson-part lib=components lib:at=heading/>'],
     ['<hson-part lib=components lib:at=heading :Ti|tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib=components lib:at=heading :Title-Case:str="x" :content:str="kept"/>'],
     ['<hson-part lib:at=components/structured :pay|load-old:str="1"/>', ':payload:data', '<hson-part lib:at=components/structured :payload:data="1"/>'],
     ['<hson-part lib:at=components/structure :con|tent-old:str="<b/>"/>', ':content:doc', '<hson-part lib:at=components/structure :content:doc="<b/>"/>'],
@@ -647,7 +647,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
   const result = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', uri, document.positionAt(prefix.length + body.indexOf("|")));
   assert.ok(!result?.items.some(item => (typeof item.label === "string" ? item.label : item.label.label) === "heading"));
   for (const body of ['<main lib="co|"/>', '<main // at="he|"\n/>', '<main "at=he|"/>', '<main ${(() => { /* at=he| */ return "x"; })()}/>',
-    '<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
+    '<hson-part lib="co|', '<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
     await replace(document, prefix + body.replace("|", "") + suffix + '\r\nconst owned = hsonLiveMap.create({ own: { parts: { item: { document: page } } } });');
     const result = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', uri, document.positionAt(prefix.length + body.indexOf("|")), undefined, 100);
     assert.ok(!result?.items.some(item => /Parts Library|Part member|Part argument|Part parameter/.test(item.detail ?? "")), body);
@@ -1674,8 +1674,8 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
   const data = prefix + 'const page = Hson.data';
   const doc = prefix + 'const page = Hson.document';
   const query = prefix + 'const activeSlide = Hson.query';
-  await check("Part selectors type bare and ordinary attributes still quote", "part-selector-keys.ts", doc + '`<hson-part at|/>`;', [
-    ["=", doc + '`<hson-part lib:at=|/>`;'], [undo, doc + '`<hson-part at|/>`;'],
+  await check("Part selectors type bare and ordinary attributes still quote", "part-selector-keys.ts", doc + '`<hson-part lib:at|/>`;', [
+    ["=", doc + '`<hson-part lib:at=|/>`;'], [undo, doc + '`<hson-part lib:at|/>`;'],
     [redo, doc + '`<hson-part lib:at=|/>`;'],
   ]);
   await check("Ordinary at attribute uses quotation", "ordinary-at-keys.ts", doc + '`<span at|/>`;', [

@@ -87,10 +87,10 @@ test("contentless framing does not supply required operands or alter ordinary sy
   assert.throws(() => Hson.data.parse('<name "body" ..>'));
   assert.throws(() => Hson.document`<div .. />`);
   assert.throws(() => Hson.part`<div hson:part .. />`);
-  for (const selector of ["at=..", "at=ui/..", "at=../card", "lib=.."]) {
+  for (const selector of ["lib:at=..", "lib:at=ui/..", "lib:at=../card", "lib=.."]) {
     assert.throws(() => literal(Hson.document, "<hson-part " + selector + "/>"), /Invalid bare/);
   }
-  assert.equal(Hson.document`<hson-part lib:at=../>`, '<hson-part lib:at=../>');
+  assert.throws(() => Hson.document`<hson-part lib:at=".."/>`, /written bare/);
   assert.deepEqual(Hson.data.parse('<alpha.. 1 \'..\' "..">').materialize(), {"alpha..": 1, "..": ".."});
   assert.equal(Hson.data.parse('<name "Bob">').toHson(), Hson.data.parse("<'name' \"Bob\">").toHson());
   assert.deepEqual(Hson.data.parse("<'first name' \"Bob\">").materialize(), { "first name": "Bob" });
@@ -100,7 +100,7 @@ test("contentless framing does not supply required operands or alter ordinary sy
   assert.throws(() => schema("'x' <string> 'x\\u002e' <string> 'x.' <string>"), /duplicat/i);
   assert.throws(() => Hson.schema`<hson:schema:data <def:x.y <string> root ^{x.y}>>`, /governed/);
   assert.equal(part("<'div' hson:part/>").document, "<div hson:part/>");
-  assert.equal(Hson.document`<'hson-part' at=ui/p/>`, '<hson-part lib:at=ui/p/>');
+  assert.equal(Hson.document`<'hson-part' lib:at=ui/p/>`, '<hson-part lib:at=ui/p/>');
   const authored = Hson.document`<'first name'/>`;
   assert.equal(authored, "<'first name'/>");
   assert.throws(() => hsonTransform.fromHson(authored).toHtml().serialize(), /XML name/);

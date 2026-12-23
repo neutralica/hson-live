@@ -26,6 +26,12 @@ Use `data` for any admitted Data, `obj` for an object, and `arr` for an array. U
 
 Bare `for:` and `per:` still establish iterators. `for:data=^{blocks}` assigns the array-item alias `data`. A named argument has its own direction marker, as in `:for:arr=^{blocks}`. `lib:at` and the separate `lib` selector keep their connector coordinate roles; governed coordinates are unquoted. Ordinary attributes and receiving declarations retain their contextual meaning.
 
+### Authored source and portable graphs
+
+Keep inferred operands in authored Part or Document source, including source emitted by the tagged producers. Generic Node and structural JSON reconstruction can preserve the attribute string without retaining whether it was a bare operand or quoted text. Sending arguments that require that distinction are rejected when the receiving context has no authored operand evidence.
+
+A dynamic coordinate can forward a whole typed lexical binding. Write an explicit outgoing qualifier when the send reads maintained Data directly and its kind would otherwise have to come from a dynamically chosen receiver.
+
 ## Scalar receiving contracts
 
 ```hson

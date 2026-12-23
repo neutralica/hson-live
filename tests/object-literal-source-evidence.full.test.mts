@@ -117,7 +117,7 @@ check("computed Part keys keep complete inventories and contextual completion", 
   assert.deepEqual(result.references.map(diagnostic => diagnostic.code), ['HSON_PART_ARGUMENT_MISSING']);
   assert.equal(result.published.length, 1);
   const source = imports + 'maps.create({ __proto__: { ignored: true }, page: { document: Hson.document`<hson-part lib=components lib:at=he/>` }, components: { parts: ' + parts + ' } });';
-  const context = inspect(source), offset = source.indexOf('at="he"') + 6;
+  const context = inspect(source), offset = source.indexOf('lib:at=he') + 'lib:at=he'.length;
   const entries = completion.complete(file, source, revision, offset, context.program);
   assert.deepEqual(entries.map(entry => [entry.candidate.label, entry.candidate.certainty]), [['heading', 'certain']]);
 });

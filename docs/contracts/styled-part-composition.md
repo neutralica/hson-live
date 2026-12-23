@@ -216,7 +216,7 @@ const invocation = map.parts.must("components").panel.write({
 map.admit({ page: { document: Hson.document`<main ${invocation}/>` } });
 ```
 
-A structural `<hson-part ^{extra}/>` inserts a Document local without `lib`, `at`,
+A structural `<hson-part ^{extra}/>` inserts a Document local without `lib`, `lib:at`,
 or argument attributes. Structural arguments remain detached fragments; completion
 applies to the final [governed page](../livemap/api-livemap.md#complete-governed-documents).
 Array/object iteration and dynamic Part selection construct independent occurrences;

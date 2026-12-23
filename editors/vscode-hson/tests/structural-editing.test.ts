@@ -323,7 +323,7 @@ check("Part scalar assignments start with a bare literal snippet", () => {
   assert.equal(typingSnippet(authored('<hson-part lib:at=parts/card :label:str|/>'), "="), '="$0"');
 });
 check("attribute assignment leaves existing values, syntax, protected source and other modes alone", () => {
-  for (const body of ['<hson-part @:part lib| lib:at=card/>', '<hson-part lib=parts at|/>', '<hson-part at|', '<span title|="old"/>', '<span title| = "old"/>', '<span title=|"old"/>',
+  for (const body of ['<hson-part @:part lib| lib:at=card/>', '<hson-part lib=parts lib:at|/>', '<hson-part lib:at|', '<span title|="old"/>', '<span title| = "old"/>', '<span title=|"old"/>',
     '<span title|"text"/>', '<span title| "text"/>', '<span title| 42/>', '<span title|\n = "old"/>', '<span ti|tle/>',
     '<span "ti|tle"/>', '<span title="ti|tle"/>', '<span // title|\n/>', '<span ${fn("title|")} />',
     '<span "content" title|/>', '<span @:same @:again title|/>', '<span title|', '<span bad="\\q" title|/>']) {

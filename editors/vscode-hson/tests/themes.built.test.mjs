@@ -285,7 +285,7 @@ await test("Editor themes", async () => {
   }
   const selectorSources = [
     '<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>',
-    '<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>',
+    '<hson-part lib:at="components/foo"/>', '<hson-part at=components/foo/>', '<hson-part lib="components"/>',
     '<div lib="components" at="foo"/>', '<hson-part lib:at=^{each.kind.0}/>', '<hson-part lib:at=components/%{member}/>',
   ];
   const partRoles = ['part.systemAttribute.name', 'part.selector.library', 'part.selector.member', 'part.selector.separator'];
@@ -298,12 +298,16 @@ await test("Editor themes", async () => {
       assert.equal(token.foreground, blend(style.foreground, appearance.ui.palette.background.house[mode].foreground, style.intensity));
     }
     const colorOf = (i, text) => baselines[i].find(token => token.text === text)?.foreground;
-    assert.equal(colorOf(0, 'lib'), colorOf(0, 'at'), `${mode}: both governed names share a color`);
-    assert.equal(colorOf(0, 'components'), colorOf(1, 'components'), `${mode}: lib and qualified at share Library color`);
+    assert.equal(colorOf(0, 'lib'), colorOf(0, 'lib:at'), `${mode}: both governed names share a color`);
+    assert.equal(colorOf(0, 'components'), colorOf(1, 'components'), `${mode}: lib and qualified lib:at share Library color`);
     assert.equal(colorOf(0, 'foo'), colorOf(1, 'foo'), `${mode}: lib + unqualified member matches qualified member`);
-    assert.equal(colorOf(1, 'foo'), colorOf(2, 'foo'), `${mode}: standalone unqualified at is a member`);
-    for (const [i, j] of [[0, 3], [1, 4], [2, 5]]) for (const text of ['at', 'components', 'foo'].filter(text => colorOf(i, text)))
-      assert.equal(colorOf(i, text), colorOf(j, text), `${mode}: quoted/bare ${text}`);
+    assert.equal(colorOf(1, 'foo'), colorOf(2, 'foo'), `${mode}: standalone unqualified lib:at is a member`);
+    for (const tokens of baselines.slice(3, 7)) {
+      assert.ok(!tokens.some(token => partRoles.slice(1).includes(token.path)), `${mode}: invalid or native coordinates have no Part destination role`);
+    }
+    for (const tokens of [baselines[4], baselines[6]]) {
+      assert.ok(!tokens.some(token => token.path === partRoles[0]), `${mode}: retired and native at have no Part system name role`);
+    }
     for (const role of partRoles) {
       const tuned = structuredClone(appearance);
       let entry = tuned.syntax.hson;
@@ -491,9 +495,13 @@ await test("Editor themes", async () => {
   try {
     await mkdir(ownerFixture, { recursive: true });
     await symlink(fileURLToPath(new URL('../../../src', import.meta.url)), join(ownerFixtureRoot, 'src'), 'dir');
+    await mkdir(join(ownerFixtureRoot, 'scripts'));
+    for (const name of ['build-generation.mjs', 'distribution-generation.mjs', 'operation-lock.mjs']) {
+      await writeFile(join(ownerFixtureRoot, 'scripts', name), await readFile(new URL('../../../scripts/' + name, import.meta.url)));
+    }
     for (const directory of ['scripts', 'src', 'syntaxes','palettes']) await mkdir(join(ownerFixture, directory));
     for (const relative of ['package.json', 'scripts/build.mjs', 'scripts/generate-themes.mjs', 'scripts/appearance-catalog.mjs',
-      'scripts/third-party-notices.mjs',
+      'scripts/third-party-notices.mjs', 'scripts/editor-generation.mjs',
       'syntaxes/hson.tmLanguage.json', 'syntaxes/typescript-hson-event.tmLanguage.json',
       'src/appearance.ts', 'src/appearance-model.ts', 'src/appearance-catalog.json', 'palettes/house.json', 'src/appearance-internals.ts', 'src/appearance-bindings.ts', 'src/appearance-branding.generated.ts'])
       await writeFile(join(ownerFixture, relative), await readFile(new URL('../' + relative, import.meta.url)));
