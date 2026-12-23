@@ -24,17 +24,18 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
   catch { return []; }
   const memberSource = facts.batches.some(batch => batch.eligible && batch.libraries.some(library => library.family === "parts"
     && library.members.some(member => member.documents.includes(document))));
-  const lexicalPart = memberSource || document.partDeclarations.some(declaration => declaration.root && declaration.issue === undefined)
-    && document.lexicalScopes.length > 0;
+  const declaredPart = document.partDeclarations.some(declaration => declaration.root && declaration.issue === undefined);
+  const partHeader = memberSource || declaredPart;
+  const lexicalPart = memberSource || declaredPart && document.lexicalScopes.length > 0;
   const bindingsAt = (position: number): readonly PartLocalSource[] => part_source_bindings_at(document.lexicalScopes, position) ?? document.receivingDeclarations;
   const visible = bindingsAt(offset);
   const optionalCandidate: HsonEditorCandidate[] = [];
-  if (checkpoint.kind === "header" && memberSource && PART_OPTIONAL.startsWith(prefix)
+  if (checkpoint.kind === "header" && partHeader && PART_OPTIONAL.startsWith(prefix)
     && !element.attributes.some(attr => attr.name === PART_OPTIONAL && (attr.start.index < checkpoint.range.start || attr.start.index >= checkpoint.range.end))) {
     optionalCandidate.push({ label: PART_OPTIONAL, kind: "member", insertText: PART_OPTIONAL,
       detail: "Include this structure when any authored value placeholder is present", certainty: "certain", sortText: "0000" });
   }
-  if (checkpoint.kind === "header" && memberSource && element.contentTags.length === 1
+  if (checkpoint.kind === "header" && partHeader && element.contentTags.length === 1
     && element.tag.toLowerCase() !== "hson-part" && prefix.length > 0) {
     for (const kind of PART_QUALIFIERS) if (`${kind}:`.startsWith(prefix)) {
       optionalCandidate.push({ label: `${kind}:`, kind: "member", insertText: `${kind}:`,
@@ -184,13 +185,23 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       prefix = prefix.slice(separator + 1);
     }
     if (!selectingLibrary && !selectingMember && checkpoint.kind !== "header") return [];
-    if (!selectingLibrary && libraryName === undefined || checkpoint.kind === "header" && memberName === undefined) return optionalCandidate;
+    const contextual = checkpoint.kind === "header" && libraryName === undefined && at !== undefined
+      && element.attributes.every(attr => attr.name !== "lib")
+      && element.attributes.some(attr => attr.name === "lib:at" && attr.value?.quoted === false);
+    if (!contextual && (!selectingLibrary && libraryName === undefined || checkpoint.kind === "header" && memberName === undefined)) {
+      return optionalCandidate;
+    }
     const existing = new Set(element.attributes.filter(attr => attr.start.index < checkpoint.range.start || attr.start.index >= checkpoint.range.end).map(attr => part_argument_name(attr.name)?.name ?? inferred_part_argument_name(attr.name) ?? attr.name));
     document.receivers.forEach((receiver, index) => {
       const batch = facts.batches.find(batch => batch.call === receiver.batch);
       if (batch === undefined || !batch.eligible) return;
+      const enclosing = contextual && receiver.library?.family === "parts"
+        && (receiver.certainty === "certain" || receiver.placementCertain === true) ? receiver.library : undefined;
+      const selection = enclosing === undefined ? coordinates : part_coordinates(undefined, at, enclosing.name);
+      if (contextual && selection.issue !== undefined) return;
       for (const library of batch.libraries) {
-        if (library.family !== "parts" || library.name === undefined || !selectingLibrary && library.name !== libraryName) continue;
+        if (library.family !== "parts" || library.name === undefined
+          || (contextual ? library !== enclosing : !selectingLibrary && library.name !== libraryName)) continue;
         const certain = (receiver.certainty === "certain" || receiver.placementCertain === true) && batch.inventoryCompleteness === "complete"
           && batch.receivingInventory === "candidate-only" && library.certainty === "certain";
         if (selectingLibrary) {
@@ -210,7 +221,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
           if (documents.length === 0) continue;
           const memberCertain = certain && library.memberCompleteness === "complete" && member.certainty === "certain";
           if (selectingMember) { add(member.name, index, memberCertain); continue; }
-          if (member.name !== memberName) continue;
+          if (member.name !== selection.member) continue;
           for (const definition of documents) for (const parameter of definition.parameters) {
             if (parameter.name !== "lib" && parameter.name !== "at" && !existing.has(parameter.name)) {
               const structured = definition.receivingDeclarations.find(declaration => declaration.incoming === parameter.name);
