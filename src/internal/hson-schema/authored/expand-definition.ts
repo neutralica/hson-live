@@ -5,7 +5,7 @@ import {
 import { HSON_MAX_NESTING } from "../../../core/constants.js";
 import { evaluate_canonical_projected_schema } from "../../canonical-schema/evaluate.js";
 import { compile_hson_schema_definition } from "../compiler.js";
-import type { VerifiedCanonicalSchemaGraph } from "../../canonical-schema/graph.js";
+import { CANONICAL_SCHEMA_EVALUATOR_LIMITS, type VerifiedCanonicalSchemaGraph } from "../../canonical-schema/graph.js";
 import type { HsonSchemaDefinitionSource } from "../definition-source.js";
 
 type Value = OrderedProjectedValue;
@@ -13,6 +13,7 @@ type Entry = readonly [string, Value];
 type Path = readonly (string | number)[];
 type Member = { name: string; schema: Value; path: Path };
 type Shape = { members: Member[]; additional?: Member };
+type Contribution = { shape: Shape; site: Path; branch: Path };
 type Provenance = {
   fail(path: Path, message: string, earlier?: Path): never;
   copy(source: Path, destination: Path): void;
@@ -37,18 +38,60 @@ type OriginRules = ReadonlyMap<string, Path>;
 type Extent = { values: number; bytes: number; depth: number };
 type Bound = { name: string; value: number; exclusive: boolean };
 
+export function schema_extent_measure(): (value: Value) => Extent {
+  const sizes = new WeakMap<object, Extent>();
+  // Weight by expanded occurrences, counting shared subtotals on every edge.
+  // Six bytes per UTF-16 unit covers quoted escapes and UTF-8. Allow
+  // portable indentation and delimiters separately for every occurrence.
+  function weight(value: Value): Extent {
+    if (value === null || typeof value !== "object") {
+      return { values: 1, bytes: typeof value === "string" ? 6 * value.length + 4 : 32, depth: 0 };
+    }
+    const prior = sizes.get(value);
+    if (prior !== undefined) return prior;
+    const extent = { values: 1, bytes: 768, depth: 0 };
+    const add = (child: Value, keyBytes = 0) => {
+      const nested = weight(child);
+      extent.values += nested.values;
+      extent.bytes += nested.bytes + keyBytes + 768;
+      extent.depth = Math.max(extent.depth, nested.depth + 1);
+    };
+    if (Array.isArray(value)) {
+      for (const child of value) {
+        add(child);
+        if (!fits_schema_extent(extent)) break;
+      }
+    } else {
+      for (const [key, child] of entriesOf(value)) {
+        add(child, key.length * 6 + 4);
+        if (!fits_schema_extent(extent)) break;
+      }
+    }
+    sizes.set(value, extent);
+    return extent;
+  }
+
+  return weight;
+}
+
+export function fits_schema_extent(extent: Extent): boolean {
+  return extent.values <= MAX_MATERIALIZED_VALUES && extent.bytes <= MAX_ENCODED_BYTES
+    && extent.depth < HSON_MAX_NESTING;
+}
+
 /** Resolve eager dependencies and emit only ordinary ordered Schema descriptors. */
 export function expand_schema_authoring(defs: Entry[], root: Value, provenance: Provenance) {
   const definitions = new Map(defs);
   const cache = new Map<string, Value>();
   const active = new Set<string>();
   const shapes = new WeakMap<object, Shape>();
-  const sizes = new WeakMap<object, Extent>();
+  const weight = schema_extent_measure();
   const authored = new WeakMap<object, Path>();
   const ruleOrigins = new WeakMap<object, OriginRules>();
   const proofCache = new Map<Value, VerifiedCanonicalSchemaGraph>();
   let work = 0;
   let proofWork = 0;
+  let distributedPairs = 0;
 
   const charge = (path: Path, amount = 1) => {
     work += amount;
@@ -192,35 +235,105 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
     return evaluate(compiled.value.graph);
   }
 
-  function getShape(input: Value, path: Path): Shape {
-    const value = resolve(input, path);
-    const result = typeof value === "object" && value !== null ? shapes.get(value) : undefined;
-    if (result === undefined) return provenance.fail(path, "join requires object Schema contributions.");
-    return result;
+  function alternatives(input: Value, site: Path, output: Contribution[], branch = site, depth = 0): void {
+    charge(site);
+    if (depth >= MAX_EAGER_DEPTH) provenance.fail(site, "Schema contribution alternative depth exceeded.");
+    const value = resolve(input, site);
+    const union = field(value, "union");
+    if (union !== undefined) {
+      const choices = itemsOf(union);
+      if (choices.length < 2) provenance.fail(source(value, site), "oneof requires at least two branches.");
+      for (const [index, choice] of choices.entries()) {
+        alternatives(choice, site, output, source(choice, [...source(value, branch), "union", index]), depth + 1);
+      }
+      return;
+    }
+    const shape = typeof value === "object" && value !== null ? shapes.get(value) : undefined;
+    if (shape === undefined) return provenance.fail(branch, "join requires object Schema contributions.");
+    output.push({ shape, site, branch });
   }
 
   function joined(value: Value, path: Path): Value {
     const choices = itemsOf(value);
     if (choices.length < 2) return provenance.fail(path, "join expects at least two object contributions.");
-    const members = new Map<string, Member>();
-    let additional: Member | undefined;
-    for (const [i, part] of choices.entries()) {
-      const site = [...path, "join", i];
-      const shape = getShape(expand(part, site), site);
-      for (const member of shape.members) {
-        charge(site);
-        const first = members.get(member.name);
-        if (first) return provenance.fail(first.path === member.path ? site : member.path,
-          "Duplicate joined member " + JSON.stringify(member.name) + ".", first.path);
-        members.set(member.name, member);
+    const contributions: Contribution[][] = [];
+    let cardinality = 1;
+    for (const [index, part] of choices.entries()) {
+      const site = [...path, "join", index];
+      const options: Contribution[] = [];
+      alternatives(expand(part, site), site, options);
+      cardinality *= options.length;
+      const pairs = cardinality * (cardinality - 1) / 2;
+      if (distributedPairs + pairs > CANONICAL_SCHEMA_EVALUATOR_LIMITS.maxUnionWork) {
+        return provenance.fail(site, "Distributive Schema branch product exceeds the distinguishability proof budget.");
       }
-      if (shape.additional) {
-        if (additional) return provenance.fail(additional.path === shape.additional.path ? site : shape.additional.path,
-          "Conflicting join wildcards.", additional.path);
-        additional = shape.additional;
+      contributions.push(options);
+    }
+
+    function assemble(selected: readonly Contribution[], destination: Path): Value {
+      const members = new Map<string, Member>();
+      let additional: Member | undefined;
+      for (const { shape, site } of selected) {
+        for (const member of shape.members) {
+          const first = members.get(member.name);
+          if (first) return provenance.fail(first.path === member.path ? site : member.path,
+            "Duplicate joined member " + JSON.stringify(member.name) + ".", first.path);
+          members.set(member.name, member);
+        }
+        if (shape.additional) {
+          if (additional) return provenance.fail(additional.path === shape.additional.path ? site : shape.additional.path,
+            "Conflicting join wildcards.", additional.path);
+          additional = shape.additional;
+        }
+      }
+      return emitObject({ members: [...members.values()], additional }, destination);
+    }
+
+    if (cardinality === 1) {
+      const selected = contributions.map(options => options[0]!);
+      for (const { shape, site } of selected) charge(site, shape.members.length);
+      return assemble(selected, path);
+    }
+
+    distributedPairs += cardinality * (cardinality - 1) / 2;
+    // Count each member occurrence before producing any product branches. A
+    // choice recurs once for every combination from the other contributions.
+    const extent: Extent = { values: 2 + cardinality * 2, bytes: 2308 + cardinality * 3840, depth: 4 };
+    for (const options of contributions) {
+      const repetitions = cardinality / options.length;
+      for (const { shape, site } of options) {
+        charge(site, repetitions * (1 + shape.members.length + Number(shape.additional !== undefined)));
+        function accountMember(member: Member, levels: number) {
+          const nested = weight(member.schema);
+          extent.values += repetitions * nested.values;
+          extent.bytes += repetitions * (nested.bytes + 772 + member.name.length * 6);
+          extent.depth = Math.max(extent.depth, nested.depth + levels);
+        }
+        for (const member of shape.members) accountMember(member, 4);
+        if (shape.additional !== undefined) accountMember(shape.additional, 3);
+        if (!fits_schema_extent(extent)) return provenance.fail(site, "Distributive Schema exceeds the materialized output budget.");
       }
     }
-    return emitObject({ members: [...members.values()], additional }, path);
+
+    const branches: Value[] = [];
+    const offsets = contributions.map(() => 0);
+    const lastAlternative = contributions.map(options => options.length > 1).lastIndexOf(true);
+    for (let branch = 0; branch < cardinality; branch++) {
+      const selected = contributions.map((options, index) => options[offsets[index]!]!);
+      const destination = [...path, "union", branch];
+      const alternative = selected[lastAlternative];
+      if (alternative !== undefined) provenance.copy(alternative.branch, destination);
+      branches.push(assemble(selected, destination));
+      for (let index = offsets.length - 1; index >= 0; index--) {
+        const next = offsets[index]! + 1;
+        if (next < contributions[index]!.length) {
+          offsets[index] = next;
+          break;
+        }
+        offsets[index] = 0;
+      }
+    }
+    return remember(operation("union", ordered_projected_array(branches)), path);
   }
 
   function mergeRules(base: readonly Entry[], patch: readonly Entry[], basePaths: OriginRules, patchPath: Path, arity?: number, inheritedArity?: Path) {
@@ -566,42 +679,6 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
     return remember(input, path);
   }
 
-  // Weight by expanded occurrences, counting shared subtotals on every edge.
-  // Six bytes per UTF-16 unit covers quoted escapes and UTF-8. Allow
-  // portable indentation and delimiters separately for every occurrence.
-  function weight(value: Value): Extent {
-    if (value === null || typeof value !== "object") {
-      return { values: 1, bytes: typeof value === "string" ? 6 * value.length + 4 : 32, depth: 0 };
-    }
-    const prior = sizes.get(value);
-    if (prior !== undefined) return prior;
-    const extent = { values: 1, bytes: 768, depth: 0 };
-    const add = (child: Value, keyBytes = 0) => {
-      const nested = weight(child);
-      extent.values += nested.values;
-      extent.bytes += nested.bytes + keyBytes + 768;
-      extent.depth = Math.max(extent.depth, nested.depth + 1);
-    };
-    if (Array.isArray(value)) {
-      for (const child of value) {
-        add(child);
-        if (!fits(extent)) break;
-      }
-    } else {
-      for (const [key, child] of entriesOf(value)) {
-        add(child, key.length * 6 + 4);
-        if (!fits(extent)) break;
-      }
-    }
-    sizes.set(value, extent);
-    return extent;
-  }
-
-  function fits(extent: Extent): boolean {
-    return extent.values <= MAX_MATERIALIZED_VALUES && extent.bytes <= MAX_ENCODED_BYTES
-      && extent.depth < HSON_MAX_NESTING;
-  }
-
   function project(value: Value, path: Path): void {
     if (!is_ordered_projected_object(value)) return;
     const original = source(value, path);
@@ -647,7 +724,7 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
     total.values += extent.values;
     total.bytes += extent.bytes;
     total.depth = Math.max(total.depth, extent.depth);
-    if (!fits(total)) provenance.fail(path, "Expanded Schema exceeds the materialized output budget.");
+    if (!fits_schema_extent(total)) provenance.fail(path, "Expanded Schema exceeds the materialized output budget.");
   };
   for (const [name] of defs) {
     const path = ["defs", name];

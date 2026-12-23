@@ -36,6 +36,8 @@ export type ReadSchemaSource = Readonly<{
   dataSourceOf(operand: DataOperand): HsonSchemaDefinitionSource | undefined;
 }>;
 
+export const SCHEMA_IMPORT_SLOT = "\0";
+
 export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "definitionQualifier" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand" | "terminator" | "quote" | "colon" | "assignment";
 export type SchemaSourceObserver = Readonly<{
   arraySite?(site: DataValueSite): void;
@@ -47,6 +49,7 @@ export type SchemaSourceObserver = Readonly<{
 
 /** Read one occurrence tree. Production supplies the root operation selected by Declarative. */
 export function read_schema_source(source: string, rootOperation?: "data" | "document", observe?: SchemaSourceObserver,
+  importOffsets?: ReadonlySet<number>,
 ): ReadSchemaSource {
   if (typeof source !== "string") throw new TypeError("Expected authored Schema source text.");
   const cursor = hson_lexical_cursor(source);
@@ -54,6 +57,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
   const names = new WeakMap<SchemaOccurrence | SchemaHeader, HsonSourceRange>();
   const operands = new WeakMap<SchemaHeader, HsonSourceRange>();
   const references: { name: string; range: HsonSourceRange }[] = [];
+  const remainingImports = new Set(importOffsets);
   const referenceRanges = new WeakMap<DataOperand, HsonSourceRange>();
   const dataSources = new WeakMap<DataOperand, HsonSchemaDefinitionSource>();
 
@@ -114,7 +118,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     const name = source.slice(nameStart, nameEnd);
     const ch = source.charAt(nameEnd);
     // The reader can see a partial name before it has a physical close.
-    if (ch === "}" || ch === "" || ch === ">" || !braced && /[ \t\r\n,\]»]/.test(ch)) observe?.complete?.("reference", range, composition);
+    if (ch === "}" || ch === "" || ch === ">" || /[ \t\r\n,\]»]/.test(ch)) observe?.complete?.("reference", range, composition);
     if (nameStart < nameEnd) observe?.span("reference", range);
     if (!is_hson_identifier(name)) invalid("Expected one governed Schema reference name.", nameStart);
     while (cursor.offset() < nameEnd) cursor.consume(source.charAt(cursor.offset()));
@@ -158,7 +162,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     return invalid("Expected a Schema operation, implied object, scalar or lexical reference.");
   }
 
-  function objectContents(start: number, depth: number, entries: SchemaOccurrence[] = []): SchemaOccurrence {
+  function objectContents(start: number, depth: number, entries: SchemaOccurrence[] = [], inline = false): SchemaOccurrence {
     cursor.skipTrivia();
     while (cursor.peek() !== ">") {
       const memberStart = cursor.offset();
@@ -184,8 +188,10 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       }
       cursor.skipTrivia();
     }
-    observe?.frame?.("object", start, cursor.offset());
-    cursor.consume(">");
+    if (!inline) {
+      observe?.frame?.("object", start, cursor.offset());
+      cursor.consume(">");
+    }
     return located(operation("object", located(member_map(entries), start)), start);
   }
 
@@ -211,27 +217,16 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     if (name.length) observe?.span("definition", nameRange);
     if (!is_hson_identifier(name)) invalid("Expected one governed name after def:.", nameRange.start);
     if (!cursor.skipTrivia()) invalid("Expected a Schema expression after the definition.");
-    const headers: SchemaHeader[] = [];
-    if (atWord("ref")) {
-      const modifierStart = cursor.offset();
-      cursor.bareName();
-      const modifierEnd = cursor.offset();
-      observe?.span("modifier", { start: modifierStart, end: modifierEnd });
-      cursor.skipTrivia();
-      const assignment = cursor.offset();
-      cursor.consume("=");
-      observe?.span("assignment", {start: assignment, end: assignment + 1});
-      cursor.skipTrivia();
-      const reference = lexicalReference("refinement");
-      if (reference.body?.kind !== "value") return invalid("Expected a single Schema reference.");
-      const record = located(header("ref", reference.body), modifierStart);
-      operands.set(record, ranges.get(reference.body)!);
-      names.set(record, { start: modifierStart, end: modifierEnd });
-      headers.push(record);
-      if (!cursor.skipTrivia()) invalid("Expected a specialization expression after ref.");
+    const offset = cursor.offset();
+    let child: SchemaOccurrence;
+    if (remainingImports.delete(offset)) {
+      cursor.consume(SCHEMA_IMPORT_SLOT);
+      child = located(operation("$import", located(value(offset), offset)), offset);
+      if (!cursor.skipTrivia() && cursor.peek() !== ">") invalid("A Schema substitution must occupy the complete definition expression.");
+    } else {
+      child = schemaExpression(depth);
     }
-    const child = schemaExpression(depth);
-    const definition = located(application_name(name, child, headers), start);
+    const definition = located(application_name(name, child), start);
     names.set(definition, nameRange);
     observe?.definition?.(name, nameRange);
     return definition;
@@ -383,7 +378,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     const spelling = cursor.bareName();
     const headEnd = cursor.offset();
     const name = rootName ?? spelling;
-    if (depth > 0 && ["object", "exact", "ref", "union", "defs"].includes(name)) {
+    if (depth > 0 && ["object", "exact", "union", "defs"].includes(name)) {
       return invalid("Retired authored Schema operation " + name + ".", headStart);
     }
     const range = { start: headStart, end: headEnd };
@@ -395,6 +390,18 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       cursor.skipTrivia();
       headers = [];
       body = cursor.peek() === ">" ? undefined : declarations(depth + 1);
+    } else if (name === "ref") {
+      if (!cursor.skipTrivia() || cursor.peek() !== "^") invalid("Expected a named Schema reference after ref.");
+      const subjectStart = cursor.offset();
+      const subject = lexicalReference("refinement").body;
+      if (subject?.kind !== "value") return invalid("Expected one named Schema reference.");
+      const operand = located(header("ref", subject), subjectStart);
+      operands.set(operand, ranges.get(subject)!);
+      headers = [operand];
+      if (!cursor.skipTrivia() || cursor.peek() === ">") invalid("Expected a Schema constraint after the refinement subject.");
+      body = cursor.peek() === "'" || atWord("any")
+        ? objectContents(cursor.offset(), depth + 1, [], true)
+        : schemaExpression(depth + 1);
     } else if (name === "any") {
       const possible = contents(name, depth + 1, "wildcard");
       headers = possible.headers;
@@ -422,6 +429,8 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     const root = declaration(0, rootOperation);
     cursor.skipTrivia();
     if (cursor.peek()) invalid("Trailing source after the Schema declaration.");
+    const misplaced = remainingImports.values().next().value;
+    if (misplaced !== undefined) invalid("A Schema substitution must occupy the complete expression of def:Name.", misplaced);
     return {
       root, references, quotedNameAt: offset => source.charAt(offset) === "'", rangeOf: origin => ranges.get(origin), nameRangeOf: occurrence => names.get(occurrence),
       operandRangeOf: header => operands.get(header), dataSourceOf: operand => dataSources.get(operand),

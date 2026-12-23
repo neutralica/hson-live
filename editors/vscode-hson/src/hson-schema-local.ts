@@ -1,19 +1,24 @@
 import ts from "typescript";
+import { hson_tagged_source, hson_tagged_interpolation_site, schema_interpolation_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 
 import { create_hson_source_program } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 
-export type LocalHsonSchemaDeclaration = Readonly<{ name: string; start: number; end: number; template: string; templateStart: number; templateEnd: number }>;
+export type LocalHsonSchemaDeclaration = Readonly<{ name: string; start: number; end: number; template: string; templateStart: number; templateEnd: number; interpolation?: ReturnType<typeof schema_interpolation_source> }>;
 
 type SchemaSyntax = Readonly<{
   declaration: ts.VariableDeclaration;
-  template: ts.NoSubstitutionTemplateLiteral;
+  tagged: ts.TaggedTemplateExpression;
   sourceFile: ts.SourceFile;
 }>;
 
 /** Binding-aware discovery only; generation and freshness remain shared tooling authority. */
 export function local_hson_schema_declarations(text: string, fileName = "schema.ts"): readonly LocalHsonSchemaDeclaration[] {
-  return Object.freeze(discover_schema_syntax(fileName, text).map(({ declaration, template, sourceFile }) => {
-    const source = raw_template(template, sourceFile);
+  return Object.freeze(discover_schema_syntax(fileName, text).map(({ declaration, tagged, sourceFile }) => {
+    const { template } = tagged;
+    const site = hson_tagged_source(ts, tagged, "schema");
+    const interpolation = site !== undefined && "substitutionRanges" in site
+      ? schema_interpolation_source(hson_tagged_interpolation_site(site)) : undefined;
+    const source = interpolation?.source ?? template.getText(sourceFile).slice(1, -1);
     const templateStart = template.getStart(sourceFile) + 1;
     return Object.freeze({
       name: (declaration.name as ts.Identifier).text,
@@ -21,7 +26,8 @@ export function local_hson_schema_declarations(text: string, fileName = "schema.
       end: declaration.parent.parent.getEnd(),
       template: source,
       templateStart,
-      templateEnd: templateStart + source.length,
+      templateEnd: template.getEnd() - 1,
+      ...(interpolation === undefined ? {} : { interpolation }),
     });
   }));
 }
@@ -39,10 +45,10 @@ function discover_schema_syntax(fileName: string, text: string): readonly Schema
     const declaration = statement.declarationList.declarations[0];
     if (declaration === undefined || !ts.isIdentifier(declaration.name) || declaration.initializer === undefined) continue;
     const initializer = ts.isTaggedTemplateExpression(declaration.initializer) ? declaration.initializer : undefined;
-    if (initializer === undefined || !ts.isPropertyAccessExpression(initializer.tag) || initializer.tag.name.text !== "schema" || !ts.isIdentifier(initializer.tag.expression) || !ts.isNoSubstitutionTemplateLiteral(initializer.template)) continue;
+    if (initializer === undefined || !ts.isPropertyAccessExpression(initializer.tag) || initializer.tag.name.text !== "schema" || !ts.isIdentifier(initializer.tag.expression)) continue;
     const tagSymbol = checker.getSymbolAtLocation(initializer.tag.expression);
     if (tagSymbol === undefined || !hsonBindings.has(tagSymbol)) continue;
-    output.push(Object.freeze({ declaration, template: initializer.template, sourceFile }));
+    output.push(Object.freeze({ declaration, tagged: initializer, sourceFile }));
   }
   return Object.freeze(output);
 }
@@ -63,9 +69,4 @@ function supported_import_symbols(sourceFile: ts.SourceFile, checker: ts.TypeChe
     }
   }
   return output;
-}
-
-function raw_template(node: ts.NoSubstitutionTemplateLiteral, sourceFile: ts.SourceFile): string {
-  const source = node.getText(sourceFile);
-  return source.slice(1, -1);
 }

@@ -2,7 +2,7 @@ import type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonSchemaDat
 import { HsonDataValue, admit_data_input, type HsonDataInputCheck } from "../data/hson-data.js";
 import { qualify_hson_document_source } from "../document/hson-document.js";
 import { serialize_hson_owned_document_content } from "../transform/serializers/serialize-hson.js";
-import { compile_hson_schema_declaration } from "../../internal/hson-schema/authored/compile-source.js";
+import { compile_hson_schema_declaration, type SchemaImports } from "../../internal/hson-schema/authored/compile-source.js";
 import { qualify_schema_compilation, qualify_portable_schema, qualify_builtin_schema } from "../../internal/hson-schema/qualified-definition.js";
 import { validate_hson_schema_graph, validate_hson_schema_data } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { hson_data_value } from "../data/hson-data-state.js";
@@ -75,8 +75,8 @@ export class HsonSchema<
 }
 
 /** @internal Admit the raw source of a Schema declaration. */
-export function admit_authored_hson_schema(source: string): HsonSchema {
-  return issue_schema(qualify_schema_compilation(compile_hson_schema_declaration(source)));
+export function admit_authored_hson_schema(source: string, imports?: SchemaImports): HsonSchema {
+  return issue_schema(qualify_schema_compilation(compile_hson_schema_declaration(source, imports)));
 }
 
 /** Compile a fixed internal definition, which has no declaration source. @internal */

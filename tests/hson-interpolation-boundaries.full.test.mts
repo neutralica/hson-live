@@ -273,7 +273,7 @@ check("undefined omission remains document-only and unquoted", () => {
     rejects(() => Reflect.apply(tag, undefined, [unquoted, undefined]));
     rejects(() => Reflect.apply(tag, undefined, [quoted, undefined]), "HSON_QUOTED_INTERPOLATION_STRING_REQUIRED");
   }
-  assert.throws(() => Reflect.apply(Hson.schema, undefined, [unquoted, "1"]), /substitution-free/);
+  assert.throws(() => Reflect.apply(Hson.schema, undefined, [unquoted, "1"]), /Schema/);
 });
 
 check("unsupported objects never gain node insertion or generic string coercion", () => {

@@ -27,6 +27,11 @@ export function register_compiled_hson_schema(handle: HsonSchema, facts: HsonSch
   handles.set(handle, HsonSchemaFacts.state(facts));
 }
 
+/** The interpolation boundary accepts only a registered nominal Schema handle. */
+export function nominal_schema_compilation(candidate: HsonSchema): CompiledHsonSchema | undefined {
+  return handles.get(candidate)?.compiled;
+}
+
 export function hson_schema_state(schema: QualifiedHsonSchema): CompiledHandle {
   if (schema instanceof HsonSchemaFacts) return HsonSchemaFacts.state(schema);
   const state = handles.get(schema);

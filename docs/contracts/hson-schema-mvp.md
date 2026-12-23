@@ -20,7 +20,7 @@ export type UserJson = JsonFromSchema<typeof UserSchema>;
 const authored: UserHson = Hson.data`<name "Ada" score 37>`;
 ```
 
-The packaged `hson-schema` tool discovers direct, substitution-free official `Hson.schema` declarations, checks Schema semantics, and generates private evidence for JavaScript reads, Data proposals, mode, and Schema identity in the current tool-owned `.hson/` compiler project. Applications use the authored Schema symbol with `HsonFromSchema<typeof UserSchema>` and `JsonFromSchema<typeof UserSchema>`.
+The packaged `hson-schema` tool discovers direct official `Hson.schema` declarations, including tagged imports it can establish through immutable source bindings, checks Schema semantics, and generates private evidence for JavaScript reads, Data proposals, mode, and Schema identity in the current tool-owned `.hson/` compiler project. Applications use the authored Schema symbol with `HsonFromSchema<typeof UserSchema>` and `JsonFromSchema<typeof UserSchema>`.
 
 `HsonFromSchema<S>` chooses the canonical Hson proof representation from the Schema family. `JsonFromSchema<S>` projects a Data Schema to a JavaScript-facing structure with exact literals, unions and recursive references. `HsonDataValue<S>.materialize()` returns this projection. A carrier without static Schema evidence materializes as `unknown`.
 

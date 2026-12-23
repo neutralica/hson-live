@@ -6,6 +6,8 @@ import {
   type OrderedProjectedObject, type OrderedProjectedValue,
 } from "../../../core/ordered-projected-value.js";
 import { expand_schema_authoring } from "./expand-definition.js";
+import type { SchemaImports } from "./compile-source.js";
+import { schema_import_lowering } from "./import-definition.js";
 import { is_schema_occurrence, type SchemaHeader, type SchemaOccurrence, type SchemaOrigin } from "./structure.js";
 
 type Path = readonly (string | number)[];
@@ -54,7 +56,7 @@ export const schema_constraint_names = {
   array: [...lengths, "unique"],
   tuple: lengths,
 };
-export const schema_expression_names = ["any", "null", "boolean", "number", "string", "array", "tuple", "oneof", "join"] as const;
+export const schema_expression_names = ["any", "null", "boolean", "number", "string", "array", "tuple", "oneof", "join", "ref"] as const;
 
 function header_value(header: SchemaHeader): OrderedProjectedValue {
   const { name, operand } = header;
@@ -84,7 +86,7 @@ export type LoweredDefinition = Readonly<{
 }>;
 
 /** Lower a completed occurrence tree to the semantic compiler's ordered definition. */
-export function lower_schema_definition(root: SchemaOccurrence): LoweredDefinition {
+export function lower_schema_definition(root: SchemaOccurrence, imports?: SchemaImports, authoredReferences: readonly string[] = []): LoweredDefinition {
   if (!is_schema_occurrence(root)) throw new TypeError("Expected an owned Schema occurrence at the root.");
   const origins = new Map<string, SchemaOrigin>();
   const declarations = new Map<string, SchemaOccurrence>();
@@ -178,6 +180,13 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
     return !owner.headers.length && ["any", "null", "boolean", "number", "string"].includes(owner.name);
   }
 
+  const importedDefinitions: Entry[] = [];
+  const reserved = new Set(authoredReferences);
+  if (root.body?.kind === "members") {
+    for (const clause of root.body.entries) if (clause.kind === "name") reserved.add(clause.name);
+  }
+  const importDefinition = schema_import_lowering(reserved);
+
   function expression(owner: SchemaOccurrence, path: Path): OrderedProjectedValue {
     if (owner.kind !== "operation") fail(owner, `Expected a Schema operation, received name ${owner.name}.`);
     locate(path, owner);
@@ -206,6 +215,27 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
         }
         locate(operandPath, body);
         return ordered_projected_object([[wire, body.value]]);
+      }
+      case "$import": {
+        const operand = owner.body;
+        const compilation = operand?.kind === "value" && typeof operand.value === "number"
+          ? imports?.get(operand.value) : undefined;
+        if (compilation === undefined) return fail(owner, "A Schema substitution requires a genuine Data Schema.");
+        return importDefinition(compilation, entry => {
+          locate(["defs", entry[0]], owner);
+          importedDefinitions.push(entry);
+        }, message => fail(owner, message));
+      }
+      case "ref": {
+        const subject = owner.headers[0]?.operand;
+        if (owner.headers.length !== 1 || typeof subject !== "object" || typeof subject.value !== "string") {
+          return fail(owner, "ref requires one named Schema reference before its constraint.");
+        }
+        locate([...path, "base"], subject);
+        return ordered_projected_object([["$specialize", ordered_projected_array([
+          ordered_projected_object([["ref", subject.value]]),
+          expression(nested_expression(owner), [...path, "specialize"]),
+        ])]]);
       }
       case "object":
         return ordered_projected_object(memberFields(owner, path));
@@ -253,21 +283,14 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
         labels.set(clause.name, clause);
         const defPath = ["defs", clause.name];
         declarations.set(JSON.stringify(defPath), clause);
-        const ref = clause.headers[0];
-        if (ref && typeof ref.operand === "object") {
-          locate([...defPath, "base"], ref.operand);
-          defs.push([clause.name, ordered_projected_object([["$specialize", ordered_projected_array([
-            ordered_projected_object([["ref", ref.operand.value]]), expression(nested_expression(clause), [...defPath, "specialize"]),
-          ])]])]);
-        } else {
-          defs.push([clause.name, expression(nested_expression(clause), defPath)]);
-        }
+        no_headers(clause);
+        defs.push([clause.name, expression(nested_expression(clause), defPath)]);
       } else fail(clause, "Expected a governed Schema definition or validating root.");
     }
   }
   if (rootClause === undefined) throw new SchemaLoweringError(root.body ?? root, "Expected exactly one validating root expression.", "anchor");
   const rootExpr = expression(nested_expression(rootClause), ["root"]);
-  const expanded = expand_schema_authoring(defs, rootExpr, {
+  const expanded = expand_schema_authoring([...defs, ...importedDefinitions], rootExpr, {
     fail(path, message, earlier) {
       const origin = origins.get(JSON.stringify(path)) ?? declarations.get(JSON.stringify(path)) ?? originAt(path);
       const related = earlier === undefined ? undefined : origins.get(JSON.stringify(earlier)) ?? declarations.get(JSON.stringify(earlier)) ?? originAt(earlier);

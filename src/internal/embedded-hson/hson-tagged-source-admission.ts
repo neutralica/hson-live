@@ -9,8 +9,10 @@ import { AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
 import { parse_authored_query } from "../authored-queries.js";
 import { parse_authored_event, parse_named_document_event } from "../authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "../hson-declarative.js";
-import { compile_hson_schema_declaration } from "../hson-schema/authored/compile-source.js";
-import { interpolation_site } from "../trusted-schema-diagnostics/interpolation-source.js";
+import { compile_hson_schema_declaration, schema_template_with_imports } from "../hson-schema/authored/compile-source.js";
+import { interpolation_site, map_interpolation_range, type GeneratedSegment, type InterpolationSite } from "../trusted-schema-diagnostics/interpolation-source.js";
+import { scan_hson_template_segments } from "../../api/transform/parsers/hson-scanner.js";
+import type { CompiledHsonSchema } from "../hson-schema/compiler.js";
 import { source_point_range_at, type HostSourceRange } from "./embedded-hson-source.js";
 import { create_hson_source_program, read_template_substitution_ranges, type HsonAuthoringKind, type HsonTaggedTemplateSource, type InterpolatedEmbeddedHsonTemplate } from "./discover-hson-tagged-templates.js";
 
@@ -105,6 +107,38 @@ export function compile_hson_schema_tagged_source(source: HsonTaggedTemplateSour
   const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined,
     [tagged_template_strings(literal.raw, escapeRanges.length !== 0), []]);
   return { literal, compilation: compile_hson_schema_declaration(template.source) };
+}
+
+/** Shared source projection for protected Schema substitutions. */
+export function schema_interpolation_source(site: InterpolationSite,
+  substitutions: readonly (CompiledHsonSchema | undefined)[] = site.expressions.map(() => undefined),
+) {
+  const template = scan_hson_template_segments(site.literals.map(literal => literal.raw), substitutions);
+  const { source, imports } = schema_template_with_imports(template, substitutions);
+  const segments: GeneratedSegment[] = [];
+  let offset = 0;
+  for (const [index, literal] of site.literals.entries()) {
+    segments.push({ kind: "literal", index, start: offset, end: offset + literal.raw.length });
+    offset += literal.raw.length;
+    if (index < substitutions.length) {
+      segments.push({ kind: "substitution", index, start: offset, end: offset + 1 });
+      offset++;
+    }
+  }
+  return {
+    source, imports,
+    offsetAt(host: number) {
+      for (const segment of segments) {
+        if (segment.kind !== "literal") continue;
+        const index = site.literals[segment.index]!.boundaries.indexOf(host);
+        if (index !== -1) return segment.start + index;
+      }
+      return undefined;
+    },
+    toHost(range: HostSourceRange) {
+      return map_interpolation_range(site, segments, { ...range, precision: "exact" });
+    },
+  };
 }
 
 /** Match runtime tag admission; document and Event authoring confer no canonical brand. */

@@ -5,8 +5,6 @@ import type { HsonCanonical } from "./transform.types.js";
 import { detach_hson_root_value } from "./utils/node-utils/detach-hson-root-value.js";
 import { _throw_transform_err } from "./utils/sys-utils/throw-transform-err.utils.js";
 
-type HsonTemplatePrimitive = string | number | boolean | null;
-
 export const HSON_TAGGED_TEMPLATE_REQUIRED = "HSON_TAGGED_TEMPLATE_REQUIRED" as const;
 
 /** Private neutral source admission shared with editor Schema diagnostics. */
@@ -37,7 +35,7 @@ function readTemplateRawSegments(value: unknown, count: number): string[] | unde
 /** Validate raw template input and preserve every semantic slot boundary. */
 export function reconstruct_hson_interpolated_template(
   strings: TemplateStringsArray,
-  substitutions: readonly (HsonTemplatePrimitive | undefined)[],
+  substitutions: readonly unknown[],
 ): Readonly<{ source: string; slots: readonly HsonTemplateSlot[] }> {
   const raw = readTemplateRawSegments(strings, substitutions.length + 1);
   if (raw === undefined) {

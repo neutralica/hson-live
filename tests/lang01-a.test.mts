@@ -6,7 +6,7 @@ import { compile_hson_schema_declaration } from "../src/internal/hson-schema/aut
 import { produce_document_diagnostics } from "../editors/vscode-hson/src/document-diagnostics.js";
 
 const context = (base: string, patch: string) =>
-  "<hson:schema:data <def:Base " + base + " def:Derived ref=^{Base} " + patch + " root ^{Derived}>>";
+  "<hson:schema:data <def:Base " + base + " def:Derived <ref ^{Base} " + patch + "> root ^{Derived}>>";
 
 test("explicitly relaxed bounds, patterns and repertoires point to both authored constraints", () => {
   const cases = [
@@ -37,8 +37,8 @@ test("explicitly relaxed bounds, patterns and repertoires point to both authored
 
 test("inherited constraint provenance follows the original contributor and later narrowing", () => {
   const text = '<hson:schema:data <def:One <\'x\' <number min=0 max=5>> def:Two <\'y\' <string>> '
-    + "def:Joined <join [^{One}, ^{Two}]> def:Narrower ref=^{Joined} <'x' <number min=2>> "
-    + "def:Result ref=^{Narrower} <'x' <number min=1>> root ^{Result}>>";
+    + "def:Joined <join [^{One}, ^{Two}]> def:Narrower <ref ^{Joined} 'x' <number min=2>> "
+    + "def:Result <ref ^{Narrower} 'x' <number min=1>> root ^{Result}>>";
   const checked = compile_hson_schema_declaration(text);
   assert.ok(!checked.ok);
   const { range, related } = checked.issues[0]!;
@@ -76,8 +76,8 @@ test("joined controls and explicit refinements have the same portable definition
     "<hson:schema:data <" + common + body + "root <array <oneof [^{Knob}, ^{Slider}]>>>>";
   const authored = wrapControls(String.raw`
     def:Control <join [^{Identifiable}, ^{Adjustable}]>
-    def:Knob ref=^{Control} <'kind' "knob" 'name' <oneof ["LFO", "filter"]> 'value' <number min=0 max=100>>
-    def:Slider ref=^{Control} <'kind' "slider" 'name' <oneof ["bass", "mid", "treble"]> 'value' <number min=-20 max=20>>
+    def:Knob <ref ^{Control} 'kind' "knob" 'name' <oneof ["LFO", "filter"]> 'value' <number min=0 max=100>>
+    def:Slider <ref ^{Control} 'kind' "slider" 'name' <oneof ["bass", "mid", "treble"]> 'value' <number min=-20 max=20>>
   `);
   const manual = wrapControls(String.raw`
     def:Control <'id' <string> 'name' <string> 'kind' <oneof ["slider", "knob"]> 'value' <number> 'enabled' <boolean>>
@@ -158,7 +158,7 @@ test("exact membership proofs share one cumulative distinguishability budget", (
   for (let i = 0; i < 5; i++) {
     const candidates = Array.from({ length: 200 }, (_, j) => JSON.stringify(i + ":" + j)).join(", ");
     definitions.push("def:A" + i + " <oneof [" + candidates + "]>");
-    definitions.push("def:B" + i + " ref=^{A" + i + "} " + JSON.stringify(i + ":0"));
+    definitions.push("def:B" + i + " <ref ^{A" + i + "} " + JSON.stringify(i + ":0") + ">");
   }
   const result = compile_hson_schema_declaration("<hson:schema:data <" + definitions.join(" ") + " root ^{B0}>>");
   assert.ok(!result.ok);
@@ -167,18 +167,18 @@ test("exact membership proofs share one cumulative distinguishability budget", (
 
 test("whole named expressions can prove an equal or narrower specialization", () => {
   for (const [patch, expected] of [["^{A}", -0], ["^{More}", 2]] as const) {
-    const source = "<hson:schema:data <def:A <number min=0> def:More ref=^{A} <number min=2> def:B ref=^{A} " + patch + " root ^{B}>>";
+    const source = "<hson:schema:data <def:A <number min=0> def:More <ref ^{A} <number min=2>> def:B <ref ^{A} " + patch + "> root ^{B}>>";
     const handle = Hson.schema(Object.freeze(Object.assign([source], { raw: Object.freeze([source]) })));
     assert.equal(handle.certify(expected).scalar(), expected);
   }
-  const cycle = compile_hson_schema_declaration("<hson:schema:data <def:A ref=^{A} ^{A} root ^{A}>>");
+  const cycle = compile_hson_schema_declaration("<hson:schema:data <def:A <ref ^{A} ^{A}> root ^{A}>>");
   assert.ok(!cycle.ok);
   assert.match(cycle.issues[0]!.message, /expansion cycle/);
 });
 
 test("named refinement patches are checked for local contradictions and report the conflicting bound", () => {
   const named = compile_hson_schema_declaration(
-    '<hson:schema:data <def:A <any> def:C <string len=0 prefix="x"> def:B ref=^{A} ^{C} root ^{B}>>',
+    '<hson:schema:data <def:A <any> def:C <string len=0 prefix="x"> def:B <ref ^{A} ^{C}> root ^{B}>>',
   );
   assert.ok(!named.ok);
   assert.match(named.issues[0]!.message, /maximum length/);

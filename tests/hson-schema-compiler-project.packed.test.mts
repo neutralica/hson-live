@@ -165,6 +165,44 @@ check("packaged current CLI generates a complete compiler project without touchi
   assert.match(readFileSync(join(output, "sources/schema.ts"), "utf8"), /Evidence as __slideSchemaEvidence_1/);
 });
 
+check("independent tagged Schema inputs contribute read and proposal types and withdraw stale proof", () => {
+  const directory = prepare("schema-import");
+  const dependency = join(directory, "child.ts");
+  const sourceFile = join(directory, "composition.ts");
+  const imported = 'import { Hson } from "hson-live";\n'
+    + 'export const Child = Hson.schema`<hson:schema:data <def:Private <number min=0> root <\'amount\' ^Private>>>`;\n';
+  const source = [
+    'import { Hson, hsonLiveMap, type JsonFromSchema } from "hson-live";',
+    'import { Child as Original } from "./child.js";',
+    'const Child = Original;',
+    'export const Recipe = Hson.schema`<hson:schema:data <def:Base ${Child} root <join «<ref ^Base \'amount\' <number min=1>>, <\'kind\' "prep">»>>>`;',
+    'declare const read: JsonFromSchema<typeof Recipe>;',
+    'const amount: number = read.amount;',
+    'const kind: "prep" = read.kind;',
+    'const map = hsonLiveMap.create({ recipe: { schema: Recipe, json: { amount: 1, kind: "prep" } } });',
+    'map.data.must("recipe").at(["amount"]).set(2);',
+    '// @ts-expect-error The proposal still requires a number.',
+    'map.data.must("recipe").at(["amount"]).set("bad");',
+  ].join("\n");
+  const config = join(directory, "tsconfig.json");
+  const schemas = () => JSON.parse(readFileSync(join(directory, ".hson/compiler-input/tsconfig.json/manifest.json"), "utf8"))
+    .sources.flatMap((entry: { schemas: readonly { name: string }[] }) => entry.schemas).map((entry: { name: string }) => entry.name);
+  writeFileSync(dependency, imported);
+  writeFileSync(sourceFile, source);
+  succeed(generate(directory));
+  assert.ok(schemas().includes("Recipe"));
+  succeed(stock_check(join(directory, ".hson/compiler-input/tsconfig.json/tsconfig.json")));
+  writeFileSync(dependency, imported.replace("min=0", "min=2"));
+  assert.throws(() => verify_schema_compiler_project(config));
+  const rejected = generate(directory);
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stdout + rejected.stderr, /relaxes inherited/);
+  assert.ok(!schemas().includes("Recipe"));
+  writeFileSync(dependency, imported);
+  succeed(generate(directory));
+  assert.ok(schemas().includes("Recipe"));
+});
+
 check("stock TypeScript retains value, mode, identity, refinements, recursion, document and mutation types", () => {
   const result = stock_check(generatedConfig, ["--listFiles"]);
   succeed(result);

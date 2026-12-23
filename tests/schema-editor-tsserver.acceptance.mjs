@@ -1114,8 +1114,8 @@ const loc = hsonLiveMap.locus.create({
       'const body = Hson.part`<p hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX?} :y:num=^{pointer.clientY}>}',
       ' num:n=?{local:F(?{move «x»}) OR 0} <span "?{move «y» OR 0}"/>/>`;',
       'const S = Hson.schema`<hson:schema:data <root ^{Combined} def:Combined <join [^{Left}, ^{Right}]>',
-      " def:Left <'key' <number>> def:Right <'other' <string>> def:Reduced ref=^{Combined} <'key' <number min=0>>",
-      " def:Nested ref=^{Reduced} <'key' <number min=1>>>>`;",
+      " def:Left <'key' <number>> def:Right <'other' <string>> def:Reduced <ref ^{Combined} 'key' <number min=0>>",
+      " def:Nested <ref ^{Reduced} 'key' <number min=1>>>>`;",
     ].join("\r\n");
     await editConsumer(source);
     for (const [use, declaration, length] of [
@@ -1287,14 +1287,14 @@ const loc = hsonLiveMap.locus.create({
       'const P = Hson.part`<button hson:part event:go={<hson:event on:pointer:move :xx:num=1 :xy:data={<value 1>}>} str:value=?{go «xy.value» OR ""}/>`;',
       "const S = Hson.schema`<hson:schema:data <root ^{Combined} def:First <'a' <number>> def:Second <'b' <number>>",
       ' def:Combined <join [^{First}, ^{Second}]>>>`;',
-      'const T = Hson.schema`<hson:schema:data <root ^{Own} def:Other <number> def:Own ref=^{Other} <number min=1>>>`;',
+      'const T = Hson.schema`<hson:schema:data <root ^{Own} def:Other <number> def:Own <ref ^Other <number min=1>>>>`;',
     ].join("\r\n");
     await editConsumer(source);
     const complete = offset => request("completionInfo", {file:file("consumer.ts"), ...location(source, offset)});
     const path = await complete(source.indexOf("«xy.value»") + 2);
     assert.deepEqual(path.entries.map(entry => entry.name), ["xy"]);
-    for (const [text, accepted] of [["^{Second}]", "Second"], ["ref=^{Other}", "Other"]]) {
-      const result = await complete(source.indexOf(text) + text.indexOf("{") + 2);
+    for (const [text, accepted] of [["^{Second}]", "Second"], ["^Other ", "Other"]]) {
+      const result = await complete(source.indexOf(text) + (text[1] === "{" ? 3 : 2));
       assert.deepEqual(result.entries.map(entry => entry.name), [accepted]);
     }
     await editConsumer(consumer);

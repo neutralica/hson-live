@@ -5,7 +5,7 @@ import ts from "typescript";
 import { SchemaProjectSnapshot } from "./project-snapshot.js";
 import { schema_tooling_fingerprint } from "./tooling-fingerprint.js";
 import { generate_hson_schema_evidence } from "./generated-evidence.js";
-import { discover_hson_schema_declarations } from "./schema-discovery.js";
+import { project_schema_declarations } from "./schema-discovery.js";
 import {
   apply_source_edits, schema_source_plan, type SchemaSourceEdit,
 } from "./source-transformation.js";
@@ -64,8 +64,7 @@ export function generate_schema_compiler_project(
   const mirrors = new Map(sourceFiles.map(file => [resolve(file.fileName), join(outputRoot, "sources", relative(projectRoot, file.fileName))]));
   // Match the entire requested producer against this program's discovery. A
   // declaration admitted in one file cannot authorize edits in another file.
-  const checker = program.getTypeChecker();
-  const eligible = new Map(sourceFiles.flatMap(file => discover_hson_schema_declarations(ts, file, checker))
+  const eligible = new Map(sourceFiles.flatMap(file => project_schema_declarations(ts, program, file))
     .filter(found => found.eligible).map(found => [found.declaration, found]));
   const producers = schemas.map(schema => {
     const found = eligible.get(schema.declaration);

@@ -200,7 +200,7 @@ test("invalid declarations preserve original ranges and never issue a handle", (
   }
   const missingMarker = "<hson:schema:document>";
   assert_span(missingMarker, rejected(missingMarker).issues[0]?.range, missingMarker, 0, "anchor");
-  for (const retired of ["ref", "exact", "union", "defs", "object"]) {
+  for (const retired of ["exact", "union", "defs", "object"]) {
     const source = `<hson:schema:data <root <${retired}>>>`;
     assert.match(rejected(source).issues[0]!.message, /Retired authored Schema operation/);
   }

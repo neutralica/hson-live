@@ -2841,7 +2841,7 @@ check("presence follows a composed Schema to an escaped optional array member", 
   const [issue] = absence(result);
   assert.equal(result.text.slice(issue!.start, issue!.end), String.raw`\"dot\\u002ekey\"`);
   assert.ok(issue!.related?.some(site => result.text.slice(site.start, site.end) === "'dot.key' optional <string>"));
-  const narrowed = source.replace('^{Combined} def:Combined', '^{FixedRows} def:FixedRows ref=^{Combined} <\'rows\' <array minlen=1 <\'dot.key\' <string>>>> def:Combined')
+  const narrowed = source.replace('^{Combined} def:Combined', '^{FixedRows} def:FixedRows <ref ^{Combined} \'rows\' <array minlen=1 <\'dot.key\' <string>>>> def:Combined')
     .replace('<rows «<>» fixed 0>', "<rows «<'dot.key' \"\">» fixed 0>");
   assert.deepEqual(absence(inspect(narrowed)), []);
 });

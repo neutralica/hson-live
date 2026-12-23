@@ -10,7 +10,7 @@ const packagedRuntime = import.meta.url.endsWith(".mjs") && existsSync(new URL("
   && existsSync(new URL("../dist/internal/hson-schema/source-transformation.js", import.meta.url));
 const runtimeBase = packagedRuntime ? "../dist" : "../src";
 const { is_official_hson_package_binding } = await import(`${runtimeBase}/internal/embedded-hson/discover-hson-tagged-templates.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/embedded-hson/discover-hson-tagged-templates.ts");
-const { discover_hson_schema_declarations } = await import(`${runtimeBase}/internal/hson-schema/schema-discovery.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/schema-discovery.ts");
+const { project_schema_declarations } = await import(`${runtimeBase}/internal/hson-schema/schema-discovery.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/schema-discovery.ts");
 const { admit_hson_tagged_template, hson_tagged_literal, hson_tagged_source } = await import(`${runtimeBase}/internal/embedded-hson/hson-tagged-source-admission.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/embedded-hson/hson-tagged-source-admission.ts");
 const { static_schema_candidate_diagnostics } = await import(`${runtimeBase}/internal/hson-schema/candidate-diagnostics.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/candidate-diagnostics.ts");
 const { evaluate_static_schema_candidate } = await import(`${runtimeBase}/internal/hson-schema/candidate-evaluation.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/candidate-evaluation.ts");
@@ -61,7 +61,7 @@ async function run_project(watch: boolean): Promise<void> {
     }
     const checker = program.getTypeChecker();
     const diagnostics: Diagnostic[] = [...program.getOptionsDiagnostics(), ...program.getSyntacticDiagnostics()].map(d => ({ message: format_ts_diagnostic(d) }));
-    let schemas = discover_schemas(program, checker, diagnostics);
+    let schemas = discover_schemas(program, diagnostics);
     try { require_schema_compiler_options(config, schemas.length); reject_schema_reexports(program, checker, schemas); }
     catch (error) { diagnostics.push({ message: error_message(error) }); schemas = []; }
     const analysis = analyze_static_hson(program, checker, schemas, diagnostics);
@@ -103,20 +103,20 @@ function require_schema_compiler_options(config: ts.ParsedCommandLine, schemas: 
   }
 }
 
-function discover_schemas(program: ts.Program, checker: ts.TypeChecker, diagnostics?: Diagnostic[]): SchemaDeclaration[] {
+function discover_schemas(program: ts.Program, diagnostics?: Diagnostic[]): SchemaDeclaration[] {
   const output: SchemaDeclaration[] = [];
   for (const sourceFile of program.getSourceFiles()) {
     if (sourceFile.isDeclarationFile || sourceFile.fileName.startsWith(`${librarySourceRoot}${sep}`) || sourceFile.fileName.includes(`${sep}node_modules${sep}`)) continue;
     const reportedDuplicates = new Set<string>();
-    for (const discovered of discover_hson_schema_declarations(ts, sourceFile, checker)) {
+    for (const discovered of project_schema_declarations(ts, program, sourceFile)) {
       const { statement, declaration, tagged, name } = discovered;
       if (discovered.ambiguous) {
         if (!reportedDuplicates.has(name)) diagnostics?.push({ file: sourceFile.fileName, message: `Duplicate Schema declaration ${name}; precise evidence withdrawn.` });
         reportedDuplicates.add(name);
         continue;
       }
-      if (!discovered.complete || !ts.isNoSubstitutionTemplateLiteral(tagged.template)) {
-        const message = `${sourceFile.fileName}: ${name} must use a complete substitution-free official Hson.schema tagged template.`;
+      if (!discovered.complete) {
+        const message = `${sourceFile.fileName}: ${name} must use a complete, non-optional official Hson.schema tagged template.`;
         if (diagnostics === undefined) throw new Error(message);
         diagnostics.push({ message }); continue;
       }
@@ -129,10 +129,11 @@ function discover_schemas(program: ts.Program, checker: ts.TypeChecker, diagnost
       if (compiled === undefined) continue;
       if (!compiled.ok) {
         const taggedSource = hson_tagged_source(ts, tagged, "schema");
-        if (taggedSource === undefined || "substitutionRanges" in taggedSource) continue;
+        if (taggedSource === undefined) continue;
         const { boundaries } = hson_tagged_literal(taggedSource);
         const issues = compiled.issues.map(issue => {
-          const start = boundaries[issue.range?.start ?? 0] ?? taggedSource.bodyRange.start;
+          const start = (issue.range === undefined ? undefined : discovered.interpolation?.toHost(issue.range).range.start)
+            ?? boundaries[issue.range?.start ?? 0] ?? taggedSource.bodyRange.start;
           const anchor = issue.range?.accuracy === "exact" ? "" : " (anchor)";
           return { file: sourceFile.fileName, start, message: `${name} [${issue.sourceCode ?? issue.code}]${anchor}: ${issue.message}` };
         });

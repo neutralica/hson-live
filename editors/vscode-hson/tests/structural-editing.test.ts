@@ -1768,9 +1768,9 @@ check("the audit indentation matrix converges to the intended layout under each 
     ["Query", "query", ["<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»}",
       "<pick for::ix=^{slides} where={^{ix} IS ^{current}}>", ">"], [0, 1, 0]],
     ["Schema", "schema", ["<hson:schema:data <", "def:A <'age' <number int min=0 ..>>", "def:B <'name' <string minlen=2>>",
-       "def:Joined <join [^{A}, ^{B}]>", "def:Refined ref=^{Joined} <'age' <number min=2>>", "root ^{Refined}", ">", ">"],
+       "def:Joined <join [^{A}, ^{B}]>", "def:Refined <ref ^{Joined} 'age' <number min=2>>", "root ^{Refined}", ">", ">"],
       [0, 2, 2, 2, 2, 2, 0], ["<hson:schema:data <", "def:A <'age' <number int min=0 ..>>", "def:B <'name' <string minlen=2>>",
-        "def:Joined <join «^{A}, ^{B}»>", "def:Refined ref=^{Joined} <'age' <number min=2>>", "root ^{Refined}", ">>"]],
+        "def:Joined <join «^{A}, ^{B}»>", "def:Refined <ref ^{Joined} 'age' <number min=2>>", "root ^{Refined}", ">>"]],
     ["Data", "data", ["<a [1,", "2] b <c 1", "d 2>>"], [0, 1, 2, 2, 2], ["<", "a «1,", "2» b <", "c 1", "d 2>>"]],
     ["Document", "document", ["<p", 'title="Hello"', '<b "hi"/>', "/>"], [0, 1, 1, 0]],
   ] as const;

@@ -1,3 +1,4 @@
+import { schema_interpolation_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { encode_static_hson_insert, map_static_hson_range, static_hson_cursor, static_hson_literal_correspondence } from "../../../src/internal/embedded-hson/static-hson-source.js";
 import { complete_event_fields } from "../../../src/internal/editor-introspection/event-information.js";
 import { complete_query_predicate } from "../../../src/internal/editor-introspection/predicate.js";
@@ -166,25 +167,29 @@ export class HsonEditorCompletionCache {
         candidate: { label: checkpoint.name, kind: "syntax", insertText: checkpoint.name, detail: "Hson Query", sortText: "0000" },
       }];
     }
-    const interpolated = cached.discovery.interpolated.find(source => source === site);
     if (site.authoringKind === "schema") {
-      if (interpolated !== undefined) return [];
       const literal = cached.revision.literal(site.bodyRange);
-      const cursor = literal.boundaries.indexOf(offset);
-      if (cursor < 0) return [];
-      const observed = observe_hson_schema_source(literal.raw, cursor);
+      const projection = "substitutionRanges" in site ? schema_interpolation_source(cached.revision.template(site).site) : undefined;
+      const source = projection?.source ?? literal.raw;
+      const cursor = projection === undefined ? literal.boundaries.indexOf(offset) : projection.offsetAt(offset);
+      if (cursor === undefined || cursor < 0) return [];
+      const observed = observe_hson_schema_source(source, cursor, projection?.imports);
       const checkpoint = observed.completion;
       if (checkpoint === undefined) return [];
-      const start = literal.boundaries[checkpoint.range.start], end = literal.boundaries[checkpoint.range.end];
+      const mapped = projection?.toHost(checkpoint.range);
+      if (mapped !== undefined && mapped.kind !== "literal-exact") return [];
+      const start = mapped?.range.start ?? literal.boundaries[checkpoint.range.start];
+      const end = mapped?.range.end ?? literal.boundaries[checkpoint.range.end];
       if (start === undefined || end === undefined) return [];
       const range = { start, end };
       if (checkpoint.kind === "syntax") return checkpoint.names.map((name, index) => ({
         range, candidate: { label: name, kind: "syntax", insertText: name, detail: "Hson Schema",
           sortText: String(index).padStart(4, "0") },
       }));
-      const reference = schema_reference_completion(literal.raw, cursor, observed);
+      const reference = schema_reference_completion(source, cursor, observed, projection?.imports);
+      const needsBrace = source[checkpoint.range.start - 1] === "{" && source[checkpoint.range.end] !== "}";
       return reference?.definitions.map((definition, index) => ({
-        range, candidate: { label: definition.name, kind: "reference", insertText: template_reference_text(definition.name) + (literal.raw[checkpoint.range.end] === "}" ? "" : "}"),
+        range, candidate: { label: definition.name, kind: "reference", insertText: template_reference_text(definition.name) + (needsBrace ? "}" : ""),
           detail: "Hson Schema definition", sortText: String(index).padStart(4, "0") },
       })) ?? [];
     }

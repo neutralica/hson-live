@@ -1,4 +1,4 @@
-import { compile_read_schema_source } from "./compile-source.js";
+import { compile_read_schema_source, type SchemaImports } from "./compile-source.js";
 import type { HsonSchemaSymbolTable } from "../compiler.js";
 import type { DataValueSite } from "../../../api/transform/parsers/tokenize-hson.js";
 import { DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION, recognize_hson_declaration } from "../../hson-declarative.js";
@@ -11,7 +11,7 @@ type SchemaSpan = HsonSourceRange & Readonly<{ role: SchemaAuthoringRole }>;
 type Completion = Readonly<{ range: HsonSourceRange } & ({ kind: "syntax"; names: readonly string[] } | { kind: "reference"; composition?: "join" | "refinement" })>;
 
 /** Observe the same reader used for admission without repairing or replacing authored source. */
-export function observe_hson_schema_source(source: string, cursor?: number): Readonly<{
+export function observe_hson_schema_source(source: string, cursor?: number, imports?: SchemaImports): Readonly<{
   spans: readonly SchemaSpan[];
   definitions?: readonly Readonly<{ name: string; range: HsonSourceRange }>[];
   frames?: readonly { role: string; open: number; close?: number }[];
@@ -72,7 +72,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
               ? schema_constraint_names[owner] : owner === "member" ? ["optional"] : owner === "document" ? ["any"] : [];
             offer(range, names.filter(name => !used.includes(name)));
           },
-        });
+        }, imports === undefined ? undefined : new Set(imports.keys()));
         // The full authored read establishes visibility even when composition
         // lowering fails. A duplicate declaration has no unique lexical identity.
         const identities = new Map([...definitions].flatMap(([name, range]) =>
@@ -95,7 +95,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
           if (!compiled) {
             compiled = true;
             try {
-              const result = compile_read_schema_source(read, source, mode);
+              const result = compile_read_schema_source(read, source, mode, imports);
               if (result.ok) table = result.value.symbols;
             } catch (error) {
               if (!(error instanceof SchemaSourceError)) throw error;

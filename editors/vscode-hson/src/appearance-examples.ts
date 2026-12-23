@@ -9,7 +9,7 @@ const sources = [
   '<article "Hello"/>',
   '<a meta:title="Intro" disabled/>',
   '<article hson:part num:x=%{amount} --scale=?{state «scale» OR 0} <hson-part lib:at=lib/card :scale:num=^{x}/>/>',
-  "<hson:schema:data <def:Id <'id' <number min=0>> def:Strict ref=^{Id} <'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>",
+  "<hson:schema:data <def:Id <'id' <number min=0>> def:Strict <ref ^{Id} 'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>",
   '<catalog <title "Book" colors «1,2» enabled true nothing null>>',
   '<hson:event on:click :qty:num=42 {local:save()}>',
   '<hson:event on:pointer:down once :x:num=^{pointer.clientX} :y:str=%{label} :z:data={<label null>} {local:deck-move()}>',

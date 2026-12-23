@@ -19,6 +19,8 @@ import { _throw_transform_err } from "./core/errors.js";
 import { is_transform_error } from "./core/errors.js";
 import { is_Node } from "./core/node-guards.js";
 import { admit_authored_hson_schema, HsonSchema } from "./api/schema/hson-schema.js";
+import { nominal_schema_compilation } from "./internal/hson-schema/compiled-handle.js";
+import { schema_template_with_imports } from "./internal/hson-schema/authored/compile-source.js";
 import { parse_authored_query } from "./internal/authored-queries.js";
 import { qualify_part_definition } from "./internal/part-definition-validation.js";
 import { tokenize_authored_part } from "./internal/authored-part-source.js";
@@ -207,13 +209,10 @@ function query_tag(strings: TemplateStringsArray): HsonQuerySource {
   return source as HsonQuerySource;
 }
 
-function schema_tag(strings: TemplateStringsArray): HsonSchema {
-  if (arguments.length > 1) {
-    _throw_transform_err("Hson.schema requires a substitution-free tagged template.", "Hson.schema", undefined, undefined,
-      { code: HSON_TAGGED_TEMPLATE_REQUIRED, stage: "template-admission" });
-  }
-  const { source } = reconstruct_hson_interpolated_template(strings, []);
-  return admit_authored_hson_schema(source);
+function schema_tag(strings: TemplateStringsArray, ...substitutions: readonly HsonSchema[]): HsonSchema {
+  const template = reconstruct_hson_interpolated_template(strings, substitutions);
+  const { source, imports } = schema_template_with_imports(template, substitutions.map(nominal_schema_compilation));
+  return admit_authored_hson_schema(source, imports);
 }
 
 export const Hson = Object.freeze({

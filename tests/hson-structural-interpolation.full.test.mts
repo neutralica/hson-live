@@ -144,14 +144,14 @@ await test("Tagged interpolation admits only valid grammar-context substitutions
     error(() => Hson.data`<a 1 ${Hson.data`2`}>`, "HSON_INTERPOLATION_POSITION_INVALID");
   });
 
-  check("canonical shares source interpolation while Schema remains substitution-free", () => {
+  check("canonical shares source interpolation while Schema requires genuine handles at whole definitions", () => {
     assert.equal(Hson.canonical`${Hson.data`1`}`, "1");
     assert.equal(Hson.canonical`${"<main/>"}`, "<main/>");
     assert.equal(Hson.canonical`${-0}`, "-0");
     assert.equal(Hson.canonical`${true}`, "true");
     assert.equal(Hson.canonical`${false}`, "false");
     assert.equal(Hson.canonical`${null}`, "null");
-    assert.throws(() => (Hson.schema as any)`${Hson.data`1`}`, /substitution-free/);
+    assert.throws(() => (Hson.schema as any)`${Hson.data`1`}`, /Schema declaration|Schema substitution|declaration head|reserved tag/i);
   });
 
   check("whole-document admission catches special-tag violations", () => {

@@ -1,6 +1,7 @@
 import type { RegionalKind } from "./raw-regions.js";
 import { source_region, source_revision, type SourceRevision } from "./source-revision.js";
-import type ts from "typescript";
+import ts from "typescript";
+import { project_schema_declarations } from "../../../src/internal/hson-schema/schema-discovery.js";
 import type { InterpolatedEmbeddedHsonTemplate } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { independent_event_operand_issues, parse_named_document_event } from "../../../src/internal/authored-events.js";
@@ -24,7 +25,7 @@ import {
   type HostSourceRange,
 } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
 import type { EventBodyCache, ReuseEventBody } from "./event-body-cache.js";
-import { diagnose_mixed_part_literal, diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix } from "./tag-admission.js";
+import { diagnose_mixed_part_literal, diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix, diagnose_schema_interpolation } from "./tag-admission.js";
 import { static_interpolation_diagnostics } from "./static-interpolation-diagnostics.js";
 import { apply_hson_diagnostic_expectations, HSON_EXPECT_ERROR_MARKER, type ExpectationRegion } from "./diagnostic-expectations.js";
 import {
@@ -232,8 +233,15 @@ function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boo
       const relative = reuseEvent(body, () => diagnose_hson_tag(source, revision.literal(source.bodyRange)).map(spec => move_diagnostic(spec, -start)));
       diagnostics.push(...relative.map(spec => move_diagnostic(spec, start)));
     }
+    const schemaFile = program?.getSourceFile(input.fileName);
+    const knownSchemas = program !== undefined && schemaFile !== undefined && discovery.interpolated.some(source => source.authoringKind === "schema")
+      ? new Map(project_schema_declarations(ts, program, schemaFile).map(schema => [schema.tagged.template.getStart(schemaFile), schema]))
+      : undefined;
     for (const source of discovery.interpolated.filter(withIntent)) {
-      const ordinary = diagnose_hson_prefix(source, false, revision.template(source).site);
+      const site = revision.template(source).site;
+      const ordinary = source.authoringKind === "schema"
+        ? diagnose_schema_interpolation(source, site, knownSchemas?.get(source.templateRange.start))
+        : diagnose_hson_prefix(source, false, site);
       prefixes.set(source, ordinary);
       diagnostics.push(...ordinary);
       if (source.authoringKind === "part" || source.authoringKind === "document") {

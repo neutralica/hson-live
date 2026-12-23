@@ -165,7 +165,7 @@ test("AP-05, AP-06, AP-08 and AP-09 retain physical punctuation owners in nested
 test("LANG and GFX controls retain joined definitions, refinement targets, wildcard roles and structured sends", async () => {
   const source = `<hson:schema:data <
     def:Identifiable <'id' <number min=0>>
-    def:Strict ref=^{Identifiable} <'id' <number min=1>>
+    def:Strict <ref ^{Identifiable} 'id' <number min=1>>
     def:Tagged <'any' true any <string>>
     root <join [^{Strict}, ^{Tagged}]>>>`;
   const schema = document(source, "tsx", "schema");
@@ -176,7 +176,7 @@ test("LANG and GFX controls retain joined definitions, refinement targets, wildc
   expectSegments(schema, schemaSpans, [["'", "string.quotes"], ["any", "schema.member"], ["'", "string.quotes"]]);
   expectSegments(schema, schemaSpans, [["any", "schema.modifier"]], schema.text.indexOf("true"));
   expectSegments(schema, schemaSpans, [["true", "schema.operand"]]);
-  assert.equal(schemaSpans.find(span => span.range.start === schema.text.indexOf("ref=^{Identifiable}") + 6)?.foregroundFrom, "schema.definition");
+  assert.equal(schemaSpans.find(span => span.range.start === schema.text.indexOf("ref ^{Identifiable}") + 6)?.foregroundFrom, "schema.definition");
 
   const forward = document('<div hson:part num:x=%{x} .first .second #id --scale=?{state «scale» OR 0}'
     + ' <hson-part lib:at=lib/card :scale:num=^{x} :point:obj={<x ^{x} y 0>}/>/>', "mixed");

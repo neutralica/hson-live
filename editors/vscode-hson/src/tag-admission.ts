@@ -1,7 +1,10 @@
+import { read_schema_source, SchemaSourceError } from "../../../src/internal/hson-schema/authored/source-reader.js";
+import { recognize_hson_declaration, DATA_SCHEMA_DECLARATION } from "../../../src/internal/hson-declarative.js";
+import type { DiscoveredHsonSchemaDeclaration } from "../../../src/internal/hson-schema/schema-discovery.js";
 import type { SourceEvent } from "./source-structure.js";
 import { independent_event_operand_issues, parse_named_document_event } from "../../../src/internal/authored-events.js";
 import * as messages from "./diagnostic-messages.js";
-import { qualify_mixed_part_literal, admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import { qualify_mixed_part_literal, admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source, schema_interpolation_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
 import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
@@ -138,6 +141,49 @@ const declarationFailures = new Set(["HSON_EVENT_DECLARATION_INVALID", "HSON_EVE
   "PORTABLE_RUNTIME_QUID_FORBIDDEN", "HSON_PART_DECLARATION_INVALID", "HSON_EXECUTABLE_APPLICATION_INVALID",
   "HSON_ELEMENT_SHORTHAND_INVALID", "HSON_ELEMENT_SHORTHAND_CONFLICT", "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID"]);
 
+export function diagnose_schema_interpolation(source: InterpolatedEmbeddedHsonTemplate,
+  site = interpolation_site(source, source.fileName), known?: DiscoveredHsonSchemaDeclaration,
+): readonly DocumentDiagnosticSpec[] {
+  if (site.literals.some(literal => literal.raw.includes("\\"))) {
+    const errors = hson_tagged_escape_ranges(source).filter(error => site.literals.some(literal =>
+      literal.range.start <= error.start && error.end <= literal.range.end));
+    if (errors.length > 0) return errors.map(range => ({
+      message: "Invalid Hson tagged template escape.", code: HSON_TAGGED_TEMPLATE_REQUIRED,
+      range, source: "Hson", precision: "exact", related: [],
+    }));
+  }
+  if (known?.interpolation !== undefined && known.compilation !== undefined) {
+    if (known.compilation.ok) return [];
+    const map = known.interpolation.toHost;
+    return known.compilation.issues.map(issue => ({
+      message: issue.message, code: issue.sourceCode ?? issue.code, source: "Hson Schema",
+      range: issue.range === undefined ? source.bodyRange : map(issue.range).range,
+      precision: issue.range?.accuracy === "exact" ? "exact" : "anchor",
+      related: issue.related?.map(range => ({ message: "Related Schema declaration or constraint", range: map(range).range })) ?? [],
+    }));
+  }
+
+  const { source: projected, imports, toHost } = schema_interpolation_source(site);
+  const misplaced = (range = source.substitutionRanges[0]!): readonly DocumentDiagnosticSpec[] => [{
+    message: "A Schema substitution must occupy the complete expression of def:Name in a Data Schema.",
+    range, code: "HSON_SCHEMA_INTERPOLATION_FORBIDDEN", source: "Hson Schema", precision: "exact", related: [],
+  }];
+  const head = recognize_hson_declaration(projected);
+  if (head.kind !== "recognized" || head.domain !== DATA_SCHEMA_DECLARATION) return misplaced();
+  try {
+    read_schema_source(projected, "data", undefined, new Set(imports.keys()));
+  } catch (error) {
+    if (!(error instanceof SchemaSourceError)) throw error;
+    const origin = toHost(error.range);
+    if (origin.kind === "substitution-expression" || error.message.includes("Schema substitution")) return misplaced(origin.range);
+    return [{
+      message: error.message, code: error.code, source: "Hson Schema",
+      range: origin.range, precision: error.accuracy, related: [],
+    }];
+  }
+  return [];
+}
+
 export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, literalQuadsOnly = false,
   site = interpolation_site(source, source.fileName),
 ): readonly DocumentDiagnosticSpec[] {
@@ -146,11 +192,7 @@ export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, l
     range: source.substitutionRanges[0]!, source: "Hson", code: HSON_TAGGED_TEMPLATE_REQUIRED,
     precision: "exact", related: [],
   }];
-  if (source.authoringKind === "schema") return literalQuadsOnly ? [] : [{
-    message: "Hson.schema requires a substitution-free tagged template.",
-    range: source.substitutionRanges[0]!, source: "Hson", code: "HSON_SCHEMA_INTERPOLATION_FORBIDDEN",
-    precision: "exact", related: [],
-  }];
+  if (source.authoringKind === "schema") return literalQuadsOnly ? [] : diagnose_schema_interpolation(source, site);
   const literal = site.literals[0]!;
   const preview = scan_hson_template_segments(
     site.literals.map(part => part.raw),

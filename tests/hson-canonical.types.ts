@@ -122,7 +122,7 @@ Hson.canonical`${node}`;
 Hson.document`${[node]}`;
 // @ts-expect-error Data has no undefined omission value.
 Hson.data`${undefined}`;
-// @ts-expect-error Schema remains a substitution-free tag.
+// @ts-expect-error Schema interpolation requires a genuine HsonSchema handle.
 Hson.schema`${"1"}`;
 
 type NoUnsafeHsonCast = Expect<

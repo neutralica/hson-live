@@ -1,3 +1,5 @@
+import { schema_interpolation_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import type { SchemaImports } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import type { HsonSchemaSymbolTable, HsonSchemaDefinitionSymbol } from "../../../src/internal/hson-schema/compiler.js";
@@ -39,7 +41,8 @@ export function local_hson_schema_symbols(fileName: string, text: string): Local
   for (const declaration of declarations) {
     const schemaId = `${fileName}:${declaration.start}:${declaration.end}`;
     const result = compile_hson_schema_declaration(declaration.template);
-    const facts = result.ok ? result.value.symbols : undefined;
+    const facts = declaration.interpolation === undefined ? result.ok ? result.value.symbols : undefined
+      : observe_hson_schema_source(declaration.template, undefined, declaration.interpolation.imports).lexicalSymbols;
     if (facts === undefined) continue;
     append_symbols(facts, declaration, schemaId, definitions, references);
   }
@@ -48,7 +51,7 @@ export function local_hson_schema_symbols(fileName: string, text: string): Local
 
 /** Source-only query: the provider already owns host discovery and its program. */
 export function schema_reference_completion(source: string, cursor: number,
-  observed = observe_hson_schema_source(source, cursor)): Readonly<{
+  observed = observe_hson_schema_source(source, cursor), imports?: SchemaImports): Readonly<{
   range: Readonly<{ start: number; end: number }>;
   definitions: readonly HsonSchemaDefinitionSymbol[];
 }> | undefined {
@@ -59,13 +62,15 @@ export function schema_reference_completion(source: string, cursor: number,
       id: `prefix:${range.start}:${range.end}`, name, declarationRange: range,
       capability: "data" as const, referenceRanges: [],
     })) ?? [];
-  if (checkpoint.composition !== undefined) {
+  // A complete declaration supports semantic replacement trials. While
+  // authoring a broken frame, the reader can still prove prefix declarations.
+  if (checkpoint.composition !== undefined && observed.lexicalSymbols !== undefined && imports === undefined) {
     // Qualify only the replacement trials at the reached composition slot.
     // Bound work on long declarations and keep an already admitted current name
     // ahead of other candidates so that it can survive the trial limit.
     const {start, end} = checkpoint.range;
     const current = source.slice(start, end);
-    const suffix = (source[end] === "}" ? "" : "}") + source.slice(end);
+    const suffix = (source[start - 1] === "{" && source[end] !== "}" ? "}" : "") + source.slice(end);
     const trials = [...definitions.filter(definition => definition.name === current),
       ...definitions.filter(definition => definition.name !== current)];
     const limit = Math.min(16, Math.max(1, Math.floor(256_000 / source.length)));
@@ -81,12 +86,16 @@ export function schema_definition_in_revision(revision: SourceRevision, offset: 
   const contains = (range: {start: number; end: number}) => range.start <= offset && offset < range.end;
   const tagged = authoring_tag_at(revision, offset);
   const raw = revision.host === undefined ? revision.regions.find(region => region.kind === "schema" && contains(region)) : undefined;
-  const range = tagged?.authoringKind === "schema" && !("substitutionRanges" in tagged) ? tagged.bodyRange : raw;
+  const range = tagged?.authoringKind === "schema" ? tagged.bodyRange : raw;
   if (range === undefined) return undefined;
-  const symbols = revision.structure(source_region(range, "schema")).schema?.lexicalSymbols;
+  const interpolation = tagged !== undefined && "substitutionRanges" in tagged
+    ? schema_interpolation_source(revision.template(tagged).site) : undefined;
+  const symbols = interpolation === undefined ? revision.structure(source_region(range, "schema")).schema?.lexicalSymbols
+    : observe_hson_schema_source(interpolation.source, undefined, interpolation.imports).lexicalSymbols;
   if (symbols === undefined) return undefined;
   const {boundaries} = revision.literal(range);
-  const map = ({start, end}: {start: number; end: number}) => ({start: boundaries[start]!, end: boundaries[end]!});
+  const map = ({start, end}: {start: number; end: number}) => interpolation?.toHost({start, end}).range
+    ?? {start: boundaries[start]!, end: boundaries[end]!};
   const use = symbols.references.find(reference => reference.targetId !== undefined && contains(map(reference.range)));
   const definition = use === undefined ? symbols.definitions.find(candidate => contains(map(candidate.declarationRange)))
     : symbols.definitions.find(candidate => candidate.id === use.targetId);
@@ -101,7 +110,11 @@ export function local_hson_schema_reference_completion(fileName: string, text: s
   const declaration = local_hson_schema_declarations(text, fileName)
     .find(candidate => offset >= candidate.templateStart && offset <= candidate.templateEnd);
   if (declaration === undefined) return undefined;
-  const result = schema_reference_completion(declaration.template, offset - declaration.templateStart);
+  const interpolation = declaration.interpolation;
+  const cursor = interpolation === undefined ? offset - declaration.templateStart : interpolation.offsetAt(offset);
+  if (cursor === undefined) return undefined;
+  const result = schema_reference_completion(declaration.template, cursor,
+    observe_hson_schema_source(declaration.template, cursor, interpolation?.imports), interpolation?.imports);
   if (result === undefined) return undefined;
   const definitions: SchemaDefinitionSymbol[] = [];
   append_symbols({ definitions: result.definitions, references: [] }, declaration,
@@ -160,7 +173,8 @@ function append_symbols(facts: HsonSchemaSymbolTable, declaration: LocalHsonSche
 }
 
 function offset_range(declaration: LocalHsonSchemaDeclaration, range: Readonly<{ start: number; end: number }>): Readonly<{ start: number; end: number }> {
-  return Object.freeze({ start: declaration.templateStart + range.start, end: declaration.templateStart + range.end });
+  return declaration.interpolation?.toHost(range).range
+    ?? Object.freeze({ start: declaration.templateStart + range.start, end: declaration.templateStart + range.end });
 }
 
 function contains(range: Readonly<{ start: number; end: number }>, offset: number): boolean {

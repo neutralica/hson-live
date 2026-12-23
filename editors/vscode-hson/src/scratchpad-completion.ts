@@ -69,7 +69,7 @@ function complete_scratchpad(text: string, offset: number, revision: ReturnType<
     if (!item) return [];
     if (item.kind === "syntax") return item.names.map((name, index) => offer(name, item.range, "Hson Schema", index));
     return schema_reference_completion(source, cursor, observed)?.definitions.map(({name}, index) =>
-      offer(name, item.range, "Hson Schema definition", index, JSON.stringify(name).slice(1, -1) + (source[item.range.end] === "}" ? "" : "}"), "reference")) ?? [];
+      offer(name, item.range, "Hson Schema definition", index, JSON.stringify(name).slice(1, -1) + (source[item.range.start - 1] === "{" && source[item.range.end] !== "}" ? "}" : ""), "reference")) ?? [];
   }
   if (region.kind === "query") {
     const predicate = complete_query_predicate(source, cursor);

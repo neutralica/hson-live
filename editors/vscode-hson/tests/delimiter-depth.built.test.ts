@@ -28,7 +28,7 @@ async function run(): Promise<void> {
     assert.ok(depths(text).every(token => text[token.range.start] !== '/'));
   });
   check("current Schema definition, refinement, array, join and reference pairs have authored depth", () => {
-    const text = prefix + "const schema=Hson.schema`<hson:schema:data <def:Id <'id' <number>> def:Strict ref=^{Id} <'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>`;";
+    const text = prefix + "const schema=Hson.schema`<hson:schema:data <def:Id <'id' <number>> def:Strict <ref ^{Id} 'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>`;";
     assert.deepEqual(shape(text).map(([symbol, depth]) => [symbol, depth]), [
       ["<", 1], ["<", 2], ["<", 3], ["<", 4], [">", 4], [">", 3],
       ["{", 3], ["}", 3], ["<", 3], ["<", 4], [">", 4], [">", 3],
