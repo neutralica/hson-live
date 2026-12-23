@@ -170,7 +170,7 @@ test("LANG and GFX controls retain joined definitions, refinement targets, wildc
     root <join [^{Strict}, ^{Tagged}]>>>`;
   const schema = document(source, "tsx", "schema");
   const schemaSpans = await classified(schema);
-  expectSegments(schema, schemaSpans, [["ref", "schema.modifier"], ["=", "punctuation.assignment"], ["^", "reference.local.marker"],
+  expectSegments(schema, schemaSpans, [["ref", "schema.operation"], ["^", "reference.local.marker"],
     ["{", "reference.braces"], ["Identifiable", "schema.reference"], ["}", "reference.braces"]]);
   expectSegments(schema, schemaSpans, [["join", "schema.operation"]]);
   expectSegments(schema, schemaSpans, [["'", "string.quotes"], ["any", "schema.member"], ["'", "string.quotes"]]);
