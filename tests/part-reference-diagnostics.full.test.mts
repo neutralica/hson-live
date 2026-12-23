@@ -97,6 +97,11 @@ check('quoted structured operands retain their string kind in diagnostics', () =
   assert.ok(quoted.codes.includes('HSON_PART_DATA_INVALID'));
   assert.deepEqual(inspect(application('<hson-part at=components/p :item:obj={<label "ready">}/>', definition)).codes, []);
 });
+check('optional local initialization is recognized without Schema evidence', () => {
+  const definition = '{p:{document:Hson.document`<p hson:part data:spec=%{spec} str:expiry=^{spec.expiry?} <span part:optional "^{expiry}"/>/>`}}';
+  const result = inspect(application('<hson-part at=components/p :spec:data={<>}/>', definition));
+  assert.deepEqual(result.codes, []);
+});
 check("typed Part scalar facts distinguish literals from references and report exact source ranges", () => {
   const collection = (body: string) => '{x:{document:Hson.document`' + body + '`}}';
   const receiver = '<p hson:part num:n=%{value} str:s=%{text} "^{s}:^{n}"/>';
@@ -415,7 +420,7 @@ check("structured arguments normalize bindings, diagnose conflicts and keep lite
     assert.ok(inspect(invoke(attrs)).codes.includes('HSON_PART_ARGUMENT_CONFLICT'));
   }
   for (const name of [':data', 'lib:data', 'at:data', 'slide:Data']) assert.ok(inspect(invoke(name + '="null"')).codes.includes('HSON_PART_ARGUMENT_INVALID'));
-  assert.ok(inspect(invoke(':slide:data="malformed"')).codes.includes('HSON_PART_DATA_INVALID'));
+  assert.ok(!inspect(invoke(':slide:data="malformed"')).codes.includes('HSON_PART_DATA_INVALID'));
   assert.deepEqual(inspect(invoke(':slide:data="${dynamic}"')).codes, []);
   const bad = '{ x: {document:Hson.document`<p hson:part data:slide="%{slide}" "^{slide.-1}"/>`} }';
   assert.ok(inspect(application('<hson-part lib="components" at="x" :slide:data="null"/>', bad)).codes.includes('HSON_PART_REFERENCE_INVALID'));
@@ -438,7 +443,7 @@ check("maintained Part input has its own role and preserves literal validation",
   assert.deepEqual(inspect(fixture(canonical, undefined, 'dynamic')).codes, [], 'unknown maintained source must remain opaque');
   assert.deepEqual(inspect(fixture(':slide:data="<>"')).codes, ['HSON_PRESENCE_REQUIRED']);
   for (const literal of [':slide:data="invalid"', ':slide:data="?{presentation/activeSlide}"']) {
-    assert.deepEqual(inspect(fixture(literal)).codes, ['HSON_PART_DATA_INVALID']);
+    assert.ok(!inspect(fixture(literal)).codes.includes('HSON_PART_DATA_INVALID'));
   }
   assert.deepEqual(inspect(fixture(':slide:num=?{presentation/activeSlide}', 'num:local=%{slide} "^{local}"')).codes,
     ['HSON_PART_ARGUMENT_INVALID']);

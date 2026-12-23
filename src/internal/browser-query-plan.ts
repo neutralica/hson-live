@@ -16,7 +16,7 @@ export type BrowserQueryOperand = string
   | readonly ["input" | "answer" | "event", number]
   | Readonly<{ absent: true }>
   | Readonly<{ at: BrowserQueryOperand; path: Path; strict?: "required" | "optional" }>
-  | Readonly<{ assertion: BrowserQueryOperand; qualifier: DeclarativeDataQualifier }>
+  | Readonly<{ assertion: BrowserQueryOperand; qualifier: DeclarativeDataQualifier; optional?: true }>
   | Readonly<{ interpolate: readonly (string | Readonly<{operand: BrowserQueryOperand}>)[] }>
   | Readonly<{ or: readonly BrowserQueryOperand[] }>
   | Readonly<{ value: BrowserQueryOperand; requires: readonly BrowserQueryRequirement[]; required?: true }>
@@ -163,7 +163,8 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
       Object.freeze(value.path);
       visit(value.at);
     } else if ("assertion" in value) {
-      check(exact(value, ["assertion", "qualifier"]) && declarative_data_qualifier(value.qualifier) !== undefined);
+      check(exact(value, ["assertion", "qualifier", ...(value.optional === undefined ? [] : ["optional"])])
+        && (value.optional === undefined || value.optional === true) && declarative_data_qualifier(value.qualifier) !== undefined);
       visit(value.assertion);
     } else if ("interpolate" in value) {
       check(exact(value, ["interpolate"]) && Array.isArray(value.interpolate)

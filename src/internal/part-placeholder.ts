@@ -314,7 +314,7 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean, li
     }
     const initializer = starts_executable_application(value) ? read_executable_application(value, true)
       : value.startsWith("?{") ? read_maintained_choice(value, 0) : whole_part_reference(value);
-    if (initializer === undefined || initializer.end !== value.length || "optional" in initializer && initializer.optional) {
+    if (initializer === undefined || initializer.end !== value.length) {
       throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires one whole maintained or lexical reference.`);
     }
     return { kind, name, initializer };

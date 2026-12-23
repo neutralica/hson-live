@@ -31,6 +31,7 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
   }
   if ("assertion" in operand) {
     const value = get(operand.assertion);
+    if (value === undefined && operand.optional === true) return;
     if (value === undefined || !is_declarative_data_value(operand.qualifier, value)) {
       throw new TypeError(`Required maintained operand does not satisfy ${operand.qualifier}.`);
     }

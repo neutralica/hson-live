@@ -20,7 +20,7 @@ export type PartOperand = Readonly<
   | {kind: "literal"; value: OrderedProjectedValue}
   | {kind: "choice"; choice: MaintainedChoice; events?: ReadonlyMap<AuthoredReference, PartEventSite>}
   | {kind: "project"; operand: PartOperand; reference: PartReference; optional: boolean}
-  | {kind: "qualify"; operand: PartOperand; qualifier: DeclarativeDataQualifier}
+  | {kind: "qualify"; operand: PartOperand; qualifier: DeclarativeDataQualifier; optional?: true}
   | {kind: "interpolate"; text: string; slots: readonly Readonly<{start: number; end: number; operand: PartOperand}>[]}
   | {kind: "construct"; construction: DataConstruction<PartOperand>}
 >;
@@ -54,7 +54,7 @@ export function part_operand_evidence(operand: PartOperand): unknown {
     case "choice": return ["choice", maintained_choice_address(operand.choice),
       ...[...operand.events?.values() ?? []].map(site => [site.authoredPart, site.attachment])];
     case "project": return ["project", operand.reference.path, operand.optional, evidence(operand.operand)];
-    case "qualify": return ["qualify", operand.qualifier, evidence(operand.operand)];
+    case "qualify": return ["qualify", operand.qualifier, evidence(operand.operand), ...(operand.optional ? ["optional"] : [])];
     case "interpolate": {
       let start = 0;
       const parts = operand.slots.map(slot => {

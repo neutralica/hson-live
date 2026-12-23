@@ -1387,8 +1387,9 @@ function part_projection_requires_fixed_receiver(operand: MaintainedPartValue, r
 }
 
 function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: OrderedProjectedValue | undefined,
-  maintained?: MaintainedPartValue /* browser-maintained:start */, origin?: AuthoredReference /* browser-maintained:end */): PartBinding {
+  maintained?: MaintainedPartValue /* browser-maintained:start */, origin?: AuthoredReference /* browser-maintained:end */, optional = false): PartBinding {
   const check = (candidate: OrderedProjectedValue | undefined) => {
+    if (candidate === undefined && optional) return undefined;
     if (candidate === undefined || (kind === "scalar" && !parameter_scalar(candidate))
       || (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, candidate))
       || (is_part_data_qualifier(kind) && !part_data_shape_matches(kind, candidate))) {
@@ -1399,22 +1400,23 @@ function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: Or
   const current = check(value);
   const provenance = maintained === undefined ? {} : {
     maintained: Object.assign((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => check(maintained(read, occurrence)),
-      maintained.direct !== undefined && (kind === "scalar" || is_part_scalar_qualifier(kind))
+      !optional && maintained.direct !== undefined && (kind === "scalar" || is_part_scalar_qualifier(kind))
         && (maintained.direct.qualifier === undefined || maintained.direct.qualifier === kind)
         ? { direct: { /* browser-maintained:start */ ...maintained.direct, /* browser-maintained:end */
           reference: maintained.direct.reference, ...(kind === "scalar" ? {} : { qualifier: kind }) } }
-        : /* browser-maintained:start */ is_part_data_qualifier(kind) && maintained.direct !== undefined
+        : /* browser-maintained:start */ !optional && is_part_data_qualifier(kind) && maintained.direct !== undefined
           ? { direct: maintained.direct } : /* browser-maintained:end */ {},
       maintained.events === undefined ? {} : {events: maintained.events},
       maintained.bound === undefined ? {} : {bound: kind === "scalar" ? maintained.bound : {
-        kind: "qualify" as const, operand: maintained.bound, qualifier: kind,
+        kind: "qualify" as const, operand: maintained.bound, qualifier: kind, ...(optional ? {optional: true as const} : {}),
       }},
       maintained.partResult === undefined ? {} : {partResult: {...maintained.partResult,
         ...(is_part_scalar_qualifier(kind) ? {qualifier: kind} : {})}}),
   };
-  if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance /* browser-maintained:start */, origin /* browser-maintained:end */ };
+  if (current === undefined) return {kind, value: undefined, optionalAbsence: true, ...provenance};
+  if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance, ...(optional ? {optionalAbsence: true as const} : {}) /* browser-maintained:start */, origin: optional ? undefined : origin /* browser-maintained:end */ };
   if (!parameter_scalar(current)) throw new TypeError("Part bindings require scalar Data in this position.");
-  return { kind, value: current, ...provenance };
+  return { kind, value: current, ...provenance, ...(optional ? {optionalAbsence: true as const} : {}) };
 }
 
 /** Optionality permits absence, never an undeclared local or an invalid path. */
@@ -1633,7 +1635,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       if ("namespace" in initializer) {
         const binding = resolve_part_reference(initializer, { ...environment, locals: rootLocals });
         if (binding.kind === "doc") throw new TypeError("A Part Data local requires Data.");
-        rootLocals.set(local.name, asserted_part_binding(kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
+        rootLocals.set(local.name, asserted_part_binding(kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */, initializer.optional || binding.optionalAbsence === true));
       } else {
         const choices = [initializer, ...initializer.alternatives ?? []];
         const events = choices.some(choice => !("value" in choice) && partEventInput(choice))
@@ -1647,7 +1649,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
             const site = events?.get(reference);
             return site === undefined ? undefined : occurrence?.(site, reference.path);
           }), { direct: {reference: initializer}, events, bound: {kind: "choice" as const, choice: initializer, events} });
-        rootLocals.set(local.name, asserted_part_binding(kind, read(inputs), read));
+        rootLocals.set(local.name, asserted_part_binding(kind, read(inputs), read /* browser-maintained:start */, undefined /* browser-maintained:end */, initializer.alternatives === undefined));
       }
       continue;
     }
