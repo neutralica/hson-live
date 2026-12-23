@@ -210,6 +210,11 @@
       "id": "LANG05-owner-baseline",
       "commit": "76193385a295acb4e069d06ef1f2ce21810ad065",
       "tree": "6f28e0ea72fa711cc80e894645d995ef7cb7fc7f"
+    },
+    {
+      "id": "LANG05-production",
+      "commit": "0aa9c8e86296fda1a62192654c5a827080d25edc",
+      "tree": "878bfa77ace5396ffc2efd801e2025634c4dddf2"
     }
   ],
   "failFastPlans": [
@@ -4121,6 +4126,19 @@
         "programme.lang05-portable-node"
       ],
       "review": "Explicit LANG05 owner architectural correction, approved and carried into the implementation authorization."
+    },
+    {
+      "id": "LANG05.ordinary",
+      "cut": "LANG05-production",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG05/REPORT.md#qualification",
+      "detail": "All ordinary groups completed in the clean tracked exact candidate checkout. This is the working-tree ordinary outcome.",
+      "covers": [
+        "ordinary.gate"
+      ]
     }
   ],
   "obligations": [
@@ -4153,7 +4171,8 @@
         "LANG06-A2.ordinary",
         "LANG01-B.ordinary-cleanup-attempt",
         "LANG01-B.ordinary-successor",
-        "LANG01-B.ordinary-final"
+        "LANG01-B.ordinary-final",
+        "LANG05.ordinary"
       ],
       "disposition": "closed",
       "rationale": "Ordinary scope covers only the four groups and required witnesses.",
