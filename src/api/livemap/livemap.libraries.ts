@@ -164,7 +164,7 @@ import { parse_authored_document_library } from "./livemap.document.quad-authori
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
 import { capture_query_collection, preview_maintained_values, QUERY_MAX_MEMBERS, type AuthoredQueryMember } from "./livemap.queries.js";
 import { PART_COLLECTION_VALIDATION, type PartLibraryCandidate, own_data_library_validation, own_part_candidate,
-  validate_data_library, read_admitted_part, read_admitted_part_member, assert_part_members_preserved, type DataLibraryValidation, type ValidatedPart } from "./livemap.parts.js";
+  validate_data_library, read_admitted_part, read_admitted_part_member, assert_restored_part_members_preserved, type DataLibraryValidation, type ValidatedPart } from "./livemap.parts.js";
 
 type NamedLibrary = Readonly<{
   name: string;
@@ -826,7 +826,7 @@ export function make_livemap_from_locus_cut_internal(
     } else {
       const part = own_part_candidate(definition);
       if (part !== undefined) {
-        assert_part_members_preserved(definition.name, part.value, projected_value_from_hson_node(library.root), "restore");
+        assert_restored_part_members_preserved(definition.name, part.value, projected_value_from_hson_node(library.root));
       }
     }
     restored.set(contract.name, library);

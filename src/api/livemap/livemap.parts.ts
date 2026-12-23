@@ -41,16 +41,21 @@ export function immutable_part_error(library: string, member: string, operation:
 
 /** Installation may extend an existing baseline, but cannot withdraw or rebind it. @internal */
 export function assert_part_members_preserved(library: string, baseline: OrderedProjectedValue,
-  candidate: OrderedProjectedValue, operation: string): void {
+  candidate: OrderedProjectedValue, operation: string, equal = ordered_projected_value_equal): void {
   if (!is_ordered_projected_object(baseline)) throw new Error("Invalid installed Part collection.");
   const next = new Map(is_ordered_projected_object(candidate) ? candidate.entries : []);
   for (const [name, definition] of baseline.entries) {
     const value = next.get(name);
-    if (value === undefined || !ordered_projected_value_equal(definition, value)
-      && !(operation === "restore" && matches_migrated_part(definition, value))) {
+    if (value === undefined || !equal(definition, value)) {
       throw immutable_part_error(library, name, operation);
     }
   }
+}
+
+/** Only Locus save restoration compares authored declaration spellings. */
+export function assert_restored_part_members_preserved(library: string, configured: OrderedProjectedValue, saved: OrderedProjectedValue): void {
+  assert_part_members_preserved(library, configured, saved, "restore",
+    (before, after) => ordered_projected_value_equal(before, after) || matches_migrated_part(before, after));
 }
 
 /** Restoration can retain a saved flag spelling after the configured source moves to a Part head. */
