@@ -181,7 +181,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
         return source.path.length ? {at: base, path: source.path, strict: "optional"} : base;
       });
       case "project": return {at: lower(operand.operand), path: operand.reference.path,
-        strict: operand.optional ? "optional" : "required"};
+        strict: operand.optional ? "optional" : operand.optionalBase ? "optional-base" : "required"};
       case "qualify": {
         const value = lower(operand.operand);
         return typeof value === "object" && "assertion" in value && value.qualifier === operand.qualifier && value.optional === operand.optional ? value

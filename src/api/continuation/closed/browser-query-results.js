@@ -25,8 +25,9 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
   if ("at" in operand) {
     const base = get(operand.at);
     if (operand.strict === undefined) return query_path_value(base, operand.path, charge);
+    if (base === undefined && operand.strict === "optional-base") return;
     const value = strict_maintained_path(base, operand.path, charge);
-    if (value === undefined && operand.strict === "required") throw new TypeError("Missing required maintained projection.");
+    if (value === undefined && (operand.strict === "required" || operand.strict === "optional-base")) throw new TypeError("Missing required maintained projection.");
     return value;
   }
   if ("assertion" in operand) {

@@ -1034,7 +1034,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const where = nameRange === undefined ? undefined : map(nameRange);
             if (issue !== undefined && where !== undefined) referenceIssues.push({ location: where, code: "HSON_SYSTEM_ATTRIBUTE_INVALID", message: issue });
             if (attr.value?.quoted === false && scan_part_lexical_fallback(attr.value.text) !== undefined
-              && !(attrs.some(candidate => candidate.name === PART_DECLARATION) && is_part_receiving_attribute(tag, attr.name))) {
+              && !(attrs.some(candidate => candidate.name === PART_DECLARATION) && /^(?:str|num|bool):/.test(attr.name))) {
               const valueRange = attributeRanges.get(attr)?.value;
               const valueWhere = valueRange === undefined ? where : map(valueRange);
               if (valueWhere !== undefined) referenceIssues.push({ location: valueWhere, code: "HSON_PART_FALLBACK_INVALID", message: "A lexical fallback requires a typed Part local initializer." });

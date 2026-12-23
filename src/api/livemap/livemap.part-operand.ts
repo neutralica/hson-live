@@ -19,7 +19,7 @@ export type PartEventSite = {
 export type PartOperand = Readonly<
   | {kind: "literal"; value: OrderedProjectedValue}
   | {kind: "choice"; choice: MaintainedChoice; events?: ReadonlyMap<AuthoredReference, PartEventSite>}
-  | {kind: "project"; operand: PartOperand; reference: PartReference; optional: boolean}
+  | {kind: "project"; operand: PartOperand; reference: PartReference; optional: boolean; optionalBase?: true}
   | {kind: "qualify"; operand: PartOperand; qualifier: DeclarativeDataQualifier; optional?: true}
   | {kind: "fallback"; operand: PartOperand; value: string | number | boolean}
   | {kind: "interpolate"; text: string; slots: readonly Readonly<{start: number; end: number; operand: PartOperand}>[]}
@@ -55,7 +55,7 @@ export function part_operand_evidence(operand: PartOperand): unknown {
     case "literal": return ["literal", emit_ordered_json(operand.value)];
     case "choice": return ["choice", maintained_choice_address(operand.choice),
       ...[...operand.events?.values() ?? []].map(site => [site.authoredPart, site.attachment])];
-    case "project": return ["project", operand.reference.path, operand.optional, evidence(operand.operand)];
+    case "project": return ["project", operand.reference.path, operand.optional, evidence(operand.operand), ...(operand.optionalBase ? ["optional-base"] : [])];
     case "qualify": return ["qualify", operand.qualifier, evidence(operand.operand), ...(operand.optional ? ["optional"] : [])];
     case "fallback": return ["fallback", evidence(operand.operand), emit_ordered_json(operand.value)];
     case "interpolate": {

@@ -2386,7 +2386,7 @@ class HsonScanner {
       observeHeader(true);
       for (const attr of attrs) {
         if (attr.value?.quoted === false && scan_part_lexical_fallback(attr.value.text) !== undefined
-          && (!declaresPart || !is_part_receiving_attribute(tag, attr.name))) {
+          && (!declaresPart || !/^(?:str|num|bool):/.test(attr.name))) {
           this.fail("A lexical fallback requires a typed Part local initializer.", attr.start, "HSON_PART_FALLBACK_INVALID");
         }
       }

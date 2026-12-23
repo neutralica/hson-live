@@ -1457,7 +1457,8 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   if (reference.path.length === 0) return binding;
   const maintained = binding.maintained;
   const bound: PartOperand | undefined = maintained?.bound === undefined ? undefined
-    : {kind: "project", operand: maintained.bound, reference, optional: allowAbsent || reference.optional || binding.optionalAbsence === true};
+    : {kind: "project", operand: maintained.bound, reference, optional: allowAbsent || reference.optional,
+      ...(!allowAbsent && !reference.optional && binding.optionalAbsence ? {optionalBase: true as const} : {})};
   if (maintained?.partResult !== undefined && reference.path.length !== 0) {
     const partResult = {...maintained.partResult, path: [...maintained.partResult.path, ...reference.path]};
     return {...binding, kind: "data", value, maintained: Object.assign((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => select(maintained(read, occurrence)), {partResult})};
