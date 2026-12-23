@@ -129,6 +129,37 @@ test("process supervision distinguishes absent IPC, positive completion and inte
   assert.throws(() => process.kill(slow.processId, 0), { code: "ESRCH" });
 });
 
+test("Darwin supervisor requires group absence after a denied post-exit probe", { timeout: 8000 }, async context => {
+  if (process.platform !== "darwin") return;
+  const group = fixture(context);
+  const kill = process.kill;
+  for (const confirmAbsence of [true, false]) {
+    let pid, probes = 0;
+    const mock = context.mock.method(process, "kill", (target, signal) => {
+      if (target !== -pid) return kill(target, signal);
+      assert.equal(signal, 0, "A group with uncertain post-exit custody must not receive a signal");
+      probes++;
+      if (probes === 1) throw Object.assign(Error("kill EPERM"), { code: "EPERM" });
+      if (probes > 2 && confirmAbsence) return kill(target, signal);
+      return true;
+    });
+    try {
+      const result = await runChild(process.execPath, ["-e", ""], {
+        cwd: group.cwd, env: environment, log: "ignore", timeout: 3000, supervise() {},
+        onSpawn: value => { pid = value; },
+      });
+      assert.equal(result.code, 0);
+      assert.equal(result.leftover, false);
+      if (confirmAbsence) assert.equal(result.cleanupError, undefined);
+      else assert.match(result.cleanupError, /absence unverified.*kill EPERM/);
+      assert.ok(probes > 2);
+      assert.throws(() => kill(-pid, 0), { code: "ESRCH" });
+    } finally {
+      mock.mock.restore();
+    }
+  }
+});
+
 test("workbench drain distinguishes natural group exit from forced cleanup", { timeout: 8_000 }, async () => {
   if (process.platform === "win32") return;
   for (const [exitDrainMs, stubborn, leftover] of [[0, false, true], [750, false, false], [750, true, true]]) {
