@@ -606,7 +606,7 @@ check("iterator source facts use shared lexical validation and source-located di
   const unused = inspect(application('<main/>', definition('<ul hson:part data:item="%{unused}" data:items="%{items}" <li for:item="^{items}" "^{item}"/>/>')));
   assert.deepEqual(unused.codes, []);
   const optionalShadow = '<ul hson:part part:optional data:x="%{unused}" data:items="%{items}" <li for:x="^{items}" "^{x}"/>/>';
-  const omitted = inspect(application('<hson-part lib="components" at="list" :items:data="«»"/>', definition(optionalShadow)));
+  const omitted = inspect(application('<hson-part lib="components" at="list" :items:data={«»}/>', definition(optionalShadow)));
   assert.deepEqual(omitted.codes, [], 'an inner alias use is not a use of the shadowed incoming parameter');
   assert.deepEqual(omitted.facts.documents.find(document => document.iteratorDeclarations.length)!.parameters.find(parameter => parameter.name === 'unused')!.uses, []);
   assert.deepEqual(inspect(application('<main/>', definition(body))).codes, [], 'repairs discard stale diagnostics');
