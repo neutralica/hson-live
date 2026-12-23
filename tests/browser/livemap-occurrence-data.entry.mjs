@@ -217,6 +217,23 @@ export async function displayCorrespondence() {
       check(!main.isConnected && !get_node_for_dom(p),"fault cleanup "+fault);
     }
   }
+  const {map, tree, output, main, p} = display("iterated");
+  const row = output.firstElementChild, text = row.firstChild;
+  const draft = main.querySelector("input"), paragraph = get_node_for_dom(p);
+  try {
+    draft.value = "draft";
+    draft.focus();
+    map.data.pos.at(["items"]).replace([1]);
+    const successor = output.firstElementChild, successorText = successor.firstChild;
+    check(tree.realization.realizedRevision === 1 && main.querySelector("output") === output
+      && successor !== row && !row.isConnected && !text.isConnected, "equal collection replacement retires only the iterated branch");
+    emit(4, 5);
+    check(tree.realization.realizedRevision === 2 && output.firstElementChild === successor
+      && successor.firstChild === successorText && successorText.nodeValue === "x: 4 y: 5",
+      "an Event continues the admitted replacement's peers");
+    check(get_node_for_dom(p) === paragraph && document.activeElement === draft && draft.value === "draft",
+      "replacement and Event leave unrelated peers in place");
+  } finally {tree.disposeAttachment();}
   return "stable and fresh display correspondence, drift, reentry and disposal";
 }
 

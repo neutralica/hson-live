@@ -30,6 +30,32 @@ export type PartOperand = Readonly<
   | {kind: "construct"; construction: DataConstruction<PartOperand>}
 >;
 
+// Recovered coordinates serve only occurrence matching. They do not turn
+// a lexical iterator value into an independently maintained executable read.
+export type PartOccurrenceSource = AuthoredReference & Readonly<{ occurrenceOnly?: true }>;
+
+export function part_occurrence_source(binding: Readonly<{
+  value: unknown;
+  origin?: PartOccurrenceSource;
+  maintained?: Readonly<{ direct?: Readonly<{ reference: AuthoredReference }>; bound?: PartOperand }>;
+}> | undefined): PartOccurrenceSource | undefined {
+  if (binding?.value === undefined) return;
+  return binding.origin ?? binding.maintained?.direct?.reference ?? projected_occurrence_source(binding.maintained?.bound);
+}
+
+/** A present projection can still prove its coordinate through an optional
+ * qualifier. A choice between sources needs other evidence. */
+function projected_occurrence_source(operand: PartOperand | undefined): PartOccurrenceSource | undefined {
+  if (operand?.kind === "qualify") return projected_occurrence_source(operand.operand);
+  if (operand?.kind === "project") {
+    const source = projected_occurrence_source(operand.operand);
+    if (source !== undefined) return { ...source, path: [...source.path, ...operand.reference.path] };
+  }
+  if (operand?.kind === "choice" && operand.choice.alternatives === undefined && operand.events === undefined) {
+    return { ...operand.choice, occurrenceOnly: true };
+  }
+}
+
 export function visit_part_operand_sources(operand: PartOperand,
   visit: (source: AuthoredReference, site: PartEventSite | undefined) => void,
   result?: (declaration: PartExecutionDeclaration) => void): void {

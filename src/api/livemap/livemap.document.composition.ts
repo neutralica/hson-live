@@ -1,6 +1,6 @@
 import { is_css_custom_property } from "../../core/css-custom-property.js";
 import { event_packet_path_issue } from "../../internal/event-packet-path.js";
-import { part_operand_results, visit_part_operand_sources, type PartEventSite, type PartOperand } from "./livemap.part-operand.js";
+import { part_occurrence_source, part_operand_results, visit_part_operand_sources, type PartEventSite, type PartOccurrenceSource, type PartOperand } from "./livemap.part-operand.js";
 export type { PartEventSite } from "./livemap.part-operand.js";
 import { executable_application_reads, type ExecutableApplication } from "../../internal/executable-application.js";
 import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
@@ -302,7 +302,7 @@ type PartBinding = (Readonly<{ kind: "scalar" | PartScalarQualifier; value: Prim
   | Readonly<{ kind: PartDataQualifier; value: OrderedProjectedValue | undefined }>
   | Readonly<{ kind: "doc"; value: string; document: DocumentCompositionSource }>
   | Readonly<{ kind: "doc"; value: undefined; document?: never }>)
-  & Readonly<{ optionalAbsence?: true; missingInput?: string; maintained?: MaintainedPartValue; origin?: AuthoredReference }>;
+  & Readonly<{ optionalAbsence?: true; missingInput?: string; maintained?: MaintainedPartValue; origin?: PartOccurrenceSource }>;
 type PartLocalNames = Map<HsonNode, readonly string[]>;
 type PartConnectorInspection = boolean | "literal";
 type PartEnvironment = {
@@ -842,7 +842,7 @@ export function expand_document_composition(
       if (inputRoutes !== undefined && rootPreset !== undefined) {
         for (const [name, binding] of rootPreset) {
           if (is_part_data_qualifier(binding.kind)) {
-            inputRoutes.set(name, binding.origin ?? binding.maintained?.direct?.reference
+            inputRoutes.set(name, (binding.origin?.occurrenceOnly ? undefined : binding.origin) ?? binding.maintained?.direct?.reference
               ?? (binding.maintained === undefined ? "fixed" : "opaque"));
           }
         }
@@ -1416,7 +1416,7 @@ function part_projection_requires_fixed_receiver(operand: MaintainedPartValue, r
 }
 
 function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: OrderedProjectedValue | undefined,
-  maintained?: MaintainedPartValue /* browser-maintained:start */, origin?: AuthoredReference /* browser-maintained:end */, optional = false): PartBinding {
+  maintained?: MaintainedPartValue /* browser-maintained:start */, origin?: PartOccurrenceSource /* browser-maintained:end */, optional = false): PartBinding {
   const check = (candidate: OrderedProjectedValue | undefined) => {
     if (candidate === undefined && optional) return undefined;
     if (candidate === undefined || (kind === "scalar" && !parameter_scalar(candidate))
@@ -1443,7 +1443,7 @@ function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: Or
         ...(is_part_scalar_qualifier(kind) ? {qualifier: kind} : {})}}),
   };
   if (current === undefined) return {kind, value: undefined, optionalAbsence: true, ...provenance};
-  if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance, ...(optional ? {optionalAbsence: true as const} : {}) /* browser-maintained:start */, origin: optional ? undefined : origin /* browser-maintained:end */ };
+  if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance, ...(optional ? {optionalAbsence: true as const} : {}) /* browser-maintained:start */, origin: optional && !origin?.occurrenceOnly ? undefined : origin /* browser-maintained:end */ };
   if (!parameter_scalar(current)) throw new TypeError("Part bindings require scalar Data in this position.");
   return { kind, value: current, ...provenance, ...(optional ? {optionalAbsence: true as const} : {}) };
 }
@@ -1674,7 +1674,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
           const binding = resolve_part_reference(read.reference, {...environment, locals: rootLocals}, true);
           if (binding.kind === "doc") throw new TypeError("A Part executable input requires Data.");
           const result = binding.maintained?.partResult;
-          const choice = binding.maintained?.direct?.reference ?? binding.origin;
+          const choice = binding.maintained?.direct?.reference ?? (binding.origin?.occurrenceOnly ? undefined : binding.origin);
           reads.set(read, result !== undefined && binding.maintained?.bound === undefined ? {kind: "result", result}
             : result !== undefined ? {kind: "bound", operand: binding.maintained!.bound!}
             : choice !== undefined ? {kind: "maintained", choice, events: binding.maintained?.events, bound: binding.maintained?.bound}
@@ -1790,7 +1790,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         const inner = new Map(locals);
         /* browser-maintained:start */
         const member = entries === undefined ? index : entries[index]![0];
-        const reference = environment.authoredSites === undefined ? undefined : binding.origin ?? binding.maintained?.direct?.reference;
+        const reference = environment.authoredSites === undefined ? undefined : part_occurrence_source(binding);
         const origin = reference === undefined ? undefined : { ...reference, path: [...reference.path, member] };
         /* browser-maintained:end */
         if (iterator.value !== undefined) inner.set(iterator.value, { kind: "data",

@@ -11,6 +11,7 @@ import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.ty
 import type { CompositionSite, DocumentComposition, DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { stationary_subsequence, type CompositionStep } from "./livemap.document.iterator.js";
+import { part_occurrence_source } from "./livemap.part-operand.js";
 import { document_path_is_prefix, validate_document_path } from "./livemap.document.path.js";
 import type { DocumentScopedQuads } from "./livemap.document.scoped-quad.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
@@ -131,8 +132,8 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
       if (former?.kind === "doc" || current?.kind === "doc") return "unqualified";
       const oldValue = former?.value, newValue = current?.value;
       if ((oldValue === null || typeof oldValue !== "object") && (newValue === null || typeof newValue !== "object")) continue;
-      const oldRef = former?.origin ?? former?.maintained?.direct?.reference;
-      const newRef = current?.origin ?? current?.maintained?.direct?.reference;
+      const oldRef = part_occurrence_source(former);
+      const newRef = part_occurrence_source(current);
       const oldSource = oldRef === undefined ? undefined : identify?.(oldRef, true);
       const newSource = newRef === undefined ? undefined : identify?.(newRef, false);
       if (oldSource === null) return "displaced";
