@@ -133,7 +133,7 @@ test("authored serialization and re-admission preserve bare structured forwardin
 test("existing Query operands and native markup keep their receiving contracts", () => {
   const q = Hson.query`<hson:query ?{local:READ(-0 false "" null) OR -0}>`;
   assert.equal(typeof q, "string");
-  assert.throws(() => Hson.query`<hson:query num:x=0 ^{x}>`);
+  assert.doesNotThrow(() => Hson.query`<hson:query num:x=0 ^{x}>`);
   assert.deepEqual(Hson.data.parse(Hson.data`["false","^{x}","0"]`).items()?.map(item => item.scalar()), ["false", "^{x}", "0"]);
   const doc = Hson.document`<div <input min="0" disabled/> <svg viewBox="0 0 20 20" <rect width="20"/>/>/>`;
   assert.match(doc, /min="0" disabled/);

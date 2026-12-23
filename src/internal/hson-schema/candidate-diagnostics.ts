@@ -394,6 +394,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
             const argument = part_data_argument_named(connector, name);
             const source = part_serialized_argument(argument);
             try { inputs.set(name, argument?.maintainedReference !== undefined ? readInitial?.(argument.maintainedReference)
+              : argument?.construction !== undefined && argument.construction.slots.length === 0 ? argument.construction.shape
               : source === undefined ? undefined : argument?.quotedData ? source : admit_data_source(source)); }
             catch { inputs.set(name, undefined); } // Serialized input diagnostics own invalid Data.
           }
