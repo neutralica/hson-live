@@ -31,7 +31,7 @@ async function run(): Promise<void> {
     const text = prefix + "const schema=Hson.schema`<hson:schema:data <def:Id <'id' <number>> def:Strict <ref ^{Id} 'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>`;";
     assert.deepEqual(shape(text).map(([symbol, depth]) => [symbol, depth]), [
       ["<", 1], ["<", 2], ["<", 3], ["<", 4], [">", 4], [">", 3],
-      ["{", 3], ["}", 3], ["<", 3], ["<", 4], [">", 4], [">", 3],
+      ["<", 3], ["{", 4], ["}", 4], ["<", 4], [">", 4], [">", 3],
       ["<", 3], ["[", 4], ["{", 5], ["}", 5], ["{", 5], ["}", 5], ["]", 4], [">", 3], [">", 2], [">", 1],
     ]);
     assert.ok(depths(text).every(token => !token.unmatched));

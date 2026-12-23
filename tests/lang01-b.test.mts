@@ -165,6 +165,7 @@ test("Schema interpolation rejects counterfeit, proxy, string, document and misp
     [Symbol.toPrimitive]() { coerced = true; return "<number>"; } };
   const document = Hson.schema`<hson:schema:document any>`;
   for (const value of [counterfeit, new Proxy(genuine, {}), "root <number>", document]) {
+    // @ts-expect-error Exercise runtime refusal beyond the public overload.
     assert.throws(() => Hson.schema`<hson:schema:data <def:Bad ${value} root ^Bad>>`);
   }
   assert.equal(coerced, false);
