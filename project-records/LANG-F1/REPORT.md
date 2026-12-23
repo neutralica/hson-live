@@ -1,6 +1,6 @@
-# LANG-F1 bounded closure remediation
+# LANG-F1 programme completion report
 
-Formal closure remains pending. This candidate is for owner review before exact certification and integration.
+LANG-F1 is formally closed following exact ordinary certification and guarded local integration. The inherited occurrence-continuity failures, cumulative extended gate, and Darwin process-group cleanup obligation retain their prior dispositions.
 
 | Identity | Object |
 | --- | --- |
@@ -37,4 +37,19 @@ The inherited runtime failures and paired evidence stay in [LANG-F qualification
 
 The final fixture successor passed the ordinary `npm run check` gate on the quiet retry, including construction/interchange, downstream types, authority/recovery, native LiveHost, Window/Worker trust ingress, stock tsserver and the Restricted Mode adapter. Its initial ordinary run stopped at the previously recorded Darwin `kill EPERM` process-group cleanup condition after the adapter fixture build itself passed. The fixture successor also passed the supplemental Schema fixture build, TypeScript check and focused optional-Part replay.
 
-The 435 historical rows remain byte-pinned. The ledger moves from 99 closed, 25 open and six deferred obligations to **104 closed, 20 open and six deferred**. Five findings have positive successor evidence. The extended gate and occurrence continuity remain open. The ledger validator and seven controls passed. Exact certification and integration stay reserved for owner action.
+The 435 historical rows remain byte-pinned. The reconciled ledger contains **104 closed, 20 open and six deferred** obligations. Five findings have positive successor evidence. The cumulative extended gate and the three inherited occurrence-continuity failures remain open. Future ownership of the occurrence-continuity failures remains with the maintained layer owner; this closure authorizes no remediation. The ledger validator and seven controls passed.
+
+
+## Exact certification and integration
+
+| Result | Identity |
+| --- | --- |
+| Integrated predecessor | `ac206d35df4d4880a53c099991c1ff952d447890` |
+| Final candidate and integrated main | `d40c3570327454c5a72b9b8b6587a96f19ba0174` |
+| Candidate tree | `684ba842eb06fe82887b548ae772333df3f9cb82` |
+| Ordinary receipt | `attempt-VqnTcr`, scope `hson-integration-v1` |
+| Receipt SHA-256 | `81ed9b146e9bb12911a708289f4414a1de157f96e28434d6ff4cca895b3ea3c4` |
+| Promotion verification | Passed for `refs/heads/candidate/LANG-F1` at the exact candidate and tree |
+| Integration | Receipt-lock-held expected-old-value CAS advanced local `main` from `ac206d35…` to `d40c357…` |
+
+All preparation and four ordinary witness groups passed with positive completion terminals, clean owned process groups, exact-tree verification, and private checkout cleanup. No push, publication, installation or release designation was performed.

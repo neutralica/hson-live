@@ -527,5 +527,26 @@
         "finalHeapMiB": 183.8062515258789
       }
     }
+  },
+  "certification": {
+    "commit": "d40c3570327454c5a72b9b8b6587a96f19ba0174",
+    "tree": "684ba842eb06fe82887b548ae772333df3f9cb82",
+    "scope": "hson-integration-v1",
+    "attempt": "attempt-VqnTcr",
+    "receiptSha256": "81ed9b146e9bb12911a708289f4414a1de157f96e28434d6ff4cca895b3ea3c4",
+    "passed": true
+  },
+  "promotion": {
+    "target": "refs/heads/candidate/LANG-F1",
+    "commit": "d40c3570327454c5a72b9b8b6587a96f19ba0174",
+    "tree": "684ba842eb06fe82887b548ae772333df3f9cb82",
+    "passed": true
+  },
+  "integration": {
+    "ref": "refs/heads/main",
+    "expectedOld": "ac206d35df4d4880a53c099991c1ff952d447890",
+    "new": "d40c3570327454c5a72b9b8b6587a96f19ba0174",
+    "mode": "receipt-lock-held expected-old-value CAS",
+    "passed": true
   }
 }
