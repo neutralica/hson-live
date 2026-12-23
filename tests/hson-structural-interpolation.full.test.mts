@@ -151,7 +151,7 @@ await test("Tagged interpolation admits only valid grammar-context substitutions
     assert.equal(Hson.canonical`${true}`, "true");
     assert.equal(Hson.canonical`${false}`, "false");
     assert.equal(Hson.canonical`${null}`, "null");
-    assert.throws(() => (Hson.schema as any)`${Hson.data`1`}`, /Schema declaration|Schema substitution|declaration head|reserved tag/i);
+    assert.throws(() => (Hson.schema as any)`<hson:schema:data <def:Value ${Hson.data`1`} root ^Value>>`, /requires a genuine Data Schema/);
   });
 
   check("whole-document admission catches special-tag violations", () => {

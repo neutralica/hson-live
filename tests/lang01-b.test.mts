@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Hson } from "../src/hson-authoring.js";
 import { compile_hson_schema_declaration } from "../src/internal/hson-schema/authored/compile-source.js";
 import { local_hson_schema_reference_completion, local_hson_schema_symbols, rename_hson_schema_definition, schema_reference_completion } from "../editors/vscode-hson/src/hson-schema-symbols.js";
+import { produce_document_diagnostics } from "../editors/vscode-hson/src/document-diagnostics.js";
 import { observe_hson_schema_source } from "../src/internal/hson-schema/authored/editor-source.js";
 
 const wrap = (body: string) => "<hson:schema:data <" + body + ">>";
@@ -212,4 +213,17 @@ test("editor ownership follows local aliases across protected Schema substitutio
   assert.deepEqual(renamed?.edits.map(edit => text.slice(edit.start, edit.end)), ["Local", "Local"]);
   assert.deepEqual(local_hson_schema_reference_completion("schema.ts", text, cursor)?.definitions.map(item => item.name), ["Local"]);
   assert.equal(local_hson_schema_reference_completion("schema.ts", text, text.indexOf("${Base}") + 3), undefined);
+});
+
+test("editor retains exact tagged escape diagnostics around a protected import", () => {
+  const text = [
+    'import {Hson} from "hson-live";',
+    'const Base = Hson.schema`<hson:schema:data <root <number>>>`;',
+    'const Outer = Hson.schema`<hson:schema:data <def:Local ${Base} // \\xzz',
+    'root ^Local>>`;',
+  ].join("\r\n");
+  const diagnostics = produce_document_diagnostics({ fileName: "schema.ts", languageId: "typescript", text });
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0]?.code, "HSON_TAGGED_TEMPLATE_REQUIRED");
+  assert.ok(diagnostics[0]!.range.start > text.indexOf("${Base}"));
 });
