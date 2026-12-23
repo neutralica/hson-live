@@ -1,4 +1,6 @@
-import { declarative_data_qualifier, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
+import { declarative_data_qualifier, is_declarative_data_value, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
+import { decode_hson_quoted_source } from "./hson-quoted-source.js";
+import { part_scoped_text_references } from "./part-placeholder.js";
 import { hson_lexical_cursor, tokenize_part_executable_initializer, type ExecutableSource } from "../api/transform/parsers/hson-scanner.js";
 import { executable_application_reads, lower_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { _throw_transform_err } from "../core/errors.js";
@@ -9,7 +11,8 @@ import type { PredicateOperand, PredicateSource } from "./authored-predicate.js"
 import type { LivePath } from "../types/livemap.types.js";
 
 export type QueryLexicalReference = Readonly<{ kind: "local"; name: string; path: LivePath }>;
-export type AuthoredQueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: MaintainedChoice }>;
+export type AuthoredQueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: MaintainedChoice }>
+  | Readonly<{kind: "literal"; value: string | number | boolean}>;
 export type AuthoredQueryLocal<T> = Readonly<{
   name: string;
   type: DeclarativeDataQualifier;
@@ -110,8 +113,24 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     consume(">");
     fail(message, position);
   };
-  const operand = (header = false, iterator?: string): AuthoredQueryOperand => {
+  const operand = (header = false, iterator?: string, qualifier?: DeclarativeDataQualifier): AuthoredQueryOperand => {
     const at = cursor.offset();
+    if (header && qualifier !== undefined && source[at] === '"') {
+      const quote = cursor.quotedSource();
+      if (!quote.closed) return fail("Expected a complete quoted string.");
+      const decoded = decode_hson_quoted_source(source.slice(at + 1, quote.end - 1));
+      if (!decoded.complete || part_scoped_text_references(decoded.value, decoded.literalSigils).length !== 0
+        || !is_declarative_data_value(qualifier, decoded.value)) return fail("Query literal does not satisfy its declared kind.");
+      advance(quote.end);
+      return {kind: "literal", value: decoded.value};
+    }
+    if (header && qualifier !== undefined && (qualifier === "num" || qualifier === "bool")) {
+      if (source[at] !== "?" && source[at] !== "^") {
+        const value = cursor.bareScalar();
+        if (typeof value !== "number" && typeof value !== "boolean" || !is_declarative_data_value(qualifier, value)) return fail("Query literal does not satisfy its declared kind.");
+        return {kind: "literal", value};
+      }
+    }
     const live = read_maintained_choice(source, at);
     if (live !== undefined) {
       advance(live.end);
@@ -247,7 +266,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     const declaration = {start: kindEnd + 1, end: cursor.offset()};
     observe?.({ role: "binding", ...declaration });
     assigned();
-    locals.push({ type: qualifier, name: local, operand: operand(true) });
+    locals.push({ type: qualifier, name: local, operand: operand(true, undefined, qualifier) });
     declared.set(local, declaration);
     if (!cursor.skipTrivia()) fail("Expected a separator before the next Query operand.");
     requireBody(true, "A Query requires a result.");

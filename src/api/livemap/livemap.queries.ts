@@ -26,7 +26,7 @@ export type QueryReference = Readonly<{ path: QueryPath } & (
 )>;
 
 type QueryAlternative = QueryReference | Readonly<{value: OrderedProjectedValue}>;
-type QueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: QueryReference;
+type QueryOperand = QueryLexicalReference | Readonly<{kind: "literal"; value: string | number | boolean}> | Readonly<{ kind: "source"; reference: QueryReference;
   alternatives?: readonly QueryAlternative[] }>;
 type DeclaredQueryPlan = Readonly<{
   kind: "declaration";
@@ -117,7 +117,7 @@ export function establish_authored_queries(members: readonly AuthoredQueryMember
           : fallback === undefined ? {} : {fallback: {value: fallback}}),
       } };
     }
-    const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind === "local" ? operand
+    const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind !== "source" ? operand
       : { kind: "source", reference: bind_query_reference(operand.reference, resolveData),
         ...(operand.reference.alternatives === undefined ? {} : {alternatives: operand.reference.alternatives
           .map(alternative => "value" in alternative ? alternative : bind_query_reference(alternative, resolveData))}) };
@@ -163,7 +163,7 @@ function own_plan(plan: QueryPlan): QueryPlan {
     case "declaration": {
       const own_local = (operand: QueryLexicalReference): QueryLexicalReference =>
         Object.freeze({ kind: "local", name: operand.name, path: Object.freeze([...operand.path]) });
-      const own_operand = (operand: QueryOperand): QueryOperand => operand.kind === "local" ? own_local(operand)
+      const own_operand = (operand: QueryOperand): QueryOperand => operand.kind === "literal" ? Object.freeze({...operand}) : operand.kind === "local" ? own_local(operand)
         : Object.freeze({ kind: "source", reference: own_reference(operand.reference),
           ...(operand.alternatives === undefined ? {} : {alternatives: Object.freeze(operand.alternatives
             .map(alternative => "value" in alternative ? Object.freeze({value: alternative.value}) : own_reference(alternative)))}) });
@@ -208,6 +208,7 @@ function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
     return value;
   };
   const operand = (input: QueryOperand): OrderedProjectedValue => {
+    if (input.kind === "literal") return input.value;
     if (input.kind === "local") return lexical(input);
     let value = read(input.reference, undefined, input.alternatives !== undefined);
     for (const alternative of input.alternatives ?? []) {
@@ -473,6 +474,7 @@ function lexical_query_reference(plan: DeclaredQueryPlan, initial: QueryOperand)
     if (local === undefined) return;
     operand = local.operand;
   }
+  if (operand.kind === "literal") return;
   if (operand.alternatives !== undefined) return;
   return { ...operand.reference, path: [...operand.reference.path, ...suffix] };
 }

@@ -170,14 +170,21 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     active.add(name);
     const dependencies = definition.locals.map(local => local.operand);
     if (definition.result.kind === "value") dependencies.push(definition.result.operand);
-    const resolved = new Map(dependencies.flatMap(operand => operand.kind === "source"
-      ? [[operand, select(operand.reference)] as const] : []));
+    const resolved = new Map<AuthoredQueryOperand, ResidualReference>();
+    for (const operand of dependencies) {
+      if (operand.kind === "source") resolved.set(operand, select(operand.reference));
+      else if (operand.kind === "literal") {
+        const index = sources + queries.length;
+        queries.push([[], ["literal", emit_ordered_json(operand.value)], null]);
+        resolved.set(operand, [index, []]);
+      }
+    }
     const fallback = fallbacks.get(name);
     const alternative = fallback === undefined ? null : source(fallback);
     const locals = new Map<string, number>();
     const base = sources + queries.length;
     const operand = (read: AuthoredQueryOperand): ResidualReference => {
-      if (read.kind === "source") return resolved.get(read)!;
+      if (read.kind === "source" || read.kind === "literal") return resolved.get(read)!;
       const index = locals.get(read.name);
       if (index === undefined) throw new Error("Unresolved browser-local Query lexical slot.");
       return [base + index, read.path];

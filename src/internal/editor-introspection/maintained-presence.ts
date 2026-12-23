@@ -293,7 +293,8 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     }
 
     const values = new Map<string, (path: OrderedProjectedPath) => Presence>();
-    const operand = (input: AuthoredQueryOperand, suffix: OrderedProjectedPath, qualifier?: DeclarativeDataQualifier): Presence => input.kind === "source"
+    const operand = (input: AuthoredQueryOperand, suffix: OrderedProjectedPath, qualifier?: DeclarativeDataQualifier): Presence => input.kind === "literal"
+      ? literal_presence(input.value, suffix, where) : input.kind === "source"
       ? choice_presence(input.reference, suffix, read, where, {relative: true, qualifyAddress,
         qualifies: value => qualifier === undefined || is_declarative_data_value(qualifier, value)})
       : presence_after_prefix(values.get(input.name)?.([...input.path, ...suffix]) ?? UNKNOWN, input.path.length);

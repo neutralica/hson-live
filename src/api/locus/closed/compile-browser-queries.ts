@@ -112,6 +112,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     else if (plan.kind === "index") value = {array: read(plan.array), index: read(plan.index)};
     else {
       function lower(operand: Extract<QueryPlan, {kind: "declaration"}>["locals"][number]["operand"]): BrowserQueryOperand {
+        if (operand.kind === "literal") return emit_ordered_json(operand.value);
         if (operand.kind === "local") return at(locals.get(operand.name)!, operand.path, true);
         return choice(read(operand.reference), operand.alternatives, alternate => "value" in alternate
           ? emit_ordered_json(alternate.value) : read(alternate));
