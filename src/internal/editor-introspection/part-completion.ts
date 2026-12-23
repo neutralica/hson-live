@@ -197,7 +197,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       if (batch === undefined || !batch.eligible) return;
       for (const library of batch.libraries) {
         if (library.family !== "parts" || library.name === undefined || !selectingLibrary && library.name !== libraryName) continue;
-        const certain = (receiver.certainty === "certain" || receiver.placementCertain) && batch.inventoryCompleteness === "complete"
+        const certain = (receiver.certainty === "certain" || receiver.placementCertain === true) && batch.inventoryCompleteness === "complete"
           && batch.receivingInventory === "candidate-only" && library.certainty === "certain";
         if (selectingLibrary) {
           add(compact ? library.name + "/" : library.name, index, certain);

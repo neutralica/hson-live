@@ -1,4 +1,4 @@
-import { assert_hson_identifier_name } from "../core/hson-name.js";
+import { assert_hson_identifier_name, is_hson_identifier } from "../core/hson-name.js";
 import { part_placeholder_matches, whole_part_reference } from "./part-placeholder.js";
 
 /** Coordinates and selector expressions retain their authored, unquoted role. */
@@ -9,6 +9,20 @@ export function part_quoted_coordinate_issue(value: unknown, _literalSigils?: Re
 export function part_coordinate_references(value: string) {
   const whole = whole_part_reference(value);
   return whole === undefined ? part_placeholder_matches(value, undefined, undefined, true) : [whole];
+}
+
+/** Recognize a coordinate expression even after portable reconstruction loses source sidecars. */
+export function is_part_coordinate_operand(value: string, libraryOnly: boolean): boolean {
+  const references = part_coordinate_references(value);
+  if (references === undefined) return false;
+  let cursor = 0, normalized = "";
+  for (const reference of references) {
+    normalized += value.slice(cursor, reference.start) + "_";
+    cursor = reference.end;
+  }
+  normalized += value.slice(cursor);
+  const segments = normalized.split("/");
+  return segments.length <= (libraryOnly ? 1 : 2) && segments.every(is_hson_identifier);
 }
 
 /** Ordinary connector coordinates, after existing reference substitution. @internal */

@@ -341,18 +341,18 @@ check("placeholder reuse uses valid spellings without making incomplete definiti
   assert.deepEqual(document.parameterSpellings.map(parameter => parameter.name), ["content"]);
 });
 
-check("escaped coordinate text and CRLF map back to exact host edits", () => {
-  const result = complete(authored(String.raw`<main title="\"escaped\""` + '\r\n  ' + String.raw`<hson-part lib=\u0063omponents lib:at=\u0068e|ading/>` + '\r\n/>').replaceAll('\n', '\r\n').replaceAll('\r\r\n', '\r\n'));
+check("coordinates after escaped content and CRLF map back to exact host edits", () => {
+  const result = complete(authored(String.raw`<main title="\"escaped\""` + '\r\n  ' + `<hson-part lib=components lib:at=he|/>` + '\r\n/>').replaceAll('\n', '\r\n').replaceAll('\r\r\n', '\r\n'));
   assert.deepEqual(result.labels, ["heading"]);
-  assert.equal(applied(result, "heading"), result.text.replace('at="\\u0068eading"', 'at="heading"'));
-  assert.equal(result.text.slice(result.entries[0]!.range.start, result.entries[0]!.range.end), '\\u0068eading');
+  assert.equal(applied(result, "heading"), result.text.replace('lib:at=he', 'lib:at=heading'));
+  assert.equal(result.text.slice(result.entries[0]!.range.start, result.entries[0]!.range.end), 'he');
 });
 
 check("nested authored templates select the inner site and preserve expression and template suffixes", () => {
   const result = complete(imports + 'const outer = Hson.document`<main ${Hson.document`<hson-part lib=components lib:at=he|/>`} ${dynamic}/>`.trim();' + application);
-  assert.equal(applied(result, "heading"), result.text.replace('at="he"', 'at="heading"'));
+  assert.equal(applied(result, "heading"), result.text.replace('lib:at=he', 'lib:at=heading'));
   const after = complete(authored('<main "${dynamic}" <hson-part lib=components lib:at=he|/>/>'));
-  assert.equal(applied(after, "heading"), after.text.replace('at="he"', 'at="heading"'));
+  assert.equal(applied(after, "heading"), after.text.replace('lib:at=he', 'lib:at=heading'));
   for (const body of ['<hson-part lib=components lib:at=he|${dynamic}/>', '<hson-part lib=components lib:at=${dynamic}he|/>', '<hson-part lib=${dynamic} lib:at=he|/>']) {
     assert.deepEqual(complete(authored(body)).labels, [], body);
   }
@@ -797,7 +797,7 @@ check("qualified selection retains for/per reference scopes and literal input pr
     const body = `<main hson:part data:blocks="%{blocks}" <hson-part ${iterator}="^{blocks}" lib:at=components/^{bl|} :block:data=^{block}/>/>`;
     const result = complete(authored(body, suffix));
     assert.deepEqual(result.labels, ['block', 'blocks']);
-    assert.ok(applied(result, 'block').includes('at="components/^{block}"'));
+    assert.ok(applied(result, 'block').includes('lib:at=components/^{block}'));
   }
   const prefix = imports + 'const loc=maps.create({components:{parts:{x:{document:Hson.document`';
   const invocation = '`}}},page:{document:Hson.document`<hson-part lib:at=components/x :payload:data={<title 0>}/>`}});';
@@ -1017,7 +1017,7 @@ const selectorImports = 'import {Hson,hsonLiveMap as maps,type HsonDataValue} fr
 const leaf = '{document:Hson.document`<p hson:part/>`}';
 const destinations = ['heading', 'quote', 'image', 'code'].map(name => name + ':' + leaf).join(',');
 const invocation = '<hson-part lib:at=components/dispatch :incoming:data={${input.toHson()}}/>';
-function selectorFixture(node = "\"heading\"", value = '<kind "heading">', attributes = 'at="^{block.kind}"', shape = '<\'kind\' ' + node + '>'): string {
+function selectorFixture(node = "\"heading\"", value = '<kind "heading">', attributes = 'lib:at=^{block.kind}', shape = '<\'kind\' ' + node + '>'): string {
   return selectorImports + 'const S=Hson.schema`<hson:schema:data <root ' + shape + '>>`;\n'
     + 'const input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'
     + 'const dispatch=Hson.document`<section hson:part data:block="%{incoming}" <hson-part ' + attributes + ' :block:data=^{block}/>/>`;\n'
@@ -1066,12 +1066,12 @@ check('finite selectors navigate exact singleton and four-way union definitions 
 });
 check('runtime coordinate forms qualify inherited, explicit, prefix and whole-qualified candidates', () => {
   for (const [attributes, value] of [
-    ['at="^{block.kind}"', 'heading'], ['lib="components" at="^{block.kind}"', 'heading'],
-    ['at="components/^{block.kind}"', 'heading'], ['at="^{block.kind}"', 'components/heading'],
+    ['lib:at=^{block.kind}', 'heading'], ['lib=components lib:at=^{block.kind}', 'heading'],
+    ['lib:at=components/^{block.kind}', 'heading'], ['lib:at=^{block.kind}', 'components/heading'],
   ]) assert.deepEqual(select(selectorFixture(JSON.stringify(value), '<kind ' + JSON.stringify(value) + '>', attributes)).names, ['heading']);
   const rejected: readonly [string, string, RegExp][] = [
-    ['lib="components" at="^{block.kind}"', 'components/heading', /cannot combine lib/],
-    ['at="components/^{block.kind}"', 'other/heading', /exactly one/],
+    ['lib=components lib:at=^{block.kind}', 'components/heading', /cannot combine lib/],
+    ['lib:at=components/^{block.kind}', 'other/heading', /exactly one/],
   ];
   for (const [attributes, value, issue] of rejected) {
     const test = select(selectorFixture(JSON.stringify(value), '<kind ' + JSON.stringify(value) + '>', attributes));
@@ -1121,10 +1121,10 @@ check('Schema strength and unknown/open/optional/variant alternatives remain inf
     const shape = names.length === 0 ? undefined : "<'kind' optional " + node + ">";
     const test = select(selectorFixture(node, undefined, undefined, shape)); assert.deepEqual(test.names, names); assert.match(test.text, match); assert.match(test.text, /incomplete.*not exhaustive/);
   }
-  const mixed = select(selectorFixture(undefined, '<choice <type "finite" kind "heading">>', 'at="^{block.choice.kind}"',
+  const mixed = select(selectorFixture(undefined, '<choice <type "finite" kind "heading">>', 'lib:at=^{block.choice.kind}',
     "<'choice' <oneof [<'type' \"finite\" 'kind' \"heading\">, <'type' \"open\" 'kind' <string>>]>>"), 'block.choice.kind');
   assert.deepEqual(mixed.names, ['heading']); assert.match(mixed.text, /open string alternatives/); assert.match(mixed.text, /not exhaustive/);
-  const variant = select(selectorFixture(undefined, undefined, 'at="^{block.choice.kind}"', "<'choice' <oneof [<'type' \"finite\" 'kind' \"heading\">, <'type' \"missing\" 'other' <string>>]>>"), 'block.choice.kind');
+  const variant = select(selectorFixture(undefined, undefined, 'lib:at=^{block.choice.kind}', "<'choice' <oneof [<'type' \"finite\" 'kind' \"heading\">, <'type' \"missing\" 'other' <string>>]>>"), 'block.choice.kind');
   assert.deepEqual(variant.names, ['heading']); assert.match(variant.text, /variant-dependent or absent/);
 });
 check('partial/open source inventories preserve qualified targets and withhold absence claims', () => {
@@ -1144,7 +1144,7 @@ check('candidate cap retains sound targets and explicitly marks omitted alternat
   assert.match(test.text, /candidate cap \(16\) exceeded/); assert.match(test.text, /incomplete.*not exhaustive/);
 });
 check('unsupported expansions and later-only inventories remain unresolved without new diagnostics', () => {
-  for (const attributes of ['at="^{block.kind}^{block.kind}"', 'lib="^{block.kind}" at="heading"', 'at="%{incoming.kind}"']) {
+  for (const attributes of ['lib:at=^{block.kind}^{block.kind}', 'lib=^{block.kind} lib:at=heading', 'lib:at=%{incoming.kind}']) {
     const source = selectorFixture(undefined, undefined, attributes);
     edit('app.ts', source);
     const facts = collect_part_source_facts(ts, service.getProgram()!);
@@ -1160,7 +1160,7 @@ check('unsupported expansions and later-only inventories remain unresolved witho
   assert.deepEqual(static_part_reference_diagnostics(invalid.facts), []);
 });
 check('quoted slash members, escaped source roots and TSX strings retain exact source correspondence', () => {
-  const body = '<section hson:part data:block="%{incoming}" <hson-part lib:at=' + JSON.stringify('^{block."kind/odd"}') + '/>/>';
+  const body = '<section hson:part data:block="%{incoming}" <hson-part lib:at=^{block."kind/odd"}/>/>';
   let source = selectorFixture(undefined, "<'kind/odd' \"heading\">", undefined, "<'kind/odd' \"heading\">")
     .replace(/Hson\.document`<section[^`]*`/, JSON.stringify(body));
   source = source.replace('^{block', String.raw`^{\u0062lock`);
@@ -1185,7 +1185,7 @@ check('unsaved upstream Schema and Part edits withdraw and restore exact destina
   edit('selector-schema.ts', schema('heading')); edit('selector-parts.ts', parts('heading'));
   const source = selectorFixture().replace('const S=Hson.schema`<hson:schema:data <root <\'kind\' "heading">>>`;', 'import {S} from "./selector-schema.js"; import {parts as upstream} from "./selector-parts.js";')
     .replace('components:{parts:{dispatch:{document:dispatch},' + destinations + '}}', 'dispatchers:{parts:{dispatch:{document:dispatch}}},components:{parts:upstream}')
-    .replace('at=components/dispatch', 'at=dispatchers/dispatch').replace('at="^{block.kind}"', 'lib="components" at="^{block.kind}"');
+    .replace('at=components/dispatch', 'at=dispatchers/dispatch').replace('lib:at=^{block.kind}', 'lib=components lib:at=^{block.kind}');
   const first = select(source); assert.deepEqual(first.names, ['heading']);
   const consumerVersion = versions.get(file('app.ts'));
   assert.equal(first.definitions[0]!.fileName, file('selector-parts.ts'));
@@ -1312,7 +1312,7 @@ check('C1 nested finite navigation uses accumulated paths and each batch enclosi
     assert.deepEqual(test.result!.contexts.map(context => context.candidates.map(candidate => [candidate.coordinates.library, candidate.source])), [[['components', 'qualified']], [[library, 'missing']]]);
     assert.deepEqual(test.names, ['quote']); assert.equal(test.text.split('\n').filter(line => line.startsWith('Caller ')).length, 2);
   }
-  const qualified = select(base.replace('at="^{record.kind}"', 'lib="components" at="^{record.kind}"'), 'record.kind');
+  const qualified = select(base.replace('lib:at=^{record.kind}', 'lib=components lib:at=^{record.kind}'), 'record.kind');
   assert.deepEqual(qualified.names, ['quote']);
   for (const change of [
     (text: string) => text.replace('parts:{A:', 'parts:{...dynamic,A:'),

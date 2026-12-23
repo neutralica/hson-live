@@ -27,7 +27,7 @@ export async function run(runtime, scopedOnly = false) {
     const paragraph = '<p title="%{title}" "A fixed paragraph with a receiving title and repeated immutable body text."/>';
     const parts = Object.fromEntries(Array.from({length: size}, (_, i) => ['p' + i, {
       document: '<article hson:part @:root ' + paragraph.repeat(40)
-        + (i < 3 ? '<hson-part lib=parts lib:at="p' + (i + 1) + '" :title:str="Nested"/>' : '') + '/>',
+        + (i < 3 ? '<hson-part lib=parts lib:at=p' + (i + 1) + ' :title:str="Nested"/>' : '') + '/>',
       ...(css ? {css: {'@:root': {color:'red',display:'block'}}, stylesheet:'p{margin:0}'} : {})
     }]));
     const definition = {document:'<b hson:part "Added"/>'};

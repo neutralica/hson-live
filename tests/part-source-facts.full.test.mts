@@ -74,7 +74,7 @@ const parameterBad = maps.create({ components: { parts: { heading: { document: T
 const structuredBad = maps.create({ components: { parts: { heading: { document: Text.document\`<h1 hson:part style="color:%{bad}"/>\` } } } });
 const scriptBad = maps.create({ components: { parts: { heading: { document: Text.document\`<script hson:part "%{bad}"/>\` } } } });
 const malformedPlaceholder = maps.create({ components: { parts: { heading: { document: Text.document\`<h1 hson:part "%{broken!}"/>\` } } } });
-const unfinished = Text.document\`<main <hson-part lib=components lib:at="hea\`;
+const unfinished = Text.document\`<main <hson-part lib=components lib:at=\`;
 const malformed = Text.document\`<main <hson-part lib=components lib:at=heading/> <bad attr="\`;
 const dynamicCoordinate = Text.document\`<hson-part lib=\${key} lib:at=heading :content:str="\${dynamic}"/>\`;
 const partialQuoted = Text.document\`<main title="%{pre\${key}fix}" "%{pre\${key}fix}" <hson-part lib=co\${key}mponents lib:at=head\${key}ing/><hson-part lib=components lib:at=heading/>/>\`;
@@ -141,7 +141,7 @@ check("admitted names differ from identifiers; known members and parameters pres
   assert.deepEqual(heading.documents[0]!.parameters.map(item => item.name).sort(), ["content", "mixed-Case"]);
   assert.equal(heading.documents[0]!.parameters.find(item => item.name === "content")!.uses.length, 2);
   assert.equal(library("fresh").members[1]!.name, "a-b");
-  assert.equal(doc("nested").connectors[0]!.attributes.find(item => item.name === "at")!.value, "a-b");
+  assert.equal(doc("nested").connectors[0]!.attributes.find(item => item.name === "lib:at")!.value, "a-b");
 });
 check("complete same-batch forward references are independent of field order", () => {
   for (const name of ["fresh", "reverse"]) {
@@ -199,10 +199,10 @@ check("production scanner preserves safe incomplete-header facts and stops at ma
   assert.equal(incomplete.admission, "unknown"); assert.equal(incomplete.parameterCompleteness, "unknown");
   assert.equal(incomplete.connectors[0]!.headerComplete, false);
   assert.equal(incomplete.connectors[0]!.attributes.find(item => item.name === "lib")?.value, "components");
-  assert.equal(incomplete.connectors[0]!.attributes.some(item => item.name === "at"), false);
+  assert.equal(incomplete.connectors[0]!.attributes.some(item => item.name === "lib:at"), false);
   assert.equal(doc("malformed").admission, "unknown"); assert.equal(doc("malformed").connectors[0]!.headerComplete, true);
   assert.equal(doc("dynamicCoordinate").connectors[0]!.attributes.find(item => item.name === "lib")?.value, undefined);
-  assert.equal(doc("dynamicCoordinate").connectors[0]!.attributes.find(item => item.name === "at")?.value, "heading");
+  assert.equal(doc("dynamicCoordinate").connectors[0]!.attributes.find(item => item.name === "lib:at")?.value, "heading");
   assert.equal(doc("placeholderCoordinate").connectors[0]!.attributes.find(item => item.name === "lib")?.value, undefined);
 });
 check("advisory spelling and individual member admission never upgrade collection evidence", () => {
@@ -228,16 +228,16 @@ check("declaration, attribute and placeholder ranges stay in original host coord
   assert.equal(slice(library("fresh").nameLocation!), "components");
   for (const use of heading.documents[0]!.parameters.flatMap(item => item.uses)) assert.ok(slice(use.location).includes("%{"));
   const normalizedAttr = doc("lines").connectors[0]!.attributes.find(item => item.name === "lib")!;
-  assert.equal(slice(normalizedAttr.valueLocation!), '"components"');
+  assert.equal(slice(normalizedAttr.valueLocation!), 'components');
   assert.equal(doc("escaped").parameters[0]!.name, "Mixed-name");
   assert.ok(slice(doc("escaped").parameters[0]!.uses[0]!.location).includes("\\u007b"));
   const attr = doc("Shared").connectors[0]!.attributes.find(item => item.name === "lib")!;
-  assert.equal(slice(attr.nameLocation), "lib"); assert.equal(slice(attr.valueLocation!), '"components"');
+  assert.equal(slice(attr.nameLocation), "lib"); assert.equal(slice(attr.valueLocation!), 'components');
   const ordinary = batch("ordinaryString").libraries[0]!;
   const stringDoc = facts.documents.find(item => item.receivers.some(receiver => receiver.library === ordinary))!;
   assert.ok(stringDoc.connectors[0]);
-  const stringAttr = stringDoc.connectors[0]!.attributes.find(item => item.name === "at")!;
-  assert.equal(slice(stringAttr.valueLocation!), '"\\u0061.b"');
+  const stringAttr = stringDoc.connectors[0]!.attributes.find(item => item.name === "lib:at")!;
+  assert.equal(slice(stringAttr.valueLocation!), '\\u0061.b');
   const queried = query_hson_part_source(facts, attr.nameLocation.file, attr.nameLocation.start);
   assert.equal(queried?.document, doc("Shared")); assert.equal(queried?.connector, doc("Shared").connectors[0]);
   assert.equal(query_hson_part_source(facts, attr.nameLocation.file, -1), undefined);
@@ -521,7 +521,7 @@ const invalidTemplate = maps.create({ components: { parts: { heading: { document
   assert.equal(observed.admission, "unknown"); assert.equal(observed.parameterCompleteness, "unknown");
   assert.ok(observed.receivers.every(receiver => receiver.certainty === "possible"));
   const lib = observed.connectors[0]!.attributes.find(attribute => attribute.name === "lib")!;
-  assert.equal(lib.value, "components"); assert.equal(test.slice(lib.valueLocation!), '"components"');
+  assert.equal(lib.value, "components"); assert.equal(test.slice(lib.valueLocation!), 'components');
   assert.equal(query_hson_part_source(test.facts, lib.nameLocation.file, lib.nameLocation.start)?.document, observed);
 });
 
@@ -626,12 +626,12 @@ check("nested source queries choose the innermost authored segment and exclude e
   const test = evidenceProject("nested-regions", { "index.ts": text });
   const file = test.document("outer").location.file;
   for (const [lib, at] of [["inner", "inside"], ["middle", "between"], ["outer", "outside"]]) {
-    for (const spelling of [`lib="${lib}"`, `at="${at}"`]) {
+    for (const spelling of [`lib=${lib}`, `lib:at=${at}`]) {
       const context = query_hson_part_source(test.facts, file, text.indexOf(spelling) + 2)!;
       assert.ok(context, spelling); assert.equal(context.connector?.attributes.find(attribute => attribute.name === "lib")?.value, lib);
-      assert.equal(context.connector?.attributes.find(attribute => attribute.name === "at")?.value, at);
+      assert.equal(context.connector?.attributes.find(attribute => attribute.name === "lib:at")?.value, at);
       assert.ok(context.document.authoredRanges.some(range => range.start <= text.indexOf(spelling) && range.end > text.indexOf(spelling)));
-      assert.equal(test.slice(context.connector!.attributes.find(attribute => attribute.name === "lib")!.valueLocation!), `"${lib}"`);
+      assert.equal(test.slice(context.connector!.attributes.find(attribute => attribute.name === "lib")!.valueLocation!), lib);
       if (lib === "inner") assert.notEqual(context.document, test.document("outer"));
     }
   }
@@ -640,7 +640,7 @@ check("nested source queries choose the innermost authored segment and exclude e
   assert.equal(query_hson_part_source(test.facts, file, text.indexOf('${Text.document') + 2), undefined);
   const coordinate = test.document("coordinate"); assert.equal(coordinate.admission, "unknown");
   assert.ok(coordinate.receivers.every(receiver => receiver.certainty === "possible"));
-  assert.equal(query_hson_part_source(test.facts, file, text.indexOf('at="heading"') + 2)?.document, coordinate);
+  assert.equal(query_hson_part_source(test.facts, file, text.indexOf('lib:at=heading') + 2)?.document, coordinate);
 });
 check("malformed constructor and alias dependencies withdraw admission authority locally", () => {
   const text = imports + [
@@ -709,7 +709,7 @@ check("malformed official imports retain observations but cannot authorize Part 
   assert.equal(observed.admission, "unknown"); assert.equal(observed.parameterCompleteness, "unknown");
   assert.deepEqual(observed.parameters, []);
   const lib = observed.connectors[0]!.attributes.find(attribute => attribute.name === "lib")!;
-  assert.equal(test.slice(lib.valueLocation!), '"bits"');
+  assert.equal(test.slice(lib.valueLocation!), 'bits');
   assert.equal(query_hson_part_source(test.facts, lib.nameLocation.file, lib.nameLocation.start)?.document, observed);
   assert.equal(test.batch("badDocument").eligible, true); // The map provenance is independently valid.
   assert.equal(test.library("badDocument").memberCompleteness, "partial");
@@ -884,7 +884,7 @@ check('C1 multiple forwarding edges accumulate paths and qualified transitions c
   const source = forwarding_fixture({ shape: "<'nested' <'deep' <'title' <number>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
     body: '<section hson:part data:record="%{payload}" <hson-part lib:at=C :final:data=^{record.deep}/>/>' })
     .replace('const page=', 'const C=Hson.document`<p hson:part data:leaf="%{final}" "^{leaf.title}"/>`;const page=')
-    .replace('at="B"', 'at=other/B')
+    .replace('lib:at=B', 'lib:at=other/B')
     .replace('A:{document:A},B:{document:B}', 'A:{document:A}')
     .replace('},page:{document:page}', '},other:{parts:{B:{document:B},C:{document:C}}},page:{document:page}');
   const test = evidenceProject('c1-multiple-edges', { 'index.ts': source });
@@ -952,12 +952,12 @@ check('C1 cycles, unresolved inventories and traversal limits retain conservativ
   const roots = part_data_contexts(cyclic.facts, cyclic.document('A'), 'incoming');
   assert.equal(roots.length, 2); assert.equal(roots[1]!.evidence, undefined); assert.match(roots[1]!.uncertainty.join(';'), /cycle/);
   for (const [index, selector] of ['missing/B', 'components//B', 'Missing'].entries()) {
-    const test = evidenceProject('c1-unresolved-' + index, { 'index.ts': forwarding_fixture().replace('at="B"', 'at="' + selector + '"') });
+    const test = evidenceProject('c1-unresolved-' + index, { 'index.ts': forwarding_fixture().replace('lib:at=B', 'lib:at=' + selector) });
     assert.deepEqual(part_data_contexts(test.facts, test.document('B'), 'payload'), []);
     assert.match(part_data_contexts(test.facts, test.document('A'), 'incoming')[0]!.incomplete.join(';'), /unknown/);
   }
   const chain = Array.from({length: 19}, (_, index) => 'P' + index + ':{document:Hson.document`<section hson:part data:d="%{input}"'
-    + (index < 18 ? ' <hson-part lib:at="P' + (index + 1) + '" :input:data=^{d}/>' : ' "^{d.title}"') + '/>`}').join(',');
+    + (index < 18 ? ' <hson-part lib:at=P' + (index + 1) + ' :input:data=^{d}/>' : ' "^{d.title}"') + '/>`}').join(',');
   const bounded = evidenceProject('c1-depth', { 'index.ts': forwarding_fixture().replace('A:{document:A},B:{document:B}', chain).replace('components/A', 'components/P0').replace('incoming:data', 'input:data') });
   const atDepth = (depth: number) => bounded.facts.documents.find(document => document.receivingDeclarations.length && document.connectors[0]?.attributes.some(attribute => attribute.value === 'P' + (depth + 1)))!;
   assert.equal(part_data_contexts(bounded.facts, atDepth(15), 'input')[0]!.evidence?.strength, 'validated');

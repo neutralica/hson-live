@@ -177,10 +177,11 @@ export function part_inferred_lexical_argument_kind(document: PartDocumentSource
 export function part_source_coordinates(connector: PartConnectorSource, enclosingLibrary?: string): ReturnType<typeof part_coordinates> | undefined {
   const fields = (name: string) => connector.attributes.filter(attribute => attribute.name === name);
   const libs = fields("lib"), ats = fields("lib:at");
-  if (libs.length > 1 || ats.length > 1 || libs.some(attr => attr.value === undefined) || ats.some(attr => attr.value === undefined)) return undefined;
+  if (libs.length > 1 || ats.length > 1) return undefined;
   if (connector.attributes.some(attr => attr.name.startsWith("^") || attr.name.startsWith("#{"))) return undefined;
   if (libs[0]?.scalarIssue !== undefined) return {field: "lib", issue: libs[0].scalarIssue};
   if (ats[0]?.scalarIssue !== undefined) return {field: "lib:at", issue: ats[0].scalarIssue};
+  if (libs.some(attr => attr.value === undefined) || ats.some(attr => attr.value === undefined)) return undefined;
   return part_coordinates(libs[0]?.value, ats[0]?.value, enclosingLibrary);
 }
 export type PartMaintainedEventSource = Readonly<{
@@ -1170,6 +1171,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               && typeof value === "string" ? whole_part_reference(value) : undefined;
             const structured = is_part_data_qualifier(kind) || kind === "doc";
             let scalarIssue: string | undefined, scalarLiteral: boolean | undefined;
+            if ((attr.name === "lib:at" || attr.name === "lib") && attr.value === undefined) {
+              scalarIssue = "A Part coordinate requires an unquoted value.";
+            }
             if ((attr.name === "lib:at" || attr.name === "lib") && attr.value?.quoted === true) {
               scalarIssue = part_quoted_coordinate_issue(value, literalSigils);
             }
@@ -1251,7 +1255,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     // Evidence for the value itself is established separately.
     const slotRoles = slots.length === 0 ? [] : hson_interpolation_roles(text, "document", slots);
     const fixedValueRoles = (roles: typeof slotRoles) => roles.length > 0
-      && roles.every(role => role === "quoted-string" || role === "data-value");
+      && roles.every(role => role === "quoted-string" || role === "data-value" || role === "part-coordinate");
     const valueSlots = (source: string) => fixedValueRoles(source === text ? slotRoles : hson_interpolation_roles(source, "document", slots));
     const staticStructure = slots.length === 0 || valueSlots(text);
     const lexicalComplete = completeAnalysis || spellingEligible && scanned && staticStructure
@@ -1571,12 +1575,12 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       catch { /* Keep authoring/completion facts; this source cannot establish a receiving Library. */ }
     }
     if (lexicalComplete && slots.length > 0 && staticStructure) {
-      // Fill only scanner-proven Data positions for the independent shape
+      // Fill scanner-proven Data and coordinate positions for the independent shape
       // check; the synthetic value never supplies semantic or range evidence.
       let shape = text;
-      for (let i = slots.length - 1; i >= 0; i--) if (slotRoles[i] === "data-value") {
+      for (let i = slots.length - 1; i >= 0; i--) if (slotRoles[i] === "data-value" || slotRoles[i] === "part-coordinate") {
         const {offset} = slots[i]!;
-        shape = shape.slice(0, offset) + "null" + shape.slice(offset);
+        shape = shape.slice(0, offset) + (slotRoles[i] === "data-value" ? "null" : "_") + shape.slice(offset);
       }
       try { parse_authored_document_library(shape); valueIndependentAdmission = true; }
       catch { /* Invalid authored structure still withdraws contract proof. */ }

@@ -2,6 +2,7 @@ import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { PART_DECLARATION, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
 import { inferred_part_argument_name, is_part_maintained_attribute, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
 import { part_bare_operand, part_css_associations, part_literal_sigils } from "../../../internal/part-scalar-source.js";
+import { is_part_coordinate_operand } from "../../../internal/part-coordinates.js";
 import { event_attachment_position, is_event_attachment_attribute } from "../../../core/authored-event-names.js";
 import { serialize_hson_content_string } from "../../../core/hson-content-string.js";
 import {
@@ -21,7 +22,7 @@ import { assert_invariants } from "../../../core/assert-invariants.js";
 import { collect_hson_node_quid_claims } from "../../../core/hson-node-quid.js";
 import { is_Node } from "../../../core/node-guards.js";
 import { is_persisted_quid } from "../../../core/persisted-quid.js";
-import { is_hson_identifier, is_valid_hson_attribute_name } from "../../../core/hson-name.js";
+import { is_valid_hson_attribute_name } from "../../../core/hson-name.js";
 import { hson_metadata_policy } from "../../../core/hson-metadata.js";
 import type { HsonMeta, HsonNode, Primitive } from "../../../core/types.js";
 import { serialize_hson_tag_name } from "../utils/hson-utils/hson-tag-helpers.js";
@@ -200,9 +201,7 @@ function emitAttrsAndMeta(
     }
     const argument = connector ? part_argument_name(key) : undefined;
     if (connector && (key === "at" || key === "lib") && typeof value === "string") {
-      const segments = value.split("/");
-      const staticSelector = segments.length <= (key === "lib" ? 1 : 2) && segments.every(is_hson_identifier);
-      if (staticSelector || part_bare_operand(node.$_attrs, key)) return `${spelling}=${value}`;
+      if (is_part_coordinate_operand(value, key === "lib") || part_bare_operand(node.$_attrs, key)) return `${spelling}=${value}`;
     }
     const bareScalar = typeof value === "string" && (argument?.kind === "num" || argument?.kind === "bool"
       || local(key) && (key.startsWith("num:") || key.startsWith("bool:")))

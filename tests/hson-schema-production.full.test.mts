@@ -192,11 +192,11 @@ test("invalid declarations preserve original ranges and never issue a handle", (
     ['<hson:schema:data <root <any <oneof [<number>, <number>]>>>>', "INVALID_UNION", "<oneof [<number>, <number>]>"],
     ['<hson:schema:data <root <array unique={<by "slot" cases [["x", [false, false]]]>} <any>>>>', "INVALID_SCHEMA_EXPRESSION", "false"],
   ] as const;
-  for (const [body, code, spelling, occurrence] of invalid) {
+  for (const [body, code, spelling] of invalid) {
     const source = "// 🧭\r\n  " + body;
     const issue = rejected(source).issues[0]!;
     assert.equal(issue.code, code);
-    assert_span(source, issue.range, spelling, occurrence === "first" ? source.indexOf(spelling) : source.lastIndexOf(spelling));
+    assert_span(source, issue.range, spelling, source.lastIndexOf(spelling));
   }
   const missingMarker = "<hson:schema:document>";
   assert_span(missingMarker, rejected(missingMarker).issues[0]?.range, missingMarker, 0, "anchor");

@@ -20,11 +20,11 @@ import type { LiveMapDocumentPart } from "../../src/types/livemap.types.ts";
 function fixture(count: number, authored = true) {
   const parts = Object.fromEntries(Array.from({ length: 4 }, (_, i): [string, LiveMapDocumentPart] => [`p${i}`, {
     document: '<section hson:part @:root '
-      + (i < 3 ? `<hson-part lib:at="p${i + 1}"/>` : '') + '/>', stylesheet: ':scope{color:red}',
+      + (i < 3 ? `<hson-part lib:at=p${i + 1}/>` : '') + '/>', stylesheet: ':scope{color:red}',
   }]));
   const document = '<main ' + (authored ? '@:_00000000j ' : '')
     + Array.from({ length: Math.floor(count / 4) }, () => '<hson-part lib=parts lib:at=p0/>').join(' ')
-    + (count % 4 ? ` <hson-part lib=parts lib:at="p${4 - count % 4}"/>` : '') + '/>';
+    + (count % 4 ? ` <hson-part lib=parts lib:at=p${4 - count % 4}/>` : '') + '/>';
   const map = hsonLiveMap.create({ parts: { parts }, page: { document: '<main/>' } });
   const a = authority(map), owner = a.libraries()[1]!, parsed = parse_authored_document_library(document);
   const before = scoped_candidate_fixture(a).author(owner, { root: parsed.root, quads: parsed.declarations });

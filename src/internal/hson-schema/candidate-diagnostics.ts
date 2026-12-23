@@ -448,6 +448,11 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
     }
     for (const connector of document.connectors) {
       if (!connector.headerComplete) continue;
+      const retired = connector.attributes.find(attribute => attribute.name === "at");
+      if (retired !== undefined) {
+        report(retired.nameLocation, "HSON_PART_COORDINATES_INVALID", "The governed Part selector is lib:at; replace the retired at spelling.");
+        continue;
+      }
       for (const attribute of connector.attributes) {
         const issue = part_direction_issue("hson-part", attribute.name);
         if (issue !== undefined) report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", issue);

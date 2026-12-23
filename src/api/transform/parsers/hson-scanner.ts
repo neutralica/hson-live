@@ -2465,6 +2465,10 @@ class HsonScanner {
           if (tag.toLowerCase() === "hson-part" && attr.name === "at") {
             this.fail("The governed Part selector is lib:at; replace the retired at spelling.", attr.start, "HSON_PART_COORDINATES_INVALID");
           }
+          if (tag.toLowerCase() === "hson-part" && (attr.name === "lib:at" || attr.name === "lib")
+            && attr.value === undefined && !this.headerProbe && this.elementSource === undefined && this.collector?.elementHeader === undefined) {
+            this.fail("A Part coordinate requires an unquoted value.", attr.start, "HSON_PART_COORDINATES_INVALID");
+          }
           const argument = tag.toLowerCase() === "hson-part" ? part_argument_name(attr.name) : undefined;
           if (is_part_scalar_argument(argument) && attr.value === undefined) {
             this.fail(argument.kind === "str" ? "Part :str requires a quoted string or a whole reference."
@@ -3040,7 +3044,7 @@ class HsonScanner {
           if (this.slotHere() !== undefined) {
             const slot = this.quotedSlot();
             observed.push(slot.slot);
-            coordinate += this.editorSlot === undefined ? slot.value : "_";
+            coordinate += this.editorSlot !== undefined || this.collector?.elementHeader !== undefined ? "_" : slot.value;
             continue;
           }
           if (this.atEnd() || isHsonTrivia(this.peek()) || isUnsupportedWhitespace(this.peek())
@@ -3211,16 +3215,16 @@ class HsonScanner {
       const attr = { name, value: { text, quoted: true,
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true as const } : {}) }),
         ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
-      if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.collector?.elementHeader === undefined) {
+      if (!this.headerProbe && this.elementSource === undefined && this.collector?.elementHeader === undefined) {
         if (tag.toLowerCase() === "hson-part" && (name === "lib:at" || name === "lib")) {
           const issue = part_quoted_coordinate_issue(decode_header_value(attr.value), literalSigils ?? decode_part_string_sigils(text));
           if (issue !== undefined) this.fail(issue, valueStart, "HSON_PART_COORDINATES_INVALID",
             [{ role: "value-end", pos: this.position() }]);
         }
-        if (kind === "num" || kind === "bool") {
+        if (this.authoredQuads && (kind === "num" || kind === "bool")) {
           this.fail(scalarOperandMessage(kind), valueStart, "HSON_PART_ARGUMENT_INVALID",
             [{ role: "value-end", pos: this.position() }]);
-        } else if ((is_part_data_qualifier(kind) || kind === "doc") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
+        } else if (this.authoredQuads && (is_part_data_qualifier(kind) || kind === "doc") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
           && /^[%^]\{/.test(decode_header_value(attr.value)) && whole_part_reference(decode_header_value(attr.value)) !== undefined) {
           this.fail("Write a whole typed Part reference as a bare operand.", valueStart, "HSON_PART_ARGUMENT_INVALID",
             [{ role: "value-end", pos: this.position() }]);

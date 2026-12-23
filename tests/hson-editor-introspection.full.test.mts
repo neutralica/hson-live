@@ -15,7 +15,7 @@ import { interpolation_semantic_mismatch, type StaticInterpolationFamily } from 
 import { read_transform_error_details } from "../src/core/errors.ts";
 import { tokenize_authored_document_library } from "../src/api/transform/parsers/tokenize-hson.ts";
 import { parse_hson } from "../src/api/transform/parsers/parse-hson.ts";
-import { transform_part_parameter_strings } from "../src/internal/part-definition.ts";
+import { transform_part_parameter_strings } from "../src/internal/part-definition-validation.ts";
 import { test } from "node:test";
 import editorBaseline from "./fixtures/hson-editor-introspection-baseline.json" with { type: "json" };
 
@@ -261,7 +261,8 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
   };
   try {
     const baseline: Pick<typeof import('../src/api/transform/parsers/tokenize-hson.ts'), 'tokenize_hson' | 'tokenize_authored_document_library'> = await import(baselineModule(editorBaseline.tokenizer));
-    const sources = ['<a "hello">', '<main title="%{Mixed-name}"/>', '<hson-part lib=components lib:at=heading/>', '<main\r\n "line\\ntext"\r\n/>',
+    // Governed Part coordinates intentionally changed after the pinned scanner.
+    const sources = ['<a "hello">', '<main title="%{Mixed-name}"/>', '<main\r\n "line\\ntext"\r\n/>',
       '<h1 id=%{content}/>', String.raw`<h1 id="%{\u0063ontent}"/>`, '<script src="/a.js" type="%{Kind}"/>', '<style media=%{Media}/>',
       '<script <p title="%{bad}"/>/>', '<style <p "%{bad}"/>/>', '<hson-part lib=', '<hson-part lib="co', String.raw`<h1 id="\q"/>`,
       '<p x="a" x="b"/>', '<p "text" id="late"/>', '<p @:name/>', '<p "${ordinary text}"/>'];
@@ -269,7 +270,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
       assert.deepEqual(observed(() => tokenize_hson(source)), observed(() => baseline.tokenize_hson(source)), source);
       assert.deepEqual(observed(() => tokenize_authored_document_library(source)), observed(() => baseline.tokenize_authored_document_library(source)), source);
     }
-    const placement: Pick<typeof import('../src/internal/part-definition.ts'), 'transform_part_parameter_strings'> = await import(baselineModule(editorBaseline.placement));
+    const placement: Pick<typeof import('../src/internal/part-definition-validation.ts'), 'transform_part_parameter_strings'> = await import(baselineModule(editorBaseline.placement));
     for (const source of ['<script src="/a.js" type="%{Kind}"/>', '<style media=%{Media}/>', '<main title="%{Mixed-name}" "%{text}"/>',
       '<script <p title="%{bad}"/>/>', '<style <p "%{bad}"/>/>', '<p onclick="%{bad}"/>']) {
       const apply = (transform: typeof transform_part_parameter_strings) => { const node = parse_hson(source); transform(node, value => value.replace(/%\{[A-Za-z_-]+\}/g, 'filled')); return node; };

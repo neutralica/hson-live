@@ -48,12 +48,30 @@ test("source spelling preserves the existing canonical connector graph", () => {
   assert.deepEqual(hsonTransform.fromHson(source).toNode(), transform.toNode());
 });
 
+test("dynamic coordinates survive node and portable JSON reconstruction", () => {
+  const subtitle = Hson.part`<p hson:part "Selected"/>`;
+  for (const selector of ['lib:at=^target', 'lib:at=components/^{member}', 'lib=components lib:at=^member']) {
+    const authored = `<section hson:part str:target="components/subtitle" str:member="subtitle" <hson-part ${selector}/>/>`;
+    const original = hsonTransform.fromHson(authored);
+    for (const reconstructed of [hsonTransform.fromNode(original.toNode()), hsonTransform.fromJson(original.toJson().serialize())]) {
+      const source = reconstructed.toHson().noBreak().serialize();
+      assert.match(source, /lib:at=(?:\^target|components\/\^\{member\}|\^member)/, source);
+      const strings = Object.freeze(Object.assign([source], {raw: Object.freeze([source])}));
+      const map = hsonLiveMap.create({components: {parts: {subtitle, parent: Hson.part(strings)}},
+        page: {document: '<hson-part lib:at=components/parent/>'}});
+      assert.match(map.doc.must("page").render(), /Selected/, selector);
+    }
+  }
+});
+
 test("quoted and retired governed selectors fail while native at remains ordinary", () => {
   const coordinate = "components/subtitle";
   for (const source of ['<hson-part at=components/subtitle/>', '<hson-part at="subtitle"/>',
-    '<hson-part lib:at="components/subtitle"/>', '<hson-part lib="components" lib:at=subtitle/>']) {
+    '<hson-part lib:at="components/subtitle"/>', '<hson-part lib="components" lib:at=subtitle/>',
+    '<hson-part lib:at/>', '<hson-part lib lib:at=subtitle/>']) {
     const strings = Object.freeze(Object.assign([source], {raw: Object.freeze([source])}));
-    assert.throws(() => Hson.document(strings), /bare|retired|lib:at/i, source);
+    assert.throws(() => Hson.document(strings), /bare|retired|lib:at|unquoted/i, source);
+    assert.throws(() => hsonTransform.fromHson(source).toNode(), /bare|retired|lib:at|unquoted/i, source);
   }
   assert.throws(() => Hson.document`<hson-part lib:at="${coordinate}"/>`, /bare/i);
   assert.equal(Hson.document`<span at="components/subtitle"/>`, '<span at="components/subtitle"/>');

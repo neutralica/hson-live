@@ -211,6 +211,18 @@ check("qualified selector diagnostics share runtime coordinates and original val
   assert.ok(escaped.slices[0]?.endsWith(String.raw`components\u002fabsent`));
   assert.deepEqual(inspect(application('<hson-part lib:at=absent/heading/>')).codes, ['HSON_PART_LIBRARY_UNKNOWN']);
   assert.match(inspect(application('<hson-part lib:at="components/heading"/>')).diagnostics[0]!.message, /written bare/);
+  const quotedReference = inspect(application('<hson-part lib:at="^member"/>'));
+  assert.deepEqual(quotedReference.codes, ['HSON_PART_COORDINATES_INVALID']);
+  assert.match(quotedReference.diagnostics[0]!.message, /written bare/);
+  const retired = inspect(application('<hson-part at=components/heading/>'));
+  assert.deepEqual(retired.codes, ['HSON_PART_COORDINATES_INVALID']);
+  assert.deepEqual(retired.slices, ['at']);
+  assert.match(retired.diagnostics[0]!.message, /retired/);
+  for (const selector of ['${dynamic}', '${dynamic}/heading']) {
+    const combined = inspect(application(`<main <hson-part lib:at=${selector}/> <hson-part lib:at=components/absent/>/>`));
+    assert.deepEqual(combined.codes, ['HSON_PART_MEMBER_UNKNOWN']);
+    assert.deepEqual(combined.slices, ['components/absent']);
+  }
   assert.deepEqual(inspect(application('<hson-part lib:at=components/${dynamic}/>')).codes, []);
 });
 
@@ -1035,7 +1047,7 @@ check("known names and representation mismatches survive dynamically evaluated v
   assert.deepEqual(inspect(uncertain).codes, []);
   const missing = inspect(application('<hson-part lib:at=components/x :content:str="${dynamic}"/>', definition.replace('%{content?}', '%{content?} %{title}')));
   assert.deepEqual(missing.codes, ['HSON_PART_ARGUMENT_MISSING']);
-  assert.deepEqual(missing.slices, ['at']);
+  assert.deepEqual(missing.slices, ['lib:at']);
   assert.match(missing.diagnostics[0]!.message, /title/);
   const duplicate = application('<main @:same <hson-part @:same lib:at=components/x :wrong:str="${dynamic}"/>/>', definition);
   assert.deepEqual(inspect(duplicate).codes, [], 'invalid QUAD ownership withdraws value-independent contract evidence');
@@ -1093,7 +1105,7 @@ check("on-prefixed structured forwarding retains typed source facts and represen
     assert.equal(uses[0]!.namespace, 'local');
     const wrong = definition.replace(`:${name}:${kind}=`, `:${name}:${kind === 'data' ? 'doc' : 'data'}=`);
     assert.ok(inspect(application(`<hson-part lib:at=components/x :payload:${kind}=${JSON.stringify(value)}/>`, wrong)).diagnostics
-      .some(issue => issue.message.includes('same declared representation')));
+      .some(issue => /same declared representation|cannot widen or change established/.test(issue.message)));
   }
 });
 const eventDeclaration = (reference: string) => JSON.stringify(`<hson:event on:click :selection:data=${reference} {local:go()}>`);
@@ -2757,7 +2769,9 @@ check("Event capture narrowing and direct occurrence Data keep their own consump
     board: {document:"<p/>", events:{event: event(':renamed:str=^{origin?}')}},
     out: {hson:"<kept false item ?{board/event «renamed»}>"},
   });
-  assert.deepEqual({...map.data.must("out").snap()}, {kept: false});
+  const snapshot = map.data.must("out").snap();
+  assert.ok(typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot));
+  assert.deepEqual({...snapshot}, {kept: false});
   assert.throws(() => hsonLiveMap.create({
     board: {document:"<p/>", events:{event: event(':renamed:str=^{origin?}')}},
     out: {hson:'<kept false item ?{board/event «renamed» OR ""}>'},

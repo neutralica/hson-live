@@ -53,9 +53,10 @@ The central convention distinguishes receiving or introducing a local name from 
 |---|---|---|
 | `type:local=operand` | Introduce a typed local binding. | Parts, Queries and primary Events. Parts also support receiving declarations. |
 | `:name:type=operand` | Supply an outgoing named argument. | Part invocations, primary Events and Event outcomes. |
-| `%{incoming}` | Refer to an incoming parameter. | Requires an established incoming-argument environment. |
-| `^{local}` | Resolve a name in the applicable lexical environment. | Parts, Part-scoped Events, and supported native Event environments. |
-| `^{local.member}` | Follow a supported path from a resolved binding. | Data traversal or an explicitly supported native path. |
+| `:name=^local` | Supply a Part argument using the established kind of a whole typed local. | The binding supplies kind evidence; the receiver still checks presence and compatibility. |
+| `%{incoming}` or `%incoming` | Refer to an incoming parameter. | Requires an established incoming-argument environment. |
+| `^{local}` or `^local` | Resolve a name in the applicable lexical environment. | Parts, Part-scoped Events, and supported native Event environments. |
+| `^{local.member}` or `^local.member` | Follow a supported path from a resolved binding. | Data traversal or an explicitly supported native path. |
 | `{<step 1>}` | Embed structured HSON as an operand. | Supported inline Data positions; not an expression block. |
 | `"Label: ^{local}"` | Interpolate a supported value into text. | Supported composition-time string contexts, not arbitrary native Event interpolation. |
 | `^{formdata:get("email")}` | Describe an approved operation on an established native source. | FormData, modifier state and readable transfer text. |
@@ -94,7 +95,9 @@ Subsequent references use the local binding:
 
 ### 4.2 Lexical lookups
 
-`^{...}` consistently marks a lookup. It is retained even when a complete reference appears without surrounding quotes. Bare identifier values do not become a second spelling for local references.
+The sigil marks a lookup. At a complete standalone reference position, simple identifiers and dot-connected paths can omit braces: `^currentSlide`, `^slide.title`, and `^slide.items.0.title`. An optional suffix is supported as in `^spec.expiry?`. The admitted identifier and numeric-index rules are unchanged. Use explicit braces for quoted-key traversal, fallback expressions and native method applications. A slash does not extend a shorthand reference path.
+
+Braces remain required for interpolation inside quoted text. `"Hello, ^name!"` and `"^filename.txt"` are literal text; `"Hello, ^{name}!"` and `"^{filename}.txt"` interpolate. Unbraced references are read only at an eligible operand boundary, not as substitutions inside a quoted string.
 
 The environment may contain a Part receiving binding, an iterator alias, or an Event-family source. A lookup does not create that environment. For example, `^{currentSlide}` requires an existing local named `currentSlide`; its presence in an Event string alone does not provide one.
 
@@ -226,6 +229,10 @@ The receiving Part declares local bindings on its definition root:
 The external parameter `title` becomes the local `heading`. The other names happen to match, but that is not required. The `hson:part` flag identifies the governed Part definition and is authoring metadata rather than an attribute to publish into the realized Document.
 
 A Part can consume explicitly qualified arguments through existing unqualified placeholders. For example, `<hson-part lib:at=ui/card :caption:str="Hello"/>` works with `<p hson:part "%{caption}"/>`. The caller's qualifier is checked before the existing scalar receiving contract. Objects, arrays and Documents still require an appropriate declaration. `.write(...)` takes the existing JavaScript argument record and emits marked invocation arguments.
+
+A whole typed local can provide an outgoing Part argument's kind without repeating the qualifier. For example, `arr:allSpecs=%specs` followed by `:allRecipes=^allSpecs` forwards an array to `allRecipes`. The outgoing and local names need not match. A member read such as `^slide.title` does not gain a string kind merely because `slide` is declared `data`; use an explicit outgoing qualifier or a separately typed local. A narrower established kind cannot be widened by writing a broader outgoing qualifier. Kind evidence does not establish that an optional value is present.
+
+The canonical Part selector is unquoted `lib:at=library/member`, or `lib=library lib:at=member`; an unqualified `lib:at=member` uses its enclosing Parts Library where available. The former governed `at=` spelling and quoted coordinates are rejected. Ordinary native attributes named `at` retain their own meaning.
 
 Typed locals accept values of their declared kind. For example, `str:title=""`, `num:count=-0`, and `bool:enabled=false` preserve the authored scalar. `str:title=^{slide.title}` requires a string value. `str:title="Title: ^{slide.title}"` formats a scalar as text. In a Part, `str:expiry=^{spec.expiry?}` preserves qualified absence through the binding and `str:expiry=^{spec.expiry OR ""}` supplies the empty string only for absence. A required consumer still checks presence. Invalid traversal and incompatible present values fail.
 

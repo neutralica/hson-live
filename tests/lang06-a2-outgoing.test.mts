@@ -40,6 +40,19 @@ test("a member of broad Data does not establish its outgoing kind", () => {
   assert.throws(make, /kind|infer|evidence/i);
 });
 
+test("unqualified literal and composed-text sends require established lexical kind evidence", () => {
+  for (const argument of [':value="literal"', ':value="Hello, ^{name}"']) {
+    const source = `<section hson:part str:name=%name <hson-part lib:at=child ${argument}/>/>`;
+    const strings = Object.freeze(Object.assign([source], {raw: Object.freeze([source])}));
+    assert.throws(() => Hson.part(strings), /kind|infer|evidence/i, argument);
+  }
+  const explicit = Hson.part`<section hson:part str:name=%name <hson-part lib:at=child :value:str="Hello, ^{name}"/>/>`;
+  const child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
+  const map = hsonLiveMap.create({ui: {parts: {parent: explicit, child}},
+    page: {document: '<hson-part lib:at=ui/parent :name:str="Ada"/>'}});
+  assert.match(map.doc.must("page").render(), /Hello, Ada/);
+});
+
 test("inferred scalar forwarding preserves absence, maintained transitions and incompatible-value rollback", () => {
   const optional = Hson.part`<span hson:part part:optional str:value=%value? "^{value}"/>`;
   const required = Hson.part`<span hson:part str:value=%value "^{value}"/>`;
