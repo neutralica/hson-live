@@ -117,7 +117,7 @@ async function checkAcceptance() {
       [':selection:str=%{label?}', '', ''],
       [':selection:str=%{label}', 'str:local=%{label?}', ''],
       [':selection:str=^{local}', 'str:local=%{label?}', ''],
-      [':selection:str=^{record.label?}', 'data:record=%{input}', ':input:data="<>"'],
+      [':selection:str=^{record.label?}', 'data:record=%{input}', ':input:data={<>}'],
       ['', '', ''],
     ];
     for (const [operand, receiver, supplied] of cases) {
@@ -188,7 +188,10 @@ async function checkAcceptance() {
     assert.throws(() => Hson.document`<p value=5/>`, /Literal attribute values require double quotes/);
     assert.throws(() => Hson.document`<hson-part lib:at=components/x :label:str/>`, /requires a quoted string/);
     assert.throws(() => map.admit({ invalid: { document: '<hson-part lib:at=components/x :label:bool=true/>' } }), /does not match the receiving interface/);
-    assert.throws(() => fixture('<hson:part:p str:label="literal" "ok"/>'), /requires one whole incoming argument reference/);
+    const local = fixture('<hson:part:p str:label="literal" "^{label}"/>');
+    local.admit({ page: { document: local.parts.components.x.write() } });
+    assert.match(local.doc.must('page').render(), /<p>literal<\/p>/);
+    assert.throws(() => fixture('<hson:part:p str:label=%{input.label} "ok"/>'), /requires one whole incoming argument reference/);
     const ordinary = fixture('<hson:part:p hx:label=%{language} xml:lang=%{language} hx:num=%{language} "ok"/>');
     ordinary.admit({ page: { document: ordinary.parts.components.x.write({ language: 'en' }) }, other: { document: '<p str:name="plain" name:num="5"/>' } });
     assert.match(ordinary.doc.must('page').render(), /hx:label="en" hx:num="en" xml:lang="en"/);
@@ -324,7 +327,7 @@ async function checkAcceptance() {
     map.admit({ absent: { document: map.parts.components.x.write({ payload: Hson.data.from({}) }) } });
     assert.equal(map.doc.must('absent').render(), complete_html('<p><i></i></p>'));
     assert.throws(() => fixture('<hson:part:p data:model="%{payload}" "^{model.null.x?}"/>').admit({
-      page: { document: '<hson-part lib:at=components/x :payload:data="<null null>"/>' },
+      page: { document: '<hson-part lib:at=components/x :payload:data={<null null>}/>' },
     }), /Invalid Part path/);
     assert.throws(() => fixture('<hson:part:p "^{undeclared?}"/>').parts.components.x.write(), /local declaration/);
   });
