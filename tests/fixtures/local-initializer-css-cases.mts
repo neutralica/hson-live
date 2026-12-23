@@ -21,11 +21,12 @@ function with_css(seed: LocusLocalInitializer, source: string | DocumentCssRecor
   return { ...base, fingerprint: sha256_sync(JSON.stringify({ format: "hson-local-initializer", ...contract })) };
 }
 
-/** The first three matching encodes admit/canonicalize the seed. The fourth
- * bounds its later root decoding, after contract preparation; the sixth bounds
- * topology serialization after the aggregate candidate has captured its base.
+/** Admission measures the supplied and canonical seed payloads. The next
+ * matching byte check decodes the root after contract preparation. The one
+ * after that serializes topology after the aggregate captures its base.
  */
-function during_root_encode(seed: LocusLocalInitializer, occurrence: number, reenter: () => void, run: () => void) {
+function during_root_encode(seed: LocusLocalInitializer, phase: "initializer" | "topology", reenter: () => void, run: () => void) {
+  const occurrence = phase === "initializer" ? 3 : 4;
   const encode = TextEncoder.prototype.encode;
   let matches = 0, entered = false;
   TextEncoder.prototype.encode = function(this: TextEncoder, input?: string) {
@@ -138,7 +139,7 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
         with_css(local_initializers({ another: { document: '<main "another-root"/>' } })[0]!, 'main{color:green}')].slice(0, count);
       const seeds = [...inners, outer], observed = observe_seeds(client, seeds);
       try {
-        during_root_encode(outer, 4, () => {
+        during_root_encode(outer, "initializer", () => {
           assert.equal(client.rev, 0); assert.throws(() => client.data.must("outer"), /Unknown LiveMap Library/);
           for (const inner of inners) install(client, [inner]);
           assert.equal(client.rev, count); assert_installed_seeds(client, inners);
@@ -164,7 +165,7 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
     let afterInner = client.capture(), registry = aggregate.hostedRegistry(), ledger = aggregate.identityEpoch().issued();
     let identities = aggregate.libraries();
     try {
-      during_root_encode(outer, 4, () => {
+      during_root_encode(outer, "initializer", () => {
         for (const seed of accepted) install(client, [seed]);
         afterInner = client.capture(); registry = aggregate.hostedRegistry(); ledger = aggregate.identityEpoch().issued();
         identities = aggregate.libraries();
@@ -186,7 +187,7 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
     let afterInner = client.capture(), registry = aggregate.hostedRegistry(), ledger = aggregate.identityEpoch().issued();
     let identities = aggregate.libraries();
     try {
-      during_root_encode(outer, 6, () => {
+      during_root_encode(outer, "topology", () => {
         install(client, [inner]); afterInner = client.capture(); registry = aggregate.hostedRegistry();
         ledger = aggregate.identityEpoch().issued(); identities = aggregate.libraries();
       }, () => assert.throws(() => install(client, [outer]), (error: unknown) => error instanceof Error
