@@ -175,6 +175,16 @@
       "id": "LANG06-A1-R1-qualified",
       "commit": "4d5f11fa0afc35fa48cc85222923b4f01157f81c",
       "tree": "1e665cc7b3cb6d7db6edc29b1dade8abd47a0e85"
+    },
+    {
+      "id": "LANG06-A2-reviewed",
+      "commit": "b8bcede3a473a9725be2c4ced9e560d1dee854aa",
+      "tree": "806a89db49465c005913fd4727447eb476b7871c"
+    },
+    {
+      "id": "LANG06-A2-production",
+      "commit": "2bf801eabc86907405ca84bc5b4e2ddc58940380",
+      "tree": "45f534456de75a3b3c79630fa8bb88219880f405"
     }
   ],
   "failFastPlans": [
@@ -3877,6 +3887,110 @@
       "covers": [
         "resource.periodic"
       ]
+    },
+    {
+      "id": "LANG06-A2.ordinary-catalog-failure",
+      "cut": "LANG06-A2-reviewed",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "failed",
+      "command": "npm run check",
+      "reference": "project-records/LANG06-A2/CONTINUATION.md#blockers-and-outstanding-witnesses",
+      "detail": "Editor build halted at an ambiguous lib highlight in the migrated Appearance example. The adapter and later ordinary groups did not run.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG06-A2.ordinary",
+      "cut": "LANG06-A2-production",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG06-A2/REPORT.md#qualification-terminals",
+      "detail": "The complete four-part working-tree gate passed on the final production candidate.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG06-A2.source-and-producers",
+      "cut": "LANG06-A2-production",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx --test tests/lang06-a2-*.test.mts; node --import=tsx tests/livemap-document-composition.test.mts",
+      "reference": "project-records/LANG06-A2/REPORT.md#qualification-terminals",
+      "detail": "26 focused checks and 109 Node plus 109 actual Worker composition groups passed. Deck and Canon source slices separately passed through Part.write and ordinary admission.",
+      "covers": [
+        "lang06a2.authored-producers"
+      ]
+    },
+    {
+      "id": "LANG06-A2.editor-migration",
+      "cut": "LANG06-A2-production",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "npm run test:editor-node-built; npm run test:schema-editor-tsserver; node editors/vscode-hson/.test-dist/structural-editing.test.cjs",
+      "reference": "project-records/LANG06-A2/REPORT.md#qualification-terminals",
+      "detail": "Built appearance, binding and semantic token checks, 46 stock tsserver checks and 121 structural editing checks passed. Fixture changes retain invalid, native, unsaved and source-range controls.",
+      "covers": [
+        "lang06a2.editor-migration"
+      ]
+    },
+    {
+      "id": "LANG06-A2.economy",
+      "cut": "LANG06-A2-production",
+      "scope": "resource",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx --test tests/production-dependency-boundary.editor-dist.test.mts tests/ssr-bootstrap-codec-memory.test.mts tests/ssr-bootstrap-codec-memory-near-limit.full.test.mts",
+      "reference": "project-records/LANG06-A2/REPORT.md#economy",
+      "detail": "Endpoint Echo and strict Locus passed the default gzip ceilings. The four-scale and near-limit memory assertions passed. Hosted link and paired timing measurements are retained in the report.",
+      "covers": [
+        "lang06a2.economy"
+      ]
+    },
+    {
+      "id": "LANG06-A2.portable-transfer",
+      "cut": "LANG06-A2-production",
+      "scope": "programme",
+      "kind": "accounting",
+      "result": "deferred",
+      "command": "Record the LANG06-A2 owner disposition on insufficient portable operand evidence",
+      "reference": "project-records/LANG06-A2/REPORT.md#representation-and-deferred-work",
+      "detail": "Transfer detached inferred operand reconstruction and the existing projected lexical initializer egress limitation to LANG05. Preserve positive authored producer witnesses and atomic refusal without the private operand marker.",
+      "covers": [
+        "programme.lang05-portable-node"
+      ]
+    },
+    {
+      "id": "LANG06-A2.dynamic-transfer",
+      "cut": "LANG06-A2-production",
+      "scope": "programme",
+      "kind": "accounting",
+      "result": "deferred",
+      "command": "Record the LANG06-A2 owner disposition on dynamic receiving contracts",
+      "reference": "project-records/LANG06-A2/REPORT.md#representation-and-deferred-work",
+      "detail": "Keep explicit and typed lexical dynamic sends. A direct maintained operand whose kind depends on a dynamically chosen receiver remains deferred.",
+      "covers": [
+        "lang06a2.dynamic-receiver-derived-kind"
+      ]
+    },
+    {
+      "id": "LANG06-A2.a1-continuity",
+      "cut": "LANG06-A2-production",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --test --test-concurrency=1 tests/ordinary-part-execution.dist.test.mjs tests/bl-visitor-regions.dist.test.mjs tests/bl08-part-results.dist.test.mjs; node --import=tsx --test tests/lang06-a1-execution-currency.test.mjs",
+      "reference": "project-records/LANG06-A2/REPORT.md#qualification-terminals",
+      "detail": "Seven actual Chromium tests and one source scheduler check preserved current results, stale settlement rejection, native peers and recovery on the final production cut.",
+      "covers": [
+        "lang06a1.executable-result-composition"
+      ]
     }
   ],
   "obligations": [
@@ -3904,7 +4018,9 @@
         "LANG06-A1.ordinary",
         "LANG06-A1.ordinary-successor",
         "LANG06-A1-R1.ordinary-cleanup",
-        "LANG06-A1-R1.ordinary"
+        "LANG06-A1-R1.ordinary",
+        "LANG06-A2.ordinary-catalog-failure",
+        "LANG06-A2.ordinary"
       ],
       "disposition": "closed",
       "rationale": "Ordinary scope covers only the four groups and required witnesses.",
@@ -6400,10 +6516,11 @@
         "reference": "project-records/qualification/qual01-d2/DECISIONS.md#portable-staged-operand-authority"
       },
       "executions": [
-        "F.lang05-portable-node"
+        "F.lang05-portable-node",
+        "LANG06-A2.portable-transfer"
       ],
       "disposition": "deferred",
-      "rationale": "Transfer the architecture of portable declarative Nodes to LANG05 for consideration. Preserve receiving-context qualification and existing authority boundaries.",
+      "rationale": "Transfer the architecture of portable declarative Nodes to LANG05 for consideration. Preserve receiving-context qualification and existing authority boundaries. LANG06-A2 adds indistinguishable quoted and inferred connector operands and positive authored producer controls.",
       "dependency": "LANG05 architectural decision on a governed representation, supported producer and admission routes, and encode/decode and rejection evidence.",
       "qual01iRows": [],
       "classification": "future capability"
@@ -6664,7 +6781,8 @@
       "qual01iRows": [],
       "executions": [
         "LANG06-A1.executable-result",
-        "LANG06-A1-R1.executable-result"
+        "LANG06-A1-R1.executable-result",
+        "LANG06-A2.a1-continuity"
       ],
       "disposition": "closed",
       "classification": "supported defect",
@@ -6689,6 +6807,83 @@
       "disposition": "closed",
       "classification": "qualification",
       "rationale": "Production-backed diagnostics and completion passed after active fixture amendments and source-evidence corrections."
+    },
+    {
+      "id": "lang06a2.authored-producers",
+      "description": "Governed coordinate and reference migration with typed outgoing Part sends",
+      "contract": "docs/contracts/part-argument-direction.md",
+      "owner": "LANG",
+      "severity": "medium",
+      "scope": "runtime",
+      "first": {
+        "cut": "LANG06-A2-production",
+        "reference": "project-records/LANG06-A2/REPORT.md#acceptance-checklist"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG06-A2.source-and-producers"
+      ],
+      "disposition": "closed",
+      "classification": "qualification",
+      "rationale": "Authored and supported producer round trips preserve the connector destination, established kind and presence."
+    },
+    {
+      "id": "lang06a2.editor-migration",
+      "description": "Canonical coordinate and reference editor correspondence, completion and source ranges",
+      "contract": "docs/contracts/hson-schema-editor-view-phase-2.md",
+      "owner": "LANG/ED",
+      "severity": "medium",
+      "scope": "editor-headless",
+      "first": {
+        "cut": "LANG06-A2-production",
+        "reference": "project-records/LANG06-A2/REPORT.md#qualification-terminals"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG06-A2.editor-migration"
+      ],
+      "disposition": "closed",
+      "classification": "qualification",
+      "rationale": "Updated active fixtures preserve exact ranges, navigation, rename, hover and structural typing controls."
+    },
+    {
+      "id": "lang06a2.economy",
+      "description": "LANG06-A2 browser delivery budgets and affected Part/runtime costs",
+      "contract": "project-records/ECO06/QUALIFICATION.md",
+      "owner": "LANG/ECO",
+      "severity": "medium",
+      "scope": "resource",
+      "first": {
+        "cut": "LANG06-A2-production",
+        "reference": "project-records/LANG06-A2/REPORT.md#economy"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG06-A2.economy"
+      ],
+      "disposition": "closed",
+      "classification": "economy",
+      "rationale": "Final-cut comparable measurements passed existing distribution and SSR memory ceilings."
+    },
+    {
+      "id": "lang06a2.dynamic-receiver-derived-kind",
+      "description": "Infer a direct maintained outgoing kind from a dynamic receiving contract",
+      "contract": "docs/contracts/part-argument-direction.md",
+      "owner": "LANG",
+      "severity": "medium",
+      "scope": "programme",
+      "first": {
+        "cut": "LANG06-A2-production",
+        "reference": "project-records/LANG06-A2/REPORT.md#representation-and-deferred-work"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG06-A2.dynamic-transfer"
+      ],
+      "disposition": "deferred",
+      "classification": "future capability",
+      "rationale": "Typed lexical kinds and explicitly qualified dynamic sends remain available. Ambiguous direct maintained sends reject atomically.",
+      "dependency": "Design and qualify a contextual receiving contract before extending receiver-derived inference to dynamic selection."
     }
   ]
 }
