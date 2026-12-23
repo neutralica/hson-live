@@ -1,0 +1,102 @@
+{
+  "integratedCommit": "ae4eaef77b81465e98f7b9fbcb412bf6734fdd83",
+  "integratedTree": "f73ffd03efd84376c618ac7999e480dcbd524cd5",
+  "ledgerBlob": "8ede13799fbb9070e988b5c198f40c6a9d9e7a5f",
+  "ledgerSha256": "022273bb9c173ed14f49f4cccf479a8a4367825a98062e1a23eee8dcce972016",
+  "recordCommits": {
+    "ECO01-B": "519715edc247a3f9e6c745246541e89cefe7ecdc",
+    "ECO02": "ab2abd28e4af9b0d861eba530e56901aefb98df4",
+    "ECO02-ECO01-B": "ef1511369a5215ba58e8b2f15495e684103d1bae",
+    "ECO04": "be3a2cadbd005ac5dacdb64835176004105d0a86",
+    "ECO05": "b538ed15e550e7578670e693ec0514cec54617eb",
+    "ARCH01-C-II-B": "25364ff93d71de11869209c113986d52e34ba597"
+  },
+  "gitReports": [
+    {
+      "commit": "519715edc247a3f9e6c745246541e89cefe7ecdc",
+      "path": "project-records/ECO01-B/REPORT.md",
+      "blob": "6005b4fb56fc52e7ad34ca36064eb7fd4dbed61d",
+      "sha256": "7a9ede448d8a01593548d8993644574de001e71f77d08730d249a9b9c0140221",
+      "bytes": 11243
+    },
+    {
+      "commit": "ab2abd28e4af9b0d861eba530e56901aefb98df4",
+      "path": "project-records/ECO02/REPORT.md",
+      "blob": "be38a55a1229d52d0c892c551213aa1a5ecc0e63",
+      "sha256": "56ba956fe6146d29b6bde593db7d6b345642b2aaa67d892f24ba53f338c11931",
+      "bytes": 18698
+    },
+    {
+      "commit": "ef1511369a5215ba58e8b2f15495e684103d1bae",
+      "path": "project-records/ECO02-ECO01-B/REPORT.md",
+      "blob": "eb5799e2975dec73742bbfa71e251b24cc1497c4",
+      "sha256": "5a33b989dbdd03093af39cf902d9c97a2c6a6a6b6b052493b8e32eaa1bf61132",
+      "bytes": 7278
+    },
+    {
+      "commit": "be3a2cadbd005ac5dacdb64835176004105d0a86",
+      "path": "project-records/ECO04/REPORT.md",
+      "blob": "2190755d20010424c3bdcf1a7d5824434e6b6eed",
+      "sha256": "0b78a1542c5862fe2d7c3aa6380e3327940ccb1cd953b4ed646fad66d16d6f9f",
+      "bytes": 16921
+    },
+    {
+      "commit": "b538ed15e550e7578670e693ec0514cec54617eb",
+      "path": "project-records/ECO05/REPORT.md",
+      "blob": "675e8476b14a9ebfdaca1d5f236a19a339ebc132",
+      "sha256": "a878ea3d444bbfc69a65dfdb5004beb7d935352da8c18b15b9b1d93d06bb3190",
+      "bytes": 10856
+    },
+    {
+      "commit": "25364ff93d71de11869209c113986d52e34ba597",
+      "path": "project-records/ARCH01-C-II-B/REPORT.md",
+      "blob": "9c5be1cdf3e76752f68cbfbc4cffc267119ff58a",
+      "sha256": "c4a284f7afa83740c4587483015c9481d8b797554c3758696d890f231fb591cd",
+      "bytes": 5986
+    }
+  ],
+  "retainedPrivateReports": [
+    {
+      "path": "audit-reports/arch01-2026-12-19/REPORT.md",
+      "sha256": "21651b604cb765e2c4d9222193e2d1b38d0ada7af0e09aacb581fc82daf8e6c9",
+      "bytes": 53031
+    },
+    {
+      "path": "audit-reports/arch01-ab-2026-12-22/REPORT.md",
+      "sha256": "4bc4295b00240a12d937961e3f8cd970dfb7708076a963d76ae01f065fd77f33",
+      "bytes": 5937
+    },
+    {
+      "path": "audit-reports/arch02-a-2026-12-22/REPORT.md",
+      "sha256": "ad05f248d9fe0bf72284d986ce1d0e4f975eef82717166d4721ce73dbd341f8e",
+      "bytes": 11255
+    },
+    {
+      "path": "audit-reports/eco01-a-2026-12-22/REPORT.md",
+      "sha256": "f4c02d0397cdb16ab3a198feeef23df01468025abb4ae8577e0d9c70718bbce6",
+      "bytes": 10691
+    },
+    {
+      "path": "audit-reports/eco03-a-2026-12-22/REPORT.md",
+      "sha256": "a6b3dd5b35b94d1cbfaa858cb9bb478813faaf806694218c69ff2a5b45a9752b",
+      "bytes": 10765
+    },
+    {
+      "path": "audit-reports/eco03-biia-2026-12-22/REPORT.md",
+      "sha256": "ad66ac8fa3f7d88cfc3eb460dc45fafeac2ba0f3ab08d455ea36c3c99ef74a42",
+      "bytes": 7654
+    },
+    {
+      "path": "audit-reports/eco03-biib-2026-12-22/REPORT.md",
+      "sha256": "e455fbd7de7dd893e660ec367d00b5db34d8ce80ce0fafbe7090661e24135fa0",
+      "bytes": 11250
+    },
+    {
+      "path": "audit-reports/arch01-c-ii-a-2026-12-22/REPORT.md",
+      "sha256": "3ec217e6b3da17a934171434d0e183d11c16b1d94c405ca9a56a1e65a9f0e8a5",
+      "bytes": 10872
+    }
+  ],
+  "receiptIndex": "receipts.json",
+  "note": "Private reports remain at their existing ignored project paths; Git reports are retained in the named immutable records-only commits. See individual records for original raw measurements and review."
+}

@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: all inherited attempts and every nonpassing result are accounted for
+ok 1 - all inherited attempts and every nonpassing result are accounted for
+  ---
+  duration_ms: 5.726875
+  type: 'test'
+  ...
+# Subtest: standalone established obligations cannot silently disappear with their evidence
+ok 2 - standalone established obligations cannot silently disappear with their evidence
+  ---
+  duration_ms: 4.224625
+  type: 'test'
+  ...
+# Subtest: missing, duplicated and incorrectly scoped evidence cannot clear obligations
+ok 3 - missing, duplicated and incorrectly scoped evidence cannot clear obligations
+  ---
+  duration_ms: 3.657583
+  type: 'test'
+  ...
+# Subtest: ordinary command variants cannot substitute for full extended execution
+ok 4 - ordinary command variants cannot substitute for full extended execution
+  ---
+  duration_ms: 2.932166
+  type: 'test'
+  ...
+# Subtest: fail-fast keeps all unreached stages unexecuted despite other positive evidence
+ok 5 - fail-fast keeps all unreached stages unexecuted despite other positive evidence
+  ---
+  duration_ms: 2.359333
+  type: 'test'
+  ...
+# Subtest: later accounting and affirmative evidence are distinct
+ok 6 - later accounting and affirmative evidence are distinct
+  ---
+  duration_ms: 2.34575
+  type: 'test'
+  ...
+# Subtest: failure closure requires positive successor evidence or an explicit contract review
+ok 7 - failure closure requires positive successor evidence or an explicit contract review
+  ---
+  duration_ms: 3.103583
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 54.584417

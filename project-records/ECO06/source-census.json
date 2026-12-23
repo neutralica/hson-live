@@ -1,0 +1,61 @@
+{
+  "extensions": [
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".mts",
+    ".cts"
+  ],
+  "roots": [
+    "src",
+    "tests",
+    "scripts",
+    "editors"
+  ],
+  "method": "tracked regular files; newline count plus final unterminated line",
+  "results": [
+    {
+      "commit": "dcf08b58e2fbb10320b3d5587cad3a2a2714f7ae",
+      "tree": "f4c62b452973daa8d897d54627e14377a188aa33",
+      "allCodeLines": 314547,
+      "allCodeFiles": 1571,
+      "srcLines": 128539,
+      "srcFiles": 673
+    },
+    {
+      "commit": "a9490f254425aeecfa9c9666ab84b9834fed6c04",
+      "tree": "d0e7e7de713f456c3ad469f688ff7df501f0fc85",
+      "allCodeLines": 331483,
+      "allCodeFiles": 1625,
+      "srcLines": 134924,
+      "srcFiles": 696
+    },
+    {
+      "commit": "8c8daee0e71c391b1b149141719115ae9f391e36",
+      "tree": "14a327b9df24e824cfdc66b285744714dfb866ba",
+      "allCodeLines": 332355,
+      "allCodeFiles": 1626,
+      "srcLines": 135247,
+      "srcFiles": 696
+    },
+    {
+      "commit": "6ebf0ddcbbea4c71c03ddb84240d2683081cb2c2",
+      "tree": "31694f1417ab49ef390a8d85cf9320ae0a0c3011",
+      "allCodeLines": 330044,
+      "allCodeFiles": 1616,
+      "srcLines": 134282,
+      "srcFiles": 693
+    },
+    {
+      "commit": "ae4eaef77b81465e98f7b9fbcb412bf6734fdd83",
+      "tree": "f73ffd03efd84376c618ac7999e480dcbd524cd5",
+      "allCodeLines": 331335,
+      "allCodeFiles": 1630,
+      "srcLines": 135119,
+      "srcFiles": 705
+    }
+  ]
+}

@@ -1,0 +1,264 @@
+{
+  "format": 1,
+  "scope": "hson-integration-v1",
+  "run": "attempt-xVMwBg",
+  "commit": "b5b66c06e2fc3e0d19fadc584ceb7c43acb3c62a",
+  "tree": "c2d4f8eee73c456e017b5db8429f8b3064e43336",
+  "startedAt": "2026-12-22T21:40:06.476Z",
+  "status": "passed",
+  "offline": true,
+  "groups": [
+    {
+      "name": "prepare",
+      "results": [
+        {
+          "name": "root locked install",
+          "command": [
+            "/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js",
+            "ci",
+            "--no-audit",
+            "--no-fund",
+            "--offline"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 50378,
+          "ms": 649
+        },
+        {
+          "name": "editor locked install",
+          "command": [
+            "/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js",
+            "--prefix",
+            "editors/vscode-hson",
+            "ci",
+            "--no-audit",
+            "--no-fund",
+            "--offline"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 50461,
+          "ms": 1604
+        },
+        {
+          "name": "root build",
+          "command": [
+            "/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js",
+            "run",
+            "build"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 50585,
+          "ms": 44975
+        },
+        {
+          "name": "editor and plugin typecheck",
+          "command": [
+            "/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js",
+            "run",
+            "check:editor"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 51085,
+          "ms": 12968
+        },
+        {
+          "name": "editor and plugin build",
+          "command": [
+            "/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js",
+            "run",
+            "build:editor"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 51192,
+          "ms": 4874
+        },
+        {
+          "name": "adapter fixture build",
+          "command": [
+            "/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js",
+            "run",
+            "build:editor-tests"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 51340,
+          "ms": 504
+        }
+      ]
+    },
+    {
+      "name": "public",
+      "results": [
+        {
+          "name": "construction-and-interchange",
+          "command": [
+            "--unhandled-rejections=strict",
+            "tests/pilot/public.mjs"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 51443,
+          "ms": 646,
+          "completion": {
+            "witness": "construction-and-interchange"
+          }
+        },
+        {
+          "name": "downstream-types",
+          "command": [
+            "--unhandled-rejections=strict",
+            "tests/pilot/types.mjs"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 51510,
+          "ms": 4131
+        }
+      ]
+    },
+    {
+      "name": "state",
+      "results": [
+        {
+          "name": "authority-and-recovery",
+          "command": [
+            "--unhandled-rejections=strict",
+            "tests/pilot/state.mjs"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 52386,
+          "ms": 642,
+          "completion": {
+            "witness": "authority-and-recovery"
+          }
+        }
+      ]
+    },
+    {
+      "name": "web",
+      "results": [
+        {
+          "name": "native-livehost",
+          "command": [
+            "--unhandled-rejections=strict",
+            "tests/pilot/web.mjs"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 52453,
+          "ms": 1227,
+          "completion": {
+            "witness": "native-livehost",
+            "pid": 52455,
+            "version": "Chrome/159.0.8154.113"
+          }
+        },
+        {
+          "name": "window-and-worker",
+          "command": [
+            "--unhandled-rejections=strict",
+            "scripts/run-transform-trust-ingress-browser.mjs",
+            "--ordinary"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 52538,
+          "ms": 410,
+          "completion": {
+            "witness": "window-and-worker",
+            "pid": 52540
+          }
+        }
+      ]
+    },
+    {
+      "name": "editor",
+      "results": [
+        {
+          "name": "stock-tsserver",
+          "command": [
+            "--unhandled-rejections=strict",
+            "tests/pilot/tsserver.mjs"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 52617,
+          "ms": 1121,
+          "completion": {
+            "witness": "stock-tsserver",
+            "pid": 52618,
+            "version": "5.9.3"
+          }
+        },
+        {
+          "name": "restricted-adapter",
+          "command": [
+            "--unhandled-rejections=strict",
+            "editors/vscode-hson/.test-dist/local-host-extension.local-host.test.cjs",
+            "--ordinary"
+          ],
+          "status": "passed",
+          "exit": 0,
+          "signal": null,
+          "cleaned": true,
+          "pid": 52685,
+          "ms": 28,
+          "completion": {
+            "witness": "restricted-adapter"
+          }
+        }
+      ]
+    }
+  ],
+  "processId": 49942,
+  "checkout": "/tmp/hson-cert-dUot4X/src",
+  "tools": {
+    "node": "v22.20.0",
+    "nodeExecutable": "/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node",
+    "npm": "11.7.0",
+    "npmExecutable": "/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js",
+    "platform": "darwin",
+    "architecture": "arm64",
+    "osRelease": "24.6.0",
+    "git": "git version 2.39.5 (Apple Git-154)",
+    "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  },
+  "packages": {
+    "typescript": "5.9.3",
+    "tsx": "4.23.13",
+    "esbuild": "0.28.2"
+  },
+  "checked": true,
+  "checkoutRemoved": true,
+  "endedAt": "2026-12-22T21:41:22.754Z"
+}

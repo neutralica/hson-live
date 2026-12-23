@@ -1,0 +1,9 @@
+ECO06 custody verification
+12 exact ordinary receipts: passing status, commit/tree, SHA-256 and checkout removal verified.
+All 12 receipt commits are final ancestors. ARCH01-C-II-A enters as the second parent of the combined merge; ECO01-A is on the first-parent chain.
+Final tree and authoritative ledger blob verified.
+Final records commit parent equals final production commit; copied final receipt equals the records blob byte for byte.
+ARCH01-C-II-B manifest: 61/61 passed. ECO05 manifest: 32/32 passed.
+Old ledger cuts, evidence and fail-fast plans identical; 112 existing obligation dispositions and prior execution sequences preserved.
+Ledger validator passed; seven validator test controls passed.
+Source census is reproducible with source-census.py.

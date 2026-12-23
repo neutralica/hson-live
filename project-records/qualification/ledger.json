@@ -140,6 +140,16 @@
       "id": "ECO01-A-candidate",
       "commit": "69bfe931e06c7fd694ae4836ea9e2fd1710afe61",
       "tree": "fd3976bcc2aa2cd776a290a4ae39b4185aafd493"
+    },
+    {
+      "id": "ECO05-candidate",
+      "commit": "d124c523c7f0a28295686e454a041dbc0aafad8d",
+      "tree": "91e2ba061287b892d1da6dbd136db873b5961745"
+    },
+    {
+      "id": "ARCH01-C-II-B-final",
+      "commit": "ae4eaef77b81465e98f7b9fbcb412bf6734fdd83",
+      "tree": "f73ffd03efd84376c618ac7999e480dcbd524cd5"
     }
   ],
   "failFastPlans": [
@@ -3621,6 +3631,97 @@
         "tk.installed-vsix-metadata"
       ],
       "reference": "audit-reports/eco01-a-2026-12-22/REPORT.md"
+    },
+    {
+      "id": "ECO06.session-timeout",
+      "cut": "ARCH01-C-II-B-final",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "failed",
+      "command": "node --test tests/browser/closed-editable-custody.mjs",
+      "detail": "Native withdrawal and zero admitted peers occurred; waiting for Session termination timed out. The enclosing test failed.",
+      "covers": [
+        "eco06.session-termination"
+      ],
+      "reference": "project-records/ECO06/QUALIFICATION.md"
+    },
+    {
+      "id": "ECO06.packed-schema",
+      "cut": "ARCH01-C-II-B-final",
+      "scope": "archive-extracted",
+      "kind": "witness",
+      "result": "failed",
+      "command": "packed-full Schema diagnostic witness",
+      "detail": "Final and paired baseline emitted SCHEMA_SOURCE_SYNTAX for retired exact where the older witness requires anchored MissingExact SCHEMA_LOWERING.",
+      "covers": [
+        "eco06.packed-schema-diagnostic"
+      ],
+      "reference": "project-records/ECO06/QUALIFICATION.md"
+    },
+    {
+      "id": "ECO06.packed-livehost",
+      "cut": "ARCH01-C-II-B-final",
+      "scope": "archive-extracted",
+      "kind": "witness",
+      "result": "failed",
+      "command": "packed-full ordinary LiveHost diagnostic witness",
+      "detail": "Final and paired baseline reached the multiple-primary-application tokenizer diagnostic where the witness requires Event outcome-member diagnostic.",
+      "covers": [
+        "eco06.packed-livehost-diagnostic"
+      ],
+      "reference": "project-records/ECO06/QUALIFICATION.md"
+    },
+    {
+      "id": "ECO06.darwin-eperm",
+      "cut": "ECO05-candidate",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "failed",
+      "command": "ECO05 Local App process suite",
+      "detail": "Owned process-group inspection reported kill EPERM on the candidate and matched integrated baseline.",
+      "covers": [
+        "eco06.darwin-process-eperm"
+      ],
+      "reference": "project-records/ECO06/QUALIFICATION.md"
+    },
+    {
+      "id": "ECO06.canon-cap",
+      "cut": "ECO05-candidate",
+      "scope": "resource",
+      "kind": "witness",
+      "result": "failed",
+      "command": "ECO05 hosted Canon native replay",
+      "detail": "Ordinary hosted replay passed through 200 recipes; both arms hit the encoded-size limit at 383. Full catalogue direct attachment is a separate passing route.",
+      "covers": [
+        "eco06.canon-hosted-size"
+      ],
+      "reference": "project-records/ECO06/QUALIFICATION.md"
+    },
+    {
+      "id": "ECO06.arch02-recovery",
+      "cut": "ARCH01-C-II-B-final",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "passed",
+      "command": "ARCH02 Node and Worker and focused native recovery controls",
+      "detail": "Exact final qualification passed focused recovery and continuity controls. ARCH02-A retained its independently reviewed original cut-6e and masked-oracle evidence. Current-cut and missed-publication policy remains open.",
+      "covers": [
+        "runtime.arch02-continuation"
+      ],
+      "reference": "project-records/ECO06/QUALIFICATION.md"
+    },
+    {
+      "id": "ECO06.final-local-app-pass",
+      "cut": "ARCH01-C-II-B-final",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "npm run check:extended (Local App stage)",
+      "detail": "The exact final extended Local App stage passed; the prior Darwin EPERM is retained separately.",
+      "covers": [
+        "eco06.darwin-process-eperm"
+      ],
+      "reference": "project-records/ECO06/QUALIFICATION.md"
     }
   ],
   "obligations": [
@@ -5144,10 +5245,11 @@
         "D1-final.arch02-masked-oracle",
         "D1-final.arch02-observation",
         "F.cut-6e-replay",
-        "F2.cut-6e"
+        "F2.cut-6e",
+        "ECO06.arch02-recovery"
       ],
       "disposition": "open",
-      "rationale": "Transferred to ARCH02 under project-records/qualification/qual01-f/REPORT.md#arch02. Compare continuously connected and temporarily disconnected clients consuming equivalent authority history, especially writes exclusively to unselected Data. Recovery should aim for consistent observable revision and lifetime semantics with uninterrupted continuation, subject to qualified continuity, ownership and authorization. The committed oracle and the masked fallback-handle failure remain in the evidence chain.",
+      "rationale": "Transferred to ARCH02 under project-records/qualification/qual01-f/REPORT.md#arch02. Compare continuously connected and temporarily disconnected clients consuming equivalent authority history, especially writes exclusively to unselected Data. Recovery should aim for consistent observable revision and lifetime semantics with uninterrupted continuation, subject to qualified continuity, ownership and authorization. The committed oracle and the masked fallback-handle failure remain in the evidence chain. ARCH02-A passed the original and masked continuity controls; current-cut and missed-publication policy remains for owner disposition. See ECO06 qualification.",
       "qual01iRows": [
         "source__locus-hosted-cut-6e.test.mts"
       ],
@@ -6286,6 +6388,107 @@
         "TK05.installer-manifest",
         "ECO01-A.installed-vsix-metadata"
       ]
+    },
+    {
+      "id": "eco06.session-termination",
+      "description": "Closed withdrawal Session termination",
+      "contract": "docs/tooling-validation.txt",
+      "owner": "LiveHost",
+      "severity": "medium",
+      "scope": "runtime",
+      "first": {
+        "cut": "ARCH01-C-II-B-final",
+        "reference": "project-records/ECO06/QUALIFICATION.md"
+      },
+      "executions": [
+        "ECO06.session-timeout"
+      ],
+      "disposition": "open",
+      "rationale": "Native withdrawal and zero admitted peers occurred; waiting for Session termination timed out. The enclosing test failed.",
+      "dependency": "Determine why termination does not reach its terminal and qualify the actual Session lifecycle.",
+      "qual01iRows": [],
+      "classification": "qualification"
+    },
+    {
+      "id": "eco06.packed-schema-diagnostic",
+      "description": "Broader packed Schema diagnostic ordering",
+      "contract": "docs/tooling-validation.txt",
+      "owner": "QUAL / Schema",
+      "severity": "medium",
+      "scope": "archive-extracted",
+      "first": {
+        "cut": "ARCH01-C-II-B-final",
+        "reference": "project-records/ECO06/QUALIFICATION.md"
+      },
+      "executions": [
+        "ECO06.packed-schema"
+      ],
+      "disposition": "open",
+      "rationale": "Final and paired baseline emitted SCHEMA_SOURCE_SYNTAX for retired exact where the older witness requires anchored MissingExact SCHEMA_LOWERING.",
+      "dependency": "Adjudicate the supported diagnostic contract and obtain a positive matching packed witness.",
+      "qual01iRows": [],
+      "classification": "qualification"
+    },
+    {
+      "id": "eco06.packed-livehost-diagnostic",
+      "description": "Broader packed ordinary LiveHost Event diagnostic",
+      "contract": "docs/tooling-validation.txt",
+      "owner": "QUAL / LiveHost",
+      "severity": "medium",
+      "scope": "archive-extracted",
+      "first": {
+        "cut": "ARCH01-C-II-B-final",
+        "reference": "project-records/ECO06/QUALIFICATION.md"
+      },
+      "executions": [
+        "ECO06.packed-livehost"
+      ],
+      "disposition": "open",
+      "rationale": "Final and paired baseline reached the multiple-primary-application tokenizer diagnostic where the witness requires Event outcome-member diagnostic.",
+      "dependency": "Adjudicate the supported diagnostic contract and obtain a positive matching packed witness.",
+      "qual01iRows": [],
+      "classification": "qualification"
+    },
+    {
+      "id": "eco06.darwin-process-eperm",
+      "description": "Darwin Local App process group teardown qualification",
+      "contract": "docs/tooling-validation.txt",
+      "owner": "TK",
+      "severity": "medium",
+      "scope": "editor-headless",
+      "first": {
+        "cut": "ECO05-candidate",
+        "reference": "project-records/ECO06/QUALIFICATION.md"
+      },
+      "executions": [
+        "ECO06.darwin-eperm",
+        "ECO06.final-local-app-pass"
+      ],
+      "disposition": "open",
+      "rationale": "Owned process-group inspection reported kill EPERM on the candidate and matched integrated baseline. Final exact extended Local App suite passed on a later run; this does not resolve the earlier process qualification.",
+      "dependency": "Resolve environmental and process-custody behavior and obtain the required qualifying terminal.",
+      "qual01iRows": [],
+      "classification": "qualification"
+    },
+    {
+      "id": "eco06.canon-hosted-size",
+      "description": "Full Canon hosted bootstrap encoded-size limit",
+      "contract": "docs/tooling-validation.txt",
+      "owner": "LiveHost / resource",
+      "severity": "medium",
+      "scope": "resource",
+      "first": {
+        "cut": "ECO05-candidate",
+        "reference": "project-records/ECO06/QUALIFICATION.md"
+      },
+      "executions": [
+        "ECO06.canon-cap"
+      ],
+      "disposition": "open",
+      "rationale": "Ordinary hosted replay passed through 200 recipes; both arms hit the encoded-size limit at 383. Full catalogue direct attachment is a separate passing route.",
+      "dependency": "Determine required full-catalogue hosted policy and qualify that route if required.",
+      "qual01iRows": [],
+      "classification": "qualification"
     }
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "historicalRows": 435,
+  "historicalStates": {
+    "passed": 297,
+    "failed": 77,
+    "skipped": 0,
+    "not-run": 53,
+    "blocked": 8,
+    "deferred": 0,
+    "accepted historical discrepancy": 0
+  },
+  "explicitlyCrossReferencedRows": 175,
+  "historicalRowsWithoutOverlay": 260,
+  "obligations": 117,
+  "latestStates": {
+    "passed": 98,
+    "failed": 6,
+    "skipped": 0,
+    "not-run": 1,
+    "blocked": 4,
+    "deferred": 7,
+    "accepted historical discrepancy": 1
+  },
+  "affirmative": 103,
+  "dispositions": {
+    "closed": 92,
+    "open": 18,
+    "deferred": 7
+  }
+}

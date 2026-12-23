@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "target": "candidate/ARCH01-C-II-B",
+  "expectedPrior": "d124c523c7f0a28295686e454a041dbc0aafad8d",
+  "integratedCommit": "ae4eaef77b81465e98f7b9fbcb412bf6734fdd83",
+  "integratedTree": "f73ffd03efd84376c618ac7999e480dcbd524cd5",
+  "receipt": {
+    "scope": "hson-integration-v1",
+    "attempt": "attempt-6g1nMv",
+    "sha256": "205fc2cf468a797fbbb7d93717a0d22fd26be9bb74bc15af51f571b1984af0a7"
+  },
+  "records": {
+    "ref": "records/ARCH01-C-II-B",
+    "commit": "25364ff93d71de11869209c113986d52e34ba597",
+    "tree": "b77460950f54e1cfa03e56e65a4b1dfc2c921d56",
+    "manifestEntries": 61,
+    "paths": [
+      "project-records/ARCH01-C-II-B/REPORT.md",
+      "project-records/ARCH01-C-II-B/QUALIFICATION.md",
+      "project-records/ARCH01-C-II-B/SHA256SUMS",
+      "project-records/ARCH01-C-II-B/review/SOL-REVIEW.md"
+    ]
+  },
+  "transaction": "receipt-lock-held candidate-ref verify plus expected-old main compare-and-swap",
+  "checkout": "/Users/philliphanson/.codex/worktrees/hson-eco03-integration/hson-live",
+  "custody": {
+    "main": "ae4eaef77b81465e98f7b9fbcb412bf6734fdd83",
+    "head": "ae4eaef77b81465e98f7b9fbcb412bf6734fdd83",
+    "indexTree": "f73ffd03efd84376c618ac7999e480dcbd524cd5",
+    "worktreeClean": true,
+    "ledgerBlob": "8ede13799fbb9070e988b5c198f40c6a9d9e7a5f"
+  },
+  "qualificationDisposition": "Session termination, packed diagnostic, Darwin kill EPERM and full Canon hosted bootstrap obligations remain open. Passing Local App suite does not close historical process qualification.",
+  "artifactProvenance": "Exact receipt attempt-6g1nMv; records manifest and review verified. Provenance and installed archive records retained at records/ARCH01-C-II-B. No artifact regeneration performed."
+}
