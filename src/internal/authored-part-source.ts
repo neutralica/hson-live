@@ -29,6 +29,8 @@ export function tokenize_authored_part(source: string,
           related: [{ role: "first-declaration", source: previous }] });
     }
     assert_hson_identifier_name(name, "Part");
+    eventPositions.set(name, { index: at.index, line: at.line, column: at.col });
+    if (imported && declaration === "" && collector !== undefined) return; // Qualification belongs to the host expression.
     try {
       parsed.set(name, parse_named_document_event(declaration, context + " inline Event"));
     } catch (error) {
@@ -46,7 +48,6 @@ export function tokenize_authored_part(source: string,
       }, error);
     }
     events.set(name, declaration as HsonEventSource);
-    eventPositions.set(name, { index: at.index, line: at.line, column: at.col });
     if (!imported) eventRanges.set(name, {start: open.index + 1, end: open.index + 1 + declaration.length});
   }, (data, at) => {
     if (style !== undefined) _throw_transform_err("A Part accepts one hson:style declaration.", context, undefined, undefined,

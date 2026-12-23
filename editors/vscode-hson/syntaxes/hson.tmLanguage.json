@@ -279,14 +279,17 @@
     },
     "element-headers": {
       "comment": "Line-ending keyword names stay provisional so a later = can continue the header.",
-      "begin": "(<)[ \\t\\r\\n]*(?:((?!_hson_)[A-Za-z_:][A-Za-z0-9:._-]*)|(?='))",
+      "begin": "(<)[ \\t\\r\\n]*(?:(?:(hson:part)(:))?((?!_hson_)[A-Za-z_:][A-Za-z0-9:._-]*)|(?='))",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.tag.begin.hson"
         },
         "2": {
-          "name": "entity.name.type.hson"
-        }
+          "name": "keyword.declaration.part.hson",
+          "patterns": [{ "include": "#qualified-name-segments" }]
+        },
+        "3": { "name": "keyword.declaration.part.hson punctuation.separator.attribute.hson" },
+        "4": { "name": "entity.name.type.hson" }
       },
       "end": "(?=[<\"\\[«]|(?:-(?!-)|[+0-9])|(?:true|false|null)(?![A-Za-z0-9:._-]|[ \\t]*(?:=|//|\\r?$)))|(/)?(>)",
       "endCaptures": {

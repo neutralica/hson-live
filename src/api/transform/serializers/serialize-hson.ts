@@ -175,7 +175,7 @@ function emitAttrsAndMeta(
   authored: boolean,
   inlineEvents = false,
 ): string {
-  const entries = Object.entries(node.$_attrs ?? {}).filter(([key]) => !authored || key !== PART_DECLARATION);
+  const entries = Object.entries(node.$_attrs ?? {}).filter(([key]) => key !== PART_DECLARATION);
   const connector = node.$_tag.toLowerCase() === "hson-part";
   const isFlag = ([key, value]: readonly [string, unknown]): boolean =>
     is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : key !== "style" && key !== "id" && key !== "class"
@@ -513,8 +513,8 @@ function emitStandardNode(
   ctx: SerializeContext,
 ): string {
   const pad = indent(ctx, depth);
-  const tag = ctx.authoredQuad !== undefined && Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION)
-    ? PART_DECLARATION_PREFIX + node.$_tag : serialize_hson_tag_name(node.$_tag);
+  const name = serialize_hson_tag_name(node.$_tag);
+  const tag = Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION) ? PART_DECLARATION_PREFIX + name : name;
   const meta = effectiveMeta(node.$_tag, node.$_meta, ctx.options.exactRuntimeIdentity);
   const quid = meta?.[HSON_META_QUID];
   if (quid !== undefined && !is_persisted_quid(quid)) {

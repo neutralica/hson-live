@@ -6,7 +6,7 @@ import { qualify_authored_document_source, assemble_authored_document, serialize
 import { ELEM_TAG, STR_TAG } from "./core/constants.js";
 import type { HsonNode } from "./core/types.js";
 import { parse_hson, parse_hson_interpolated_template } from "./api/transform/parsers/parse-hson.js";
-import { tokenize_hson, tokenize_authored_document_library } from "./api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, tokenize_hson, tokenize_authored_document_library } from "./api/transform/parsers/tokenize-hson.js";
 import { make_leaf } from "./api/transform/parsers/parse-tokens.js";
 import { admit_hson_number } from "./core/hson-number.js";
 import { projected_value_to_hson_node } from "./core/projected-value-graph.js";
@@ -190,9 +190,14 @@ function part_tag(strings: TemplateStringsArray, ...substitutions: readonly Docu
 /** A whole declaration slot delegates directly to the receiving family reader. */
 function whole_declaration_template(strings: TemplateStringsArray, substitutions: readonly DocumentSubstitution[]) {
   const template = reconstruct_hson_interpolated_template(strings, substitutions);
-  const candidate = substitutions[0];
-  return template.slots.length === 1 && !template.source.trim() && typeof candidate === "string"
-    ? { source: candidate, slots: [] } : template;
+  const candidate = substitutions[0], slot = template.slots[0];
+  if (template.slots.length !== 1 || slot === undefined || typeof candidate !== "string") return template;
+  // Appending a token detects a hole still inside a line comment.
+  const before = hson_lexical_cursor(template.source.slice(0, slot.offset) + "<");
+  const after = hson_lexical_cursor(template.source.slice(slot.offset));
+  before.skipTrivia();
+  after.skipTrivia();
+  return before.offset() === slot.offset && after.peek() === "" ? { source: candidate, slots: [] } : template;
 }
 
 /** Validate one authored Event declaration, preserving the raw source. */

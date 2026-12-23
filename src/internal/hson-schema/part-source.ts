@@ -23,7 +23,7 @@ import { part_coordinates, part_coordinate_references, part_quoted_coordinate_is
 import { reserved_part_attribute_issue } from "../part-placeholder.js";
 import { scan_part_lexical_fallback } from "../part-placeholder.js";
 import { analyze_part_definition, type PartDefinitionAnalysis } from "../part-definition.js";
-import { transform_part_parameter_strings, type PartEventAlternative, type PartEventEvidence, type PartMaintainedEventRead, type PartLocalDeclaration, type PartReferenceUse } from "../part-definition-validation.js";
+import { inferred_part_reference, transform_part_parameter_strings, type PartEventAlternative, type PartEventEvidence, type PartMaintainedEventRead, type PartLocalDeclaration, type PartReferenceUse } from "../part-definition-validation.js";
 import type ts from "typescript";
 import type { HsonNode } from "../../core/types.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
@@ -43,7 +43,7 @@ import { is_locus_document_action_name } from "../../api/locus/locus.document-ac
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { is_reserved_part_member } from "../parts-facade.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
-import { PART_DECLARATION, is_part_data_qualifier, is_part_scalar_qualifier, type PartArgumentKind, type PartLocalInitialization, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_reference, inferred_part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, PART_LOCAL_REFERENCE_MIGRATION, part_iterator_declaration, is_part_receiving_attribute, part_root_binding, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
+import { PART_DECLARATION, is_part_data_qualifier, is_part_scalar_qualifier, type PartArgumentKind, type PartLocalInitialization, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, PART_LOCAL_REFERENCE_MIGRATION, part_iterator_declaration, is_part_receiving_attribute, part_root_binding, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
 import { library_source_admission, library_source_field_candidates, library_source_fields, is_object_literal_prototype_setter, is_reserved_selector_property, literal_member, official_library_constructor, official_library_source } from "./library-source.js";
 import { is_event_const_declaration, PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
 import { annotated_data_schema_provenance, resolve_hson_schema_annotation } from "./schema-annotation.js";

@@ -858,7 +858,7 @@ check("optional source facts count authored values, excluding declarations and s
   assert.equal(definition.parameterCompleteness, "complete");
   assert.equal(definition.partDeclarations.length, 1);
   assert.equal(definition.partDeclarations[0]!.root, true);
-  assert.equal(test.slice(definition.partDeclarations[0]!.location), 'hson:part');
+  assert.equal(test.slice(definition.partDeclarations[0]!.location), 'hson:part:');
   assert.ok(definition.definitionRoot);
   assert.deepEqual(definition.optionalStructures.map(flag => [flag.root, flag.references]), [[true, 2], [false, 1], [false, 0], [false, 1], [false, 0]]);
   for (const flag of definition.optionalStructures) assert.equal(test.slice(flag.location), 'part:optional');

@@ -66,6 +66,6 @@ await test("Part CSS evidence agrees with runtime and retains missing-member dia
     }
     const diagnostics = static_part_reference_diagnostics(collect_part_source_facts(ts, program));
     assert.deepEqual(diagnostics.map(issue => [issue.code, source.slice(issue.start, issue.end)]),
-      Array.from({ length: variants.length }, () => ["HSON_PART_MEMBER_UNKNOWN", '"missing"']));
+      Array.from({ length: variants.length }, () => ["HSON_PART_MEMBER_UNKNOWN", "missing"]));
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });

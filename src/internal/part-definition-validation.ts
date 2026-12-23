@@ -15,7 +15,13 @@ import { ROOT_TAG, STR_TAG } from "../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../core/node-guards.js";
 import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference } from "./part-events.js";
 import { copy_event_attachments, event_attachment_position } from "../core/authored-event-names.js";
-import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_reference, inferred_part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
+
+/** Quoted whole presentation can forward an established string binding. */
+export function inferred_part_reference(value: unknown, bare: boolean, escaped?: ReadonlySet<number>): PartReference | undefined {
+  if (typeof value !== "string" || escaped?.has(0) || !bare && !value.startsWith("^{")) return undefined;
+  return whole_part_reference(value);
+}
 
 function receiving_declarations(element: HsonNode | undefined): PartRootBinding[] {
   if (element === undefined) return [];

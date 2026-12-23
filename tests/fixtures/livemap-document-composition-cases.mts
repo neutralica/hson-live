@@ -828,7 +828,7 @@ export function document_composition_cases(check: (name: string, run: () => void
       atomic(map, () => map.admit({ bad: { document: Hson.document`<hson-part lib=parts lib:at=x :x:data={${(Hson.data.parse`<a null items «0>>`).toHson()}}/>` } }));
     }
     for (const template of ['<p title="%{x}"/>', '<p title="prefix:%{x}"/>', '<p "prefix:%{x}"/>', '<script "%{x.a}"/>', '<style "%{x.a}"/>', '<p onclick="%{x.a}"/>']) {
-      const map = hsonLiveMap.create({ parts: { parts: { x: part(template.replace(/^(<[^ ]+)/, '$1 hson:part data:x="%{x}"')) } } });
+      const map = hsonLiveMap.create({ parts: { parts: { x: part(template.replace(/^<([^ ]+)/, '<hson:part:$1 data:x="%{x}"')) } } });
       atomic(map, () => map.admit({ bad: { document: Hson.document`<hson-part lib=parts lib:at=x :x:data={${(Hson.data.parse`<a 1>`).toHson()}}/>` } }));
     }
     const dangerous = '"</p><script>alert(1)</script> & \\ %{unbound}';

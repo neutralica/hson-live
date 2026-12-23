@@ -35,7 +35,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
   check("complete Document: root Parts and receiving coordinates belong to authored subjects", () => {
     for (const source of ['<hson:part:html @:root/>', '<hson:part:head @:root/>', '<hson:part:body @:root/>', '<hson:part:main @:root/>']) {
       const map = hsonLiveMap.create({ parts: { parts: { page: part(source) } }, page: { document: '<hson-part @:received lib=parts lib:at=page/>' } });
-      const rootPath = source.startsWith('<html') ? [0] : source.startsWith('<head') ? [0,0,0] : source.startsWith('<body') ? [0,0,1] : [0,0,1,0,0];
+      const rootPath = source.startsWith('<hson:part:html') ? [0] : source.startsWith('<hson:part:head') ? [0,0,0] : source.startsWith('<hson:part:body') ? [0,0,1] : [0,0,1,0,0];
       assert.deepEqual(lookup(doc(map), 'received')!.path, rootPath);
       const authority = owner(map), state = authority.scopedDocumentState(authority.libraries()[1]!);
       assert.deepEqual(state.scopes.occurrences[0]!.root, rootPath);

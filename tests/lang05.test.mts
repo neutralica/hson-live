@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.js";
+import { hson_interpolation_roles, observe_element_header } from "../src/api/transform/parsers/tokenize-hson.js";
 
 test("first-class Part style embeds literal or substituted Data and owns no child", () => {
   const css = Hson.data`<
@@ -48,6 +49,10 @@ test("complete declarative substitutions keep inline attachments and existing Qu
   const source = '<hson:part:button event:go={<hson:event on:click preventDefault ..>} "Press"/>';
   const part = Hson.part`${source}`;
   assert.equal(part.events?.go, event);
+  assert.equal(Hson.part`// before
+    ${source}`.events?.go, event);
+  assert.doesNotThrow(() => Hson.document`<hson:style xmlns:hson="urn:example"/>`);
+  assert.match(Hson.part`<hson:part:hson:style xmlns:hson="urn:example"/>`.document, /hson:part:'hson:style'/);
   const other = Hson.part`<hson:part:button event:go={${event}} str:t=?{view/title} "^{t}"/>`;
   const map = hsonLiveMap.create({state:{json:{title:"Initial"}}, view:{queries:{title:Hson.query`${query}`}},
     ui:{parts:{other}}, page:{document:'<hson-part lib:at=ui/other/>'}});
@@ -68,4 +73,33 @@ test("inferred sends treat established bare and quoted whole strings alike", () 
   assert.throws(() => Hson.part`<hson:part:section <hson-part lib:at=child :value="^{unknown}"/>/>`, /declaration|kind/i);
   assert.throws(() => Hson.part`<hson:part:section num:title=%title <hson-part lib:at=child :value="^{title}"/>/>`, /kind/i);
   assert.throws(() => Hson.part`<hson:part:section str:title=%title <hson-part lib:at=child :value="\u005e{title}"/>/>`, /reference|kind/i);
+});
+
+
+test("the editor's production observer sees the explicit Data and Event interpolation positions", () => {
+  for (const [before, after, role] of [
+    ["<hson:part:section <hson:style {", "}/>/>", "data-value"],
+    ["<hson:part:button event:go={", "}/>", "event-declaration"],
+    ["<hson:part:section <hson:style ", "/>/>", "document-content"],
+  ] as const) {
+    const source = before + after;
+    assert.deepEqual(hson_interpolation_roles(source, "document", [{offset:before.length,substitution:0}]), [role]);
+  }
+  assert.equal(observe_element_header('<hson:style {<color "navy">}/>', [], false, true).interrupted, undefined);
+  const part = observe_element_header("<hson:part:section/>");
+  assert.deepEqual(part.nameRange, {start:11,end:18});
+  assert.equal(part.partDefinition, true);
+});
+
+
+test("quoted native Part names retain their decoded custom and qualified roots", () => {
+  const custom = Hson.part`<hson:part:'x-été' "Accent"/>`;
+  const svg = Hson.part`<hson:part:svg <linearGradient id="gradient"/>/>`;
+  const qualified = Hson.part`<hson:part:'x:y-été' xmlns:x="urn:example" "Qualified"/>`;
+  const map = hsonLiveMap.create({ ui: {parts:{custom,svg,qualified}},
+    page: {document:"<main <hson-part lib:at=ui/custom/> <hson-part lib:at=ui/svg/> <hson-part lib:at=ui/qualified/>/>"} });
+  const html = map.doc.must("page").render();
+  assert.match(html, /<x-été>Accent<\/x-été>/);
+  assert.match(html, /<svg><linearGradient id="gradient"><\/linearGradient><\/svg>/);
+  assert.match(html, /<x:y-été xmlns:x="urn:example">Qualified<\/x:y-été>/);
 });

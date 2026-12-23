@@ -8,7 +8,7 @@ import { selected_hson_value_declaration, hson_authoring_tag, hson_source_syntac
 import type { StaticSchemaCandidate } from "./candidate-evaluation.js";
 import { is_object_literal_prototype_setter, library_source_field_candidates, library_source_fields } from "./library-source.js";
 import { immutable_source_declaration, is_source_undefined, source_expression_operand, source_value_symbol } from "./schema-identity.js";
-import { admit_hson_tagged_source, admit_hson_tagged_template, hson_tagged_escape_ranges, hson_tagged_interpolation_site, hson_tagged_source } from "../embedded-hson/hson-tagged-source-admission.js";
+import { admit_hson_tagged_source, admit_hson_tagged_template, hson_tagged_literal, hson_tagged_escape_ranges, hson_tagged_interpolation_site, hson_tagged_source } from "../embedded-hson/hson-tagged-source-admission.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { raw_hson_template_literal } from "../trusted-schema-diagnostics/interpolation-source.js";
 
@@ -444,7 +444,8 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
         continue;
       }
       const known = candidates(expression, "json", work, depth + 1);
-      const value = known?.length === 1 && "json" in known[0]! ? known[0].json : undefined;
+      const event = resolved.complete && resolved.nodes.length === 1 ? eventSource(resolved.nodes[0]!, "attachment", work) : undefined;
+      const value = known?.length === 1 && "json" in known[0]! ? known[0].json : event === undefined ? undefined : hson_tagged_literal(event).raw;
       if (value !== null && typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return undefined;
       substitutions.push(value);
     }

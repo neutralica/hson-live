@@ -205,6 +205,11 @@
       "id": "LANG01-B-analyzer-fixture",
       "commit": "8704394a9508dcd8eb0d0f788ff2b26cb5e6a750",
       "tree": "cad3d8607b32ecf78ff50b255d2014633e0e3857"
+    },
+    {
+      "id": "LANG05-owner-baseline",
+      "commit": "76193385a295acb4e069d06ef1f2ce21810ad065",
+      "tree": "6f28e0ea72fa711cc80e894645d995ef7cb7fc7f"
     }
   ],
   "failFastPlans": [
@@ -4102,6 +4107,20 @@
       "covers": [
         "lang01b.imports"
       ]
+    },
+    {
+      "id": "LANG05.owner-declarative-representation",
+      "cut": "LANG05-owner-baseline",
+      "scope": "programme",
+      "kind": "reviewed disposition",
+      "result": "accepted historical discrepancy",
+      "command": "Apply the LANG05 owner architectural correction",
+      "reference": "docs/contracts/part-argument-direction.md#authored-source-and-established-kinds",
+      "detail": "Generic Transform Node and JSON reconstruction of declarative source is an explicit non-goal. Withdraw the LANG06-A2 implementation transfer and retain the historical source and reconstruction observations.",
+      "covers": [
+        "programme.lang05-portable-node"
+      ],
+      "review": "Explicit LANG05 owner architectural correction, approved and carried into the implementation authorization."
     }
   ],
   "obligations": [
@@ -6366,7 +6385,7 @@
         "programme.lang05-07.initial"
       ],
       "disposition": "deferred",
-      "rationale": "Separate LANG development remains deferred. Full portable declarative Node representation is explicitly assigned to LANG05 under programme.lang05-portable-node.",
+      "rationale": "Separate LANG development remains deferred. The portable declarative representation transfer is closed by owner disposition under programme.lang05-portable-node.",
       "dependency": "Owner language decisions and authorized programmes",
       "qual01iRows": [],
       "classification": "future capability"
@@ -6631,13 +6650,13 @@
       },
       "executions": [
         "F.lang05-portable-node",
-        "LANG06-A2.portable-transfer"
+        "LANG06-A2.portable-transfer",
+        "LANG05.owner-declarative-representation"
       ],
-      "disposition": "deferred",
-      "rationale": "Transfer the architecture of portable declarative Nodes to LANG05 for consideration. Preserve receiving-context qualification and existing authority boundaries. LANG06-A2 adds indistinguishable quoted and inferred connector operands and positive authored producer controls.",
-      "dependency": "LANG05 architectural decision on a governed representation, supported producer and admission routes, and encode/decode and rejection evidence.",
+      "disposition": "closed",
+      "rationale": "The LANG05 owner withdrew the LANG06-A2 transfer. Generic Transform Node and JSON reconstruction of declarative source is an explicit architectural non-goal. Authored source and receiving-family qualification remain the supported path. Historical observations are retained and this closure is an owner disposition.",
       "qual01iRows": [],
-      "classification": "future capability"
+      "classification": "pending adjudication"
     },
     {
       "id": "programme.lang-quoted-json",

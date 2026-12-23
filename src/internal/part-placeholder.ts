@@ -356,12 +356,6 @@ export function part_direction_issue(tag: string, name: string, flag = false): s
   return undefined;
 }
 
-/** Quoted whole presentation can forward an established string binding. */
-export function inferred_part_reference(value: unknown, bare: boolean, escaped?: ReadonlySet<number>): PartReference | undefined {
-  if (typeof value !== "string" || escaped?.has(0) || !bare && !value.startsWith("^{")) return undefined;
-  return whole_part_reference(value);
-}
-
 /** A receiving declaration binds one incoming root, never a selected subtree. */
 export type PartReceivingDeclaration = Readonly<{ name: string; kind: PartQualifier; reference: PartReference }>;
 export function part_receiving_declaration(raw: string, value: unknown, bare: boolean): PartReceivingDeclaration {

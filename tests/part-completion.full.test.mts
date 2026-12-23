@@ -421,15 +421,11 @@ check("structured receiving declarations keep incoming and local completion name
   const app = imports + 'const loc = maps.create({components:{parts:' + whole + '},page:{document:Hson.document`<hson-part lib=components lib:at=x |/>`}});';
   assert.deepEqual(complete(app).labels, [':incoming:data']);
 });
-check("Part declaration completes only at a known definition root", () => {
-  const result = complete(authored('<button hson:pa|/>', memberApplication));
-  assert.deepEqual(result.labels, ['hson:part']);
-  assert.equal(applied(result, 'hson:part'), authored('<hson:part:button/>', memberApplication));
-  for (const body of ['<hson:part:button hson:pa|/>', '<main <b hson:pa|/>/>',
+check("retired Part flags are no longer offered in element headers", () => {
+  for (const body of ['<button hson:pa|/>', '<hson:part:button hson:pa|/>', '<main <b hson:pa|/>/>',
     '<hson-part hson:pa|/>', '<main hson:part="hson:pa|"/>']) {
     assert.deepEqual(complete(authored(body, memberApplication)).labels, []);
   }
-  assert.deepEqual(complete(authored('<button hson:pa|/>')).labels, []);
 });
 check("optional flags complete only in governed Part headers and preserve argument suggestions", () => {
   for (const body of ['<p part:op|/>', '<p <b part:op|/>/>', '<p <hson-part lib:at=leaf part:op|/>/>']) {

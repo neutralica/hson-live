@@ -29,12 +29,6 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
   const bindingsAt = (position: number): readonly PartLocalSource[] => part_source_bindings_at(document.lexicalScopes, position) ?? document.receivingDeclarations;
   const visible = bindingsAt(offset);
   const optionalCandidate: HsonEditorCandidate[] = [];
-  if (checkpoint.kind === "header" && memberSource && element.contentTags.length === 1
-    && element.tag.toLowerCase() !== "hson-part" && PART_DECLARATION.startsWith(prefix)
-    && !element.attributes.some(attr => attr.name === PART_DECLARATION && (attr.start.index < checkpoint.range.start || attr.start.index >= checkpoint.range.end))) {
-    optionalCandidate.push({ label: PART_DECLARATION, kind: "member", insertText: PART_DECLARATION,
-      detail: "Required Part definition root declaration", certainty: "certain", sortText: "0000" });
-  }
   if (checkpoint.kind === "header" && memberSource && PART_OPTIONAL.startsWith(prefix)
     && !element.attributes.some(attr => attr.name === PART_OPTIONAL && (attr.start.index < checkpoint.range.start || attr.start.index >= checkpoint.range.end))) {
     optionalCandidate.push({ label: PART_OPTIONAL, kind: "member", insertText: PART_OPTIONAL,

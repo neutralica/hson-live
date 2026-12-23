@@ -49,7 +49,7 @@ export const constructs = {
   "schema.constraint": {"label":"Schema constraint","example":"min, int","help":"Constraint names including bare ones. Excludes Part control attributes.","overrides":[]},
   "schema.modifier": {"label":"Schema modifier","example":"any","help":"Schema modifiers such as the Document any form. Excludes Document flags.","overrides":[]},
   "schema.operand": {"label":"Schema operand","example":"\"0\"","help":"A constraint or literal operand after excluding references. Respect complete ranges and contained escapes.","overrides":[]},
-  "part.declaration": {"label":"Part marker name","example":"part in hson:part","help":"The existing Document marker, distinct from declaration heads and the invocation tag.","family":"document","overrides":[]},
+  "part.declaration": {"label":"Part declaration name","example":"part in hson:part:section","help":"The Part declaration prefix, followed by the native element name.","family":"document","overrides":[]},
   "identity.prefix": {"label":"QUAD marker","example":"@","help":"One marker for a legal authored QUAD. Never present a generated runtime identifier as an alternative.","family":"document","overrides":[]},
   "identity.quad": {"label":"QUAD name","example":"deck","help":"The authored name following the marker. Separate from reference addresses.","family":"document","overrides":[]},
   "part.invocation": {"label":"Part invocation","example":"hson-part","help":"Reserved invocation element name as a whole. It has no colon prefix.","family":"document","overrides":[]},

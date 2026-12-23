@@ -899,7 +899,7 @@ const loc = hsonLiveMap.locus.create({
       ["inactive value", source(undefined, part(unresolved, '{ go: false ? shared : other }')), [0]],
       ["inactive collection", source(undefined, part(unresolved, 'false ? { go: shared } : { go: other }')), [0]],
       ["inactive Part", source(undefined, 'false ? ' + part(unresolved, '{ go: shared }') + ' : ' + part(unresolved, '{ go: other }')), [0]],
-      ["structural interpolation beside a supported attachment", source(undefined, part(unresolved.replace('hson:part', 'hson:part ${fragment}'), '{ go: branch ? shared : other }')), [0]],
+      ["structural interpolation beside a supported attachment", source(undefined, part(unresolved.replace(/(<hson:part:[A-Za-z-]+)/, '$1 ${fragment}'), '{ go: branch ? shared : other }')), [0]],
       ["opaque value beside an exact property", source(part(resolved.replace('event:go', 'event:go event:maybe'), '{ go: shared, maybe: branch ? shared : opaque }')), [0]],
       ["only the second collection is inline", source(part(resolved, 'branch ? { go: shared } : collection'), part(resolved, '{ go: shared }')), [1]],
       ["unattached opaque alternative", source(part(resolved, '{ go: shared, spare: branch ? shared : opaque }')), [0]],
@@ -1046,7 +1046,7 @@ const loc = hsonLiveMap.locus.create({
     const entry = src.indexOf("child: imported");
     await assertTarget(src, at, src, "consumer.ts", src.indexOf("ui: { parts"), 2);
     await assertTarget(src, at + 3, src, "consumer.ts", entry, 5);
-    await assertTarget(src, at + 3, producer, "part-producer.ts", producer.indexOf("hson:part"), 9);
+    await assertTarget(src, at + 3, producer, "part-producer.ts", producer.indexOf("hson:part:"), 10);
     const enclosing = src.indexOf("at=child") + 3;
     await assertTarget(src, enclosing, src, "consumer.ts", entry, 5);
     const completion = await request("completionInfo", {file: file("consumer.ts"), ...location(src, enclosing + 1)});

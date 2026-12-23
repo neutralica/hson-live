@@ -71,7 +71,10 @@ export function optional_subject_definitions(present: boolean): LiveMapInput {
 /** Browser scoping oracles use structured authoring; raw text has separate isolation oracles. */
 export function selector_definitions(): LiveMapInput {
   return {parts:{parts:{
-    bare:styled_part('<hson:part:button id="%{id}" class="bare" "Bare"/>',{color:'rgb(10,20,30)',paddingLeft:'13px',borderTop:'2px solid rgb(1,2,3)',__before:{content:'"ok"'},paddingRight:'24px'}),
+    bare:Hson.part`<hson:part:button id="%{id}" class="bare" "Bare"
+      <hson:style {<color "rgb(10,20,30)" paddingLeft "13px" borderTop "2px solid rgb(1,2,3)"
+        __before <content "\"ok\""> paddingRight "24px">}/>
+    />`,
     ancestor:styled_part('<hson:part:section id="%{id}" class="a" <button id="%{id}-child" class="b" "Child"/> <div class="local" <button id="%{id}-deep" class="deep" "Deep"/>/> <hson-part lib:at=leaf :id:str="%{id}-nested"/>/>',
       {borderTop:'5px solid rgb(1,2,3)','& button':{color:'rgb(40,50,60)',marginLeft:'17px',paddingLeft:'14px',paddingRight:'15px',marginTop:'16px'},'& .b':{borderTop:'4px solid rgb(4,5,6)',marginRight:'23px'},
         '& .local':{borderTop:'7px solid rgb(7,8,9)'},'& .local button':{wordSpacing:'6px',letterSpacing:'3px'},$media:{screen:{'& button':{paddingBottom:'18px'},'& .b':{paddingTop:'19px'}}}}),

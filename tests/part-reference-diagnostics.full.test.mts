@@ -1296,7 +1296,7 @@ check("unknown Event values preserve proven failures and nullable native alterna
   const form = 'formdata DEST :a:data=^{formdata:get("field")}';
   assert.deepEqual(inspect(actionContract("'a' <null>") + attachedAction("local", form)).codes, []);
   assert.deepEqual(inspect(actionContract("'a' <number>") + attachedAction("local", form)).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-  const reference = attachedAction("local", 'click DEST :a:data=^{row.value}').replace('hson:part event', 'hson:part data:row=%{row} event');
+  const reference = attachedAction("local", 'click DEST :a:data=^{row.value}').replace(' event:go', ' data:row=%{row} event:go');
   assert.deepEqual(inspect(actionContract("'a' <string>") + reference).codes, []);
   const union = 'const Args=Hson.schema`<hson:schema:data <root <oneof [<\'a\' <string> \'tag\' "one">,'
     + '<\'a\' <number> \'tag\' "two">]>>>`;';
@@ -1308,7 +1308,7 @@ check("Part Event fields follow receiving absence at the definition and at concr
   const interpolation = ':extra:str="Label: ^{label}"';
   const closed = "'a' <string>", withOptionalNumber = closed + " 'extra' optional <number>";
   const fixture = (domain: "host" | "local", members: string, operands: string, supplied?: string, receiver = 'str:label=%{label?}') =>
-    actionContract(members) + attachedAction(domain, 'click DEST ' + operands).replace('hson:part event', 'hson:part ' + receiver + ' event')
+    actionContract(members) + attachedAction(domain, 'click DEST ' + operands).replace(' event:go', ' ' + receiver + ' event:go')
       .replace('<main/>', supplied === undefined ? '<main/>' : '<main <hson-part lib:at=components/card' + supplied + '/>/>');
   for (const domain of ["host", "local"] as const) {
     const check = (members: string, supplied?: string, control = ':a:str="ok"') =>
@@ -1454,7 +1454,7 @@ check("Action Schema edits update diagnostics while reusing the attached Event b
   const editor = install_live_schema_view(ts, editorHost, file('tsconfig.json'));
   const event = 'import {Args} from "./action-schema.js";'
     + attachedAction("local", 'click DEST :a:str="🧪" :extra:str="Label: ^{label}"')
-      .replace('hson:part event', 'hson:part str:label=%{label?} event');
+      .replace(' event:go', ' str:label=%{label?} event:go');
   edit('app.ts', event);
   const diagnostics = () => { editor.refresh(); return editor.candidate_diagnostics(file('app.ts')); };
   const upstream = (members: string) => edit('action-schema.ts', imports + 'export ' + actionContract(members));
@@ -1607,7 +1607,7 @@ check("Schema collection admission reads a genuine forwarded Event value indepen
       edit("app.ts", imports + 'import {e} from "./producer.js";const go=' + selected + ';'
         + 'const S=Hson.schema`<hson:schema:document any>`;'
         + 'const m=maps.create({page:{document:Hson.document`<main <hson-part lib=bits lib:at=title/>/>`,schema:S},'
-        + 'bits:{parts:{title:{document:"<' + tag + ' hson:part/>",events:{go}}}},'
+        + 'bits:{parts:{title:{document:"<hson:part:' + tag + '/>",events:{go}}}},'
         + 'peer:{parts:{title:{document:"<hson:part:h1/>"}}}});');
       const program = remapped.getProgram()!, facts = collect_part_source_facts(ts, program);
       assert.deepEqual(facts.batches[0]!.libraries.flatMap(library => library.members.map(member => member.admission)), ["qualified", "qualified"]);
@@ -1751,7 +1751,7 @@ check("general Schema composition retains qualified Parts with unused wrapped Ev
     const text = imports + 'const S=Hson.schema`<hson:schema:document any>`;'
       + "const event=Hson.event`<hson:event on:click {local:go()}>`;const selected=" + alias + ';'
       + 'maps.create({page:{document:Hson.document`<main <hson-part lib=bits lib:at=title/>/>`,schema:S},'
-      + 'bits:{parts:{title:{document:"<' + tag + ' hson:part/>",events:{go:selected}}}}});';
+      + 'bits:{parts:{title:{document:"<hson:part:' + tag + '/>",events:{go:selected}}}}});';
     const { facts, program } = inspect(text);
     assert.equal(facts.eventOwners.size, 0);
     const errors = static_schema_candidate_diagnostics(ts, program);

@@ -32,14 +32,14 @@ const css = `.panel { --intensity: attr(data-intensity type(<number>), 0); }
 .panel .dot { opacity: calc(0.1 + var(--intensity) / 200); pointer-events: none; }
 .panel svg { display: block; }`;
 
-const scalar = Hson.part`<output id="sized" hson:part
+const scalar = Hson.part`<hson:part:output id="sized"
   event:sample={<hson:event on:click :n:num=^{click.detail}>}
   str:value=?{local:SIZED(?{sample «n»}) OR "ready"}
   str:marker=?{settings «caption»}
   data-bare=^{value} data-quoted="^{value}|^{value}|^{marker}"
   "^{value}|^{value}|^{marker}"
 />`;
-const fallback = Hson.part`<output id="fallback" hson:part
+const fallback = Hson.part`<hson:part:output id="fallback"
   event:sample={<hson:event on:click :n:num=^{click.detail}>}
   str:value=?{local:SIZED(?{sample «n»}) OR ?{fallbackValues «text»}}
   data-bare=^{value} data-quoted="prefix ^{value} suffix" "^{value}"

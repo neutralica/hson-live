@@ -23,7 +23,8 @@ for Part definitions. The marker and low-level collection-admission helpers rema
 The `document` property defines the member. The Parts Library and its members
 reject a supplemental `schema`, including an explicitly present undefined key.
 Each definition has one authored `<hson:part:element …/>` root. The suffix
-supplies the native element name. Only the receiving Part machinery consumes
+supplies the native element name. Use the ordinary quoted-name spelling for
+roots that need it, such as `<hson:part:'x-été' …/>`. Only the receiving Part machinery consumes
 the declaration, and realization publishes the ordinary element. The head
 supplies no Library selection or runtime identity. Definition admission
 validates record shape, authored structure, declaration placement, structured CSS,

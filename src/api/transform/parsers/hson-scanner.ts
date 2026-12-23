@@ -3,7 +3,7 @@ import { decode_hson_quoted_source } from "../../../internal/hson-quoted-source.
 import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { decode_header_value } from "../utils/hson-utils/decode-header-value.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_DECLARATION_PREFIX, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, is_part_iterator_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, part_placeholder_matches, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_DECLARATION_PREFIX, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, is_part_iterator_attribute, type PartArgumentKind, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, part_placeholder_matches, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { part_quoted_coordinate_issue } from "../../../internal/part-coordinates.js";
 import { reserved_part_attribute_issue } from "../../../internal/part-placeholder.js";
 import { scan_part_lexical_fallback } from "../../../internal/part-placeholder.js";
@@ -90,12 +90,12 @@ export type HsonGrammarCheckpoint = Readonly<{
   /** Grammar slot only: an occupied value has not yet established an edit range. */
   pendingValue?: boolean;
 }>;
-export type HsonInterpolationRole = "canonical-value" | "data-value" | "document-content" | "quoted-string" | "part-coordinate";
+export type HsonInterpolationRole = "canonical-value" | "data-value" | "document-content" | "quoted-string" | "part-coordinate" | "event-declaration";
 
 /** Observe the production scanner at a cursor, before incomplete suffixes fail. */
 export function hson_grammar_checkpoint(
   source: string, cursor: number, mode: HsonEditorMode,
-  slots: readonly HsonTemplateSlot[] = [], qualifyElementProperties?: HsonElementPropertyQualifier,
+  slots: readonly HsonTemplateSlot[] = [], qualifyElementProperties?: HsonElementPropertyQualifier, partElement?: HsonScanner["partElementName"],
 ): HsonGrammarCheckpoint | undefined {
   if (mode === "schema" || !Number.isInteger(cursor) || cursor < 0 || cursor > source.length || source.length > 128_000) return undefined;
   const stop = {};
@@ -108,27 +108,13 @@ export function hson_grammar_checkpoint(
       // Data discriminators and Document attributes may follow the cursor.
       if (mode !== "data" && mode !== "document") throw stop;
     }, undefined, undefined, mode === "document", fact => { dataFacts.push(fact); });
+  scanner.partElementName = partElement;
   try { scanner.scan(undefined, qualifyElementProperties); } catch (error) {
     if (error !== stop && result === undefined) return undefined;
     if (mode === "data" && read_transform_error_details(error)?.code === "HSON_OBJECT_DUPLICATE_MEMBER") return undefined;
   }
   if (result && mode === "data") return { ...result, dataFacts };
   return result;
-}
-
-/** Observe roles only on original source and complete slots; recover in place. */
-export function hson_interpolation_roles(source: string, mode: HsonEditorMode, slots: readonly HsonTemplateSlot[],
-  qualifyElementProperties?: HsonElementPropertyQualifier,
-): readonly (HsonInterpolationRole | undefined)[] {
-  const roles: (HsonInterpolationRole | undefined)[] = Array(slots.length).fill(undefined);
-  if (mode === "schema" || source.length > 128_000) return roles;
-  const substitutions = slots.map(() => "");
-  const scanner = new HsonScanner(source, 0, undefined, slots, mode, substitutions, mode, undefined, undefined,
-    (index, role) => { roles[index] = role; }, index => { roles[index] = undefined; }, mode === "document");
-  // Callbacks retain observed evidence even when scanning stops. Unreached slots
-  // stay unknown: truncating source or slots could change their grammar.
-  try { scanner.scan(undefined, qualifyElementProperties); } catch { /* A later syntax error does not erase earlier proven roles. */ }
-  return roles;
 }
 
 export function tokenize_braced_data_operand(source: string, start: number) {
@@ -339,6 +325,7 @@ export function tokenize_hson(
   substitutions: readonly unknown[] = [],
   editorMode?: HsonEditorMode,
   qualifyElementProperties?: HsonElementPropertyQualifier,
+  partElement?: HsonScanner["partElementName"],
 ): Tokens[] {
   if (depth < 0 || depth >= HSON_MAX_NESTING) {
     _throw_transform_err(
@@ -347,63 +334,15 @@ export function tokenize_hson(
     );
   }
 
-  return new HsonScanner(hson, depth, collector, templateSlots, interpolationMode, substitutions, editorMode)
-    .scan(undefined, qualifyElementProperties);
+  const scanner = new HsonScanner(hson, depth, collector, templateSlots, interpolationMode, substitutions, editorMode);
+  scanner.partElementName = partElement;
+  return scanner.scan(undefined, qualifyElementProperties);
 }
 
 /** Trusted receiving Data source only. @internal */
 export function tokenize_authored_data_library(source: string, record: AuthoredDataSlot,
   member?: (name: string) => void, application?: (key: string, tokens: ExecutableApplicationTokens) => void): Tokens[] {
   return new HsonScanner(source, 0).scanAuthoredData(record, member, application);
-}
-
-/** Editor-only framing. A closed element may still fail its own parse. */
-export function completed_hson_element_ranges(source: string, slots: readonly HsonTemplateSlot[], completePart = false,
-  qualifyElementProperties?: HsonElementPropertyQualifier,
-) {
-  const ranges: { start: number; end: number }[] = [];
-  const scanner = new HsonScanner(source, 0, undefined, slots, "document", slots.map(() => ""));
-  if (completePart) scanner.readInlinePartEvent = () => {};
-  try {
-    scanner.scan((start, end) => ranges.push({ start, end }), qualifyElementProperties);
-  } catch {
-    // Without a scanner-proven closer the remaining source has unknown nesting.
-  }
-  return ranges;
-}
-
-export type InlinePartEvent = (name: string, source: string, at: Position, open: Position, imported?: true) => void;
-export type InlinePartStyle = (source: string, at: Position) => void;
-
-/** Explicit authored document-Library context; ordinary scanners retain their grammar. @internal */
-export function tokenize_authored_document_library(hson: string, collector?: HsonSourceLexicalCollector,
-  template?: Readonly<{ slots: readonly HsonTemplateSlot[]; substitutions: readonly unknown[] }>,
-  inlineEvent?: InlinePartEvent,
-  qualifyElementProperties?: HsonElementPropertyQualifier,
-  inlineStyle?: InlinePartStyle, legacyPart = false,
-): Tokens[] {
-  const scanner = new HsonScanner(hson, 0, collector, template?.slots, template === undefined ? undefined : "document",
-    template?.substitutions, template === undefined ? undefined : "document", undefined, undefined, undefined, undefined, true);
-  scanner.readInlinePartEvent = inlineEvent;
-  scanner.readPartStyle = (tag, depth, governed) => {
-    if (tag !== "hson:style") return false;
-    const cursor = scanner.lexicalCursor();
-    if (!governed || depth !== 1 || inlineStyle === undefined) {
-      scanner.fail("hson:style requires a direct Part stylesheet position.", cursor.position(), "HSON_PART_STYLE_PLACEMENT");
-    }
-    cursor.skipTrivia();
-    const start = cursor.position();
-    const data = scanner.scanBracedDataConstruction(true);
-    if (data.slots.length !== 0) scanner.fail("Part styles require literal HsonData.", start, "HSON_PART_STYLE_DATA_REQUIRED");
-    const source = data.template ?? hson.slice(start.index, cursor.offset());
-    cursor.skipTrivia();
-    cursor.consume("/");
-    cursor.consume(">");
-    inlineStyle(source.slice(1, -1), start);
-    return true;
-  };
-  scanner.legacyPart = legacyPart;
-  return scanner.scan(undefined, qualifyElementProperties);
 }
 
 type EventActionToken = Readonly<{ raw: string; start: Position; application?: ExecutableApplicationTokens }>;
@@ -576,16 +515,6 @@ type ElementHeaderSource = {
   interrupted?: true;
 };
 
-/** Enter the same element header as admission, stopping at its first content or close. @internal */
-export function observe_element_header(source: string, slots: readonly HsonTemplateSlot[] = [], root = true, governed = false,
-  qualifyElementProperties?: HsonElementPropertyQualifier,
-): ElementHeaderSource {
-  const scanner = new HsonScanner(source, 0, undefined, slots, "document", slots.map(() => ""),
-    undefined, undefined, undefined, undefined, undefined, true);
-  scanner.readInlinePartEvent = () => {};
-  return scanner.observeElementHeader(root, governed, source => observe_authored_event(source, undefined, undefined, true, true), qualifyElementProperties);
-}
-
 function executableSource(open: number): ExecutableSource {
   return { open, operands: [], valueSites: [], trivia: [], delimiters: [], choices: [] };
 }
@@ -706,12 +635,12 @@ export function observe_authored_event(source: string, cursor?: number, incomple
   return scanner.observeEvent(observer, embedded, attached);
 }
 
-class HsonScanner {
+export class HsonScanner {
   private readonly tokens: Tokens[] = [];
   private index = 0;
   private line = 1;
   private col = 1;
-  private nextSlot = 0;
+  public nextSlot = 0;
   private embeddedQuotes?: Map<number, EmbeddedQuote | null>;
   private quoteIndexes?: {
     physicalBreaks?: number[];
@@ -732,8 +661,10 @@ class HsonScanner {
   private standardEventSelector?: (word: string) => unknown;
   private maintainedDataSlot?: AuthoredDataSlot;
   private authoredDataMember?: (name: string) => void;
-  readInlinePartEvent?: InlinePartEvent;
+  readInlinePartEvent?: (name: string, source: string, at: Position, open: Position, imported?: true) => void;
+  partElementName?: (scanner: HsonScanner, tag: string, depth: number, at: Position) => string | undefined;
   readPartStyle?: (tag: string, depth: number, governed: boolean) => boolean;
+  readPartEventHole?: (open: Position) => string | undefined;
   legacyPart = false;
   private qualifyElementProperties?: HsonElementPropertyQualifier;
   private authoredApplication?: (key: string, tokens: ExecutableApplicationTokens) => void;
@@ -748,7 +679,7 @@ class HsonScanner {
 
   public constructor(
     private readonly source: string,
-    private readonly initialDepth: number,
+    public readonly initialDepth: number,
     private readonly collector?: HsonSourceLexicalCollector,
     private readonly templateSlots: readonly HsonTemplateSlot[] = [],
     private readonly interpolationMode?: "canonical" | "document" | "data",
@@ -756,7 +687,7 @@ class HsonScanner {
     private readonly editorMode?: HsonEditorMode,
     private readonly editorCursor?: number,
     private readonly editorCheckpoint?: (checkpoint: HsonGrammarCheckpoint) => void,
-    private readonly editorSlot?: (index: number, role: HsonInterpolationRole) => void,
+    public readonly editorSlot?: (index: number, role: HsonInterpolationRole) => void,
     private readonly editorRejectedSlot?: (index: number) => void,
     private readonly authoredQuads = false,
     private readonly editorDataFact?: (fact: HsonEditorDataFact) => void,
@@ -2200,7 +2131,7 @@ class HsonScanner {
     return result;
   }
 
-  private closeBracedTemplateValue(): Position {
+  public closeBracedTemplateValue(): Position {
     const position = this.position();
     this.nextSlot++;
     this.skipTrivia();
@@ -2377,12 +2308,6 @@ class HsonScanner {
   private observeInlineEvent?: (source: string) => EventAuthoringObservation;
   private dataDelimiters?: ObservedDelimiter[];
 
-  private partMarkerIssue(tag: string, depth: number, name: string, hasValue: boolean): string | undefined {
-    return part_declaration_issue(name, hasValue)
-      ?? (depth !== this.initialDepth || tag.toLowerCase() === "hson-part"
-        ? "hson:part is only allowed on the single Part definition root." : undefined);
-  }
-
   public observeElementHeader(root: boolean, governed: boolean, observeInlineEvent?: (source: string) => EventAuthoringObservation,
     qualifyElementProperties?: HsonElementPropertyQualifier,
   ): ElementHeaderSource {
@@ -2418,25 +2343,22 @@ class HsonScanner {
     const tagPos = this.position();
     const quotedTag = this.peek() === "'";
     let tag = quotedTag ? this.scanQuotedName() : this.scanBareName("tag name");
-    const partHead = !quotedTag && tag.startsWith(PART_DECLARATION_PREFIX);
-    if (partHead) {
-      tag = tag.slice(PART_DECLARATION_PREFIX.length);
-      if (depth !== this.initialDepth || tag.toLowerCase() === "hson-part" || !is_hson_bare_name_start(tag[0] ?? "")) {
-        this.fail("Expected one native element name on the Part definition root.", tagPos, "HSON_PART_DECLARATION_INVALID");
-      }
-    }
-    if (!quotedTag && this.readPartStyle?.(tag, depth, this.governedPart)) {
-      this.editorContainers.pop();
-      this.editorClosingDelimiters.pop();
-      return;
-    }
-    const tagEnd = this.index;
+    const nativePartName = quotedTag ? undefined : this.partElementName?.(this, tag, depth, tagPos);
+    const partHead = nativePartName !== undefined;
+    if (partHead) tag = nativePartName;
+    const tagEnd = this.index, nameStart = tagPos.index + (partHead ? PART_DECLARATION_PREFIX.length : 0);
     if (this.elementSource !== undefined) {
       this.elementSource.name = tag;
       if (partHead) this.elementSource.partDefinition = true;
-      this.elementSource.quotedName = this.source[tagPos.index] === "'";
-      this.elementSource.nameRange = {start: tagPos.index, end: tagEnd};
+      this.elementSource.quotedName = this.source[nameStart] === "'";
+      this.elementSource.nameRange = {start: nameStart, end: tagEnd};
       if (tag.toLowerCase() === "hson-part") this.elementSource.connector = true;
+    }
+    if (!partHead && !quotedTag && this.readPartStyle?.(tag, depth, this.governedPart)) {
+      if (this.elementSource !== undefined) this.elementSource.close = this.index - 2;
+      this.editorContainers.pop();
+      this.editorClosingDelimiters.pop();
+      return;
     }
     this.completionSlot("tag", tagPos.index);
     if (tag.length === 0) {
@@ -2527,7 +2449,7 @@ class HsonScanner {
       if (quad !== undefined) token.quad = quad;
       if (this.collector !== undefined) this.recordToken(token, {
         roles: {
-          name: { start: tagPos.index, end: tagEnd },
+          name: { start: nameStart, end: tagEnd },
           open: { start: openPos.index, end: openPos.index + 1 },
         },
         coverageStart: openPos.index,
@@ -2720,9 +2642,10 @@ class HsonScanner {
         if (this.slotHere() !== undefined && !separatedAfterName) this.rejectSlot("an attribute or flag name");
         separatedBeforeSlot = separatedAfterName;
         if (name.toLowerCase() === PART_DECLARATION) {
-          const issue = this.authoredQuads && !this.legacyPart ? "Declare a Part with <hson:part:element …/>."
-            : this.partMarkerIssue(tag, depth, name, this.peek() === "=");
-          if (issue !== undefined) this.fail(issue, namePos, "HSON_PART_DECLARATION_INVALID");
+          if (!this.legacyPart || name !== PART_DECLARATION || depth !== this.initialDepth
+            || tag.toLowerCase() === "hson-part" || this.peek() === "=") {
+            this.fail("Declare a Part with <hson:part:element …/>.", namePos, "HSON_PART_DECLARATION_INVALID");
+          }
         }
         if (name.startsWith("hson:") && name.toLowerCase() !== PART_DECLARATION) {
           this.fail(
@@ -2759,19 +2682,9 @@ class HsonScanner {
         const attr = { name, start: namePos, end: nameEnd };
         if (name === PART_DECLARATION) {
           if (this.elementSource !== undefined) this.elementSource.partDefinition = true;
-          if (!declaresPart && !enclosingPart && !this.headerProbe) {
-            for (const previous of attrs) {
-              if (previous.value?.quoted !== true || is_css_custom_property(previous.name)
-                || !part_attribute_presentation(tag, previous.name, true)) continue;
-              try { this.validatePresentation(previous.value, previous.start); }
-              catch (error) {
-                // Late custody can invalidate an earlier operand. Keep the
-                // reached attribute and discard intervening header guesses.
-                const items = this.elementSource?.items;
-                const at = items?.findIndex(item => item.range.start === previous.start.index) ?? -1;
-                if (at >= 0) items!.length = at + 1;
-                throw error;
-              }
+          else for (const previous of attrs) {
+            if (previous.value?.quoted && part_attribute_presentation(tag, previous.name, true)) {
+              this.validatePresentation(previous.value, previous.start);
             }
           }
           declaresPart = true;
@@ -3130,19 +3043,10 @@ class HsonScanner {
 
     if (!startsWithSlot && this.readInlinePartEvent !== undefined && name.startsWith("event:") && this.peek() === "{") {
       const open = this.position();
-      let end: number, imported: true | undefined, inlineEvent: string;
-      const hole = this.templateSlots[this.nextSlot];
-      if (hole !== undefined && hole.offset === this.nextNonTrivia(open.index + 1)) {
-        this.consumeExpected("{");
-        this.skipTrivia();
-        this.closeBracedTemplateValue();
-        const candidate = this.substitutions[hole.substitution];
-        if (typeof candidate !== "string") this.fail("Expected one authored Event declaration.", open, "HSON_EVENT_DECLARATION_INVALID");
-        this.editorSlot?.(hole.substitution, "document-content");
-        end = this.index;
-        inlineEvent = candidate;
-        imported = true;
-      } else {
+      let inlineEvent = this.readPartEventHole?.(open);
+      let end = this.index;
+      const imported = inlineEvent === undefined ? undefined : true;
+      if (!imported) {
         if (value !== undefined && this.observeInlineEvent !== undefined) {
           value.form = "attachment";
           const eventStart = this.nextNonTrivia(open.index + 1);
@@ -3182,7 +3086,7 @@ class HsonScanner {
         while (this.index < end) this.consume();
         inlineEvent = this.source.slice(open.index + 1, end - 1);
       }
-      this.readInlinePartEvent(name.slice("event:".length), inlineEvent, start, open, imported);
+      this.readInlinePartEvent(name.slice("event:".length), inlineEvent!, start, open, imported);
       const attr = { name, start, end: this.previousPosition(), inlineEvent };
       this.collector?.recordAttribute(attr, { coverage: { start: start.index, end },
         name: { start: start.index, end: start.index + name.length }, value: { start: open.index, end } });
@@ -4009,6 +3913,8 @@ class HsonScanner {
     probe.nextSlot = this.templateSlots.findIndex(slot => slot.offset >= start);
     if (probe.nextSlot === -1) probe.nextSlot = this.templateSlots.length;
     probe.headerProbe = true;
+    probe.legacyPart = this.legacyPart;
+    probe.partElementName = this.partElementName;
     probe.quoteIndexes = this.quoteIndexes ??= {};
     if (this.readInlinePartEvent !== undefined) probe.readInlinePartEvent = () => {};
     const header = probe.observeElementHeader(root, !root, undefined, this.qualifyElementProperties);
@@ -4435,7 +4341,7 @@ class HsonScanner {
     return next < this.source.length && this.source.startsWith(expected, next);
   }
 
-  private nextNonTrivia(start: number): number {
+  public nextNonTrivia(start: number): number {
     return hson_next_non_trivia(this.source, start);
   }
 
