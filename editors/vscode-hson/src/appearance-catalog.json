@@ -222,7 +222,8 @@
       "examples": [
         {
           "code": "<hson:part:section/>",
-          "highlight": ":"
+          "highlight": ":",
+          "occurrence": 1
         }
       ],
       "binding": {

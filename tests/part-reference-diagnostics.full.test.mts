@@ -606,7 +606,7 @@ check("Part declarations diagnose known ownership and local form with exact sour
     '<hson:part:p <hson:part:b/>/>', '<hson:part:p <hson:part:hson-part lib:at=x/>/>']) {
     const result = inspect(application('<main/>', definition(body)));
     assert.ok(result.codes.includes('HSON_PART_DECLARATION_INVALID'), body);
-    assert.ok(result.slices.some(slice => slice.toLowerCase() === 'hson:part'), body);
+    assert.ok(result.slices.some(slice => /^hson:part:?$/i.test(slice)), body);
   }
   assert.deepEqual(inspect(application('<hson:part:p/>')).codes, ['HSON_PART_DECLARATION_INVALID']);
   assert.deepEqual(inspect(application('<hson:part:hson-part lib=components lib:at=plain/>')).codes, ['HSON_PART_DECLARATION_INVALID']);

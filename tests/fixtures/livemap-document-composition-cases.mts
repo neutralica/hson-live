@@ -142,7 +142,7 @@ export function document_composition_cases(check: (name: string, run: () => void
       keyed: { document: '<hson-part lib=keys lib:at=x :payload:data={<\'#{key}\' 7>}/>' } });
     assert.equal(doc(map, 'keyed').render(), complete_html('<p>7</p>'));
   });
-  check("Part declaration: mandatory root flag, retained source, deferred write and canonical removal", () => {
+  check("Part declaration: mandatory head, retained source, deferred write and canonical removal", () => {
     const map = hsonLiveMap.create({ parts: { parts: { x: part('<hson:part:button @:root "%{label}"/>', ':scope{color:red}') } },
       page: { document: '<main/>' } });
     const definition = map.parts.parts.x.snap()!;
@@ -173,7 +173,7 @@ export function document_composition_cases(check: (name: string, run: () => void
       omitted: part('<hson:part:p part:optional/>'), unused: { document: '<p/>' },
     } }, omitted: { document: '<hson-part lib=invalid lib:at=omitted/>' } }), /hson:part/);
     for (const document of ['<hson:part:p/>', '<p HSON:PART/>', '<p Hson:part="x"/>', '<main <hson:part:p/>/>', '<hson:part:hson-part lib=parts lib:at=x :label:str="x"/>']) {
-      atomic(map, () => map.admit({ invalid: { document } }), /hson:part/);
+      atomic(map, () => map.admit({ invalid: { document } }), /hson:part|Part definition root/);
     }
     atomic(map, () => doc(map).document.flags.set({ kind: 'path', path: [0,0,1,0,0] }, 'hson:part'), /construction|reserved|metadata/);
     atomic(map, () => map.admit({ invalid: { document: hsonTransform.fromHson('<hson:part:p/>').toNode() } }), /construction|hson:part/);

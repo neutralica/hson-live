@@ -1224,13 +1224,18 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       }, { slots, substitutions: slots.map(() => "") });
     } catch (cause) {
       scanned = false;
+      const details = read_transform_error_details(cause);
+      if (details?.source !== undefined && details.code === "HSON_PART_DECLARATION_INVALID" && cause instanceof Error) {
+        const start = details.source.index;
+        const head = /^hson:part:?/i.exec(text.slice(start))?.[0];
+        const where = head === undefined ? undefined : map({start, end: start + head.length});
+        if (where !== undefined) partDeclarations.push({location: where, root: false, issue: cause.message});
+      }
       // Raw receiving source has no tagged-template diagnostic provider.
-      if (typescript.isStringLiteralLike(producer) && spellingEligible) {
-        const details = read_transform_error_details(cause);
-        if (details?.source !== undefined && (details.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE"
+      if (details?.source !== undefined && typescript.isStringLiteralLike(producer) && spellingEligible
+        && (details.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE"
           || details.code === "HSON_PART_REFERENCE_INVALID" && cause instanceof Error && cause.message.includes(PART_LOCAL_REFERENCE_MIGRATION))) {
-          referenceIssues.push(event_declaration_issue(producer, map, cause));
-        }
+        referenceIssues.push(event_declaration_issue(producer, map, cause));
       }
     }
     // Proven absence only changes facts for a document with an authored attachment.
