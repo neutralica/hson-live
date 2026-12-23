@@ -418,6 +418,7 @@ export class EventAuthoringObserver {
     let hasPartReference = false;
     for (let at = 0; at < value.length; at++) {
       if (literalSigils?.has(at) || (value[at] !== "%" && value[at] !== "^")) continue;
+      if (quoted && value[at + 1] !== "{") continue;
       if (at !== 0 && (!quoted || qualifier !== "str")) break;
       let consumed = at;
       if (at === 0 && starts_native_event_operation(value, at)) {
@@ -440,7 +441,7 @@ export class EventAuthoringObserver {
       }
       const native = family !== undefined && value.startsWith(`^{${family}`, at)
         && /[.\[?}]|^$/u.test(value[at + family.length + 2] ?? "");
-      if (!native && value[at + 1] === "{") hasPartReference = true;
+      if (!native) hasPartReference = true;
       const reference = scan_part_reference(value, at, true, (segment, a, b, closed) => {
         consumed = Math.max(b, consumed);
         if (segment === "sigil") sigil(a, b);
@@ -467,7 +468,7 @@ export class EventAuthoringObserver {
     if (this.cursor === undefined || this.cursor < from || this.cursor > to || decoded?.complete === false) return undefined;
     const cursor = decoded === undefined ? this.cursor - from : decoded.boundaries.indexOf(this.cursor - from);
     if (cursor < 0) return undefined;
-    const part = parsed === undefined ? undefined : { parsed, checkpoint: part_reference_checkpoint(value, cursor) };
+    const part = parsed === undefined ? undefined : { parsed, checkpoint: part_reference_checkpoint(value, cursor, !quoted) };
     return { source: value, cursor, map, quoted, quoteMissing: quoted && !closed, escapedSigil: literalSigils?.has(0) ?? false,
       hasPartReference, part, operation };
   }

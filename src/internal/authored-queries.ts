@@ -181,7 +181,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
       observe?.({ role: "read", start: at, end: local.end, binding: "binding", declaration: declared.get(local.name) });
       return { kind: "local", name: local.name, path: local.path };
     }
-    if (constructEvidence && observe && source.startsWith("^{", at)) {
+    if (constructEvidence && observe && source[at] === "^") {
       const unfinished = local ?? scan_part_reference(source, at, true);
       if (unfinished) {
         const binding = !unfinished.optional && declared.has(unfinished.name)

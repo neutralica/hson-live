@@ -1162,7 +1162,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               } catch (cause) { scalarIssue = cause instanceof Error ? cause.message : String(cause); }
             }
             if (structured && attr.value?.quoted === true && attr.value.direct !== true && typeof value === "string"
-              && !literalSigils?.has(0) && whole_part_reference(value) !== undefined) {
+              && /^[%^]\{/.test(value) && !literalSigils?.has(0) && whole_part_reference(value) !== undefined) {
               scalarIssue = "Write a whole typed Part reference as a bare operand.";
             }
             const projection = is_part_data_qualifier(kind) && attr.value?.quoted === false && typeof value === "string" && value.startsWith("{");
@@ -1172,7 +1172,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               catch { /* Invalid carriers supply no presence evidence. */ }
             }
             const dynamicValue: true | undefined = !reservedStyle && (projection || attr.value?.direct === true || maintainedReference !== undefined
-              || typeof value === "string" && (structured ? !literalSigils?.has(0) && whole_part_reference(value) !== undefined
+              || typeof value === "string" && (structured ? attr.value?.quoted === false && !literalSigils?.has(0) && whole_part_reference(value) !== undefined
                 : scalarLiteral === undefined ? has_part_reference(value) : !scalarLiteral)) ? true : undefined;
             const references = attr.value?.direct !== true && typeof value === "string" && (attr.name === "at" || attr.name === "lib")
               && has_part_reference(value) ? part_placeholder_matches(value) : undefined;

@@ -3,6 +3,7 @@ import { HSON_MAX_NESTING } from "../../../core/constants.js";
 import { read_transform_error_details } from "../../../core/errors.js";
 import { canonical_hson_data_from_node, parse_canonical_hson_data_source } from "../../../core/hson-data-canonical-codec.js";
 import { hson_identifier_end, is_hson_bare_name_char, is_hson_bare_name_start, is_hson_identifier } from "../../../core/hson-name.js";
+import { scan_part_reference } from "../../part-placeholder.js";
 import { host_source_position_at, source_point_range_at } from "../../embedded-hson/embedded-hson-source.js";
 import { HsonSourceProvenanceBuilder, type HsonSourceRange } from "../../hson-source-provenance/hson-source-provenance.js";
 import { detach_hson_root_value } from "../../../api/transform/utils/node-utils/detach-hson-root-value.js";
@@ -102,21 +103,30 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     const start = cursor.offset();
     cursor.consume("^");
     const brace = cursor.offset();
-    cursor.consume("{");
-    observe?.frame?.("reference", brace);
+    const braced = cursor.peek() === "{";
+    if (braced) {
+      cursor.consume("{");
+      observe?.frame?.("reference", brace);
+    }
     const nameStart = cursor.offset();
     const nameEnd = hson_identifier_end(source, nameStart);
     const range = { start: nameStart, end: nameEnd };
     const name = source.slice(nameStart, nameEnd);
     const ch = source.charAt(nameEnd);
     // The reader can see a partial name before it has a physical close.
-    if (ch === "}" || ch === "" || ch === ">") observe?.complete?.("reference", range, composition);
+    if (ch === "}" || ch === "" || ch === ">" || !braced && /[ \t\r\n,\]»]/.test(ch)) observe?.complete?.("reference", range, composition);
     if (nameStart < nameEnd) observe?.span("reference", range);
     if (!is_hson_identifier(name)) invalid("Expected one governed Schema reference name.", nameStart);
     while (cursor.offset() < nameEnd) cursor.consume(source.charAt(cursor.offset()));
-    if (cursor.peek() !== "}") invalid("Expected } after one Schema reference name.");
-    observe?.frame?.("reference", brace, cursor.offset());
-    cursor.consume("}");
+    if (braced) {
+      if (cursor.peek() !== "}") invalid("Expected } after one Schema reference name.");
+      observe?.frame?.("reference", brace, cursor.offset());
+      cursor.consume("}");
+    }
+    const parsed = scan_part_reference(source, start);
+    if (parsed === undefined || parsed.end !== cursor.offset() || parsed.namespace !== "local" || parsed.path.length || parsed.optional) {
+      invalid("Expected one governed Schema reference name.", nameStart);
+    }
     const operand = located(value(name), start);
     referenceRanges.set(operand, range);
     references.push({ name, range });
@@ -143,7 +153,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
   function schemaExpression(depth: number, composition?: "join"): SchemaOccurrence {
     const ch = cursor.peek();
     if (ch === "<") return declaration(depth);
-    if (ch === "^" && source.startsWith("^{", cursor.offset())) return lexicalReference(composition);
+    if (ch === "^") return lexicalReference(composition);
     if (ch === '"' || ch === "-" || /^[0-9]$/.test(ch) || atWord("null") || atWord("false") || atWord("true")) return scalar();
     return invalid("Expected a Schema operation, implied object, scalar or lexical reference.");
   }

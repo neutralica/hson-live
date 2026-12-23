@@ -83,7 +83,8 @@ export const is_part_data_qualifier = (kind: PartArgumentKind | undefined): kind
 export const is_part_scalar_qualifier = (kind: PartArgumentKind | undefined): kind is PartScalarQualifier =>
   kind === "str" || kind === "num" || kind === "bool";
 export function part_argument_matches_receiver(outgoing: PartArgumentKind, receiver: PartArgumentKind): boolean {
-  return outgoing === receiver || receiver === "scalar" && (outgoing === "data" || is_part_scalar_qualifier(outgoing));
+  return outgoing === receiver || receiver === "data" && outgoing !== "doc" && outgoing !== "scalar"
+    || receiver === "scalar" && (outgoing === "data" || is_part_scalar_qualifier(outgoing));
 }
 export function is_part_scalar_argument(argument: ReturnType<typeof part_argument_name>):
   argument is Readonly<{ name: string; kind: PartScalarQualifier }> {
@@ -124,11 +125,12 @@ export type ReferenceSegment = "sigil" | "punctuation" | "close" | "root" | "mem
  * Quoted property keys use JSON escapes; braces inside a key never close a reference. */
 export function scan_part_reference(value: string, start: number, incomplete = false,
   observe?: (segment: ReferenceSegment, start: number, end: number, closed?: boolean) => void): PartReference | undefined {
-  if (!["%{", "^{"].includes(value.slice(start, start + 2))) return undefined;
+  if (value[start] !== "%" && value[start] !== "^") return undefined;
+  const braced = value[start + 1] === "{";
   observe?.("sigil", start, start + 1);
-  observe?.("punctuation", start + 1, start + 2);
+  if (braced) observe?.("punctuation", start + 1, start + 2);
   const namespace = value[start] === "%" ? "incoming" : "local";
-  let at = start + 2;
+  let at = start + (braced ? 2 : 1);
   const nameAt = at;
   const name = (): string | undefined => {
     const begin = at;
@@ -140,7 +142,33 @@ export function scan_part_reference(value: string, start: number, incomplete = f
     if (!incomplete && !is_part_parameter_name(root)) return undefined;
     observe?.("root", nameAt, at);
   }
-  if (root === undefined && (!incomplete || at < value.length && value[at] !== "}")) return undefined;
+  if (root === undefined && (!incomplete || at < value.length && (!braced || value[at] !== "}"))) return undefined;
+  if (!braced) {
+    const path: (string | number)[] = [];
+    while (value[at] === ".") {
+      const dot = at++;
+      observe?.("punctuation", dot, at);
+      const begin = at;
+      if (/[0-9]/.test(value[at] ?? "")) {
+        while (/[0-9]/.test(value[at] ?? "")) at++;
+        const token = value.slice(begin, at), index = Number(token);
+        if (!/^(0|[1-9][0-9]*)$/.test(token) || !Number.isSafeInteger(index)) return undefined;
+        observe?.("index", begin, at);
+        path.push(index);
+      } else {
+        const member = name();
+        if (member === undefined) {
+          if (!incomplete || at !== value.length) return undefined;
+          break;
+        }
+        observe?.("member", begin, at);
+        path.push(member);
+      }
+    }
+    const optional = value[at] === "?";
+    if (optional) { observe?.("punctuation", at, at + 1); at++; }
+    return { path, optional, namespace, name: root ?? "", reference: value.slice(nameAt, at), start, end: at };
+  }
   const tail = scan_part_reference_tail(value, at, incomplete, observe);
   if (tail !== undefined) {
     const { path, optional, end, referenceEnd } = tail;
@@ -248,7 +276,7 @@ export function part_scoped_text_references(value: string, literal?: ReadonlySet
 }
 
 export function whole_part_reference(value: string): PartReference | undefined {
-  if (!value.startsWith("%{") && !value.startsWith("^{")) return undefined;
+  if (value[0] !== "%" && value[0] !== "^") return undefined;
   const match = scan_part_reference(value, 0);
   return match?.end === value.length ? match : undefined;
 }
@@ -362,7 +390,7 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean, li
       return {kind, name, initializer: {lexicalFallback}};
     }
   }
-  if (bare && typeof value === "string" && (value.startsWith("?{") || value.startsWith("^{"))) {
+  if (bare && typeof value === "string" && (value.startsWith("?{") || value.startsWith("^"))) {
     const [prefix, name, extra] = raw.split(":");
     const kind = part_qualifier(prefix);
     if ((!is_part_data_qualifier(kind) && !is_part_scalar_qualifier(kind)) || name === undefined
@@ -402,23 +430,27 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean, li
 }
 
 /** Exact decoded replacement span, including selectors but excluding %{ and }. */
-export function part_reference_checkpoint(value: string, cursor: number): Readonly<{ start: number; end: number; prefix: string; complete: boolean; optional?: true; namespace: "incoming" | "local" }> | undefined {
+export function part_reference_checkpoint(value: string, cursor: number, bare = false): Readonly<{ start: number; end: number; prefix: string; complete: boolean; optional?: true; namespace: "incoming" | "local" }> | undefined {
   let at = 0;
-  while ((at = next_part_reference(value, at)) !== -1 && at + 2 <= cursor) {
+  while ((at = bare && at === 0 && (value[0] === "^" || value[0] === "%") ? 0 : next_part_reference(value, at)) !== -1) {
+    const braced = value[at + 1] === "{";
+    const nameAt = at + (braced ? 2 : 1);
+    if (nameAt > cursor) break;
     let closingBrace: number | undefined;
     const match = scan_part_reference(value, at, true, (segment, start) => {
       if (segment === "close") closingBrace = start;
     });
     if (match === undefined) return undefined;
-    const complete = closingBrace !== undefined;
+    const complete = braced ? closingBrace !== undefined : match.name !== "" && !value.slice(at, match.end).endsWith(".");
     const close = closingBrace ?? match.end;
     const end = close - (match.optional ? 1 : 0);
     if (cursor <= close) {
       if (scan_part_reference(value.slice(0, cursor), at, true) === undefined) return undefined;
-      return { namespace: match.namespace, start: at + 2, end: close, prefix: value.slice(at + 2, Math.min(cursor, end)), complete,
+      return { namespace: match.namespace, start: nameAt, end: close, prefix: value.slice(nameAt, Math.min(cursor, end)), complete,
         ...(match.optional ? { optional: true } : {}) };
     }
     at = match.end;
+    if (!braced) break;
   }
   return undefined;
 }

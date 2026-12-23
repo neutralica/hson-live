@@ -186,7 +186,8 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
       const boundaries = valueBoundaries.get(where);
       if (boundaries === undefined) return undefined;
       const start = boundaries[parsed.start], end = boundaries[parsed.end];
-      const rootStart = boundaries[parsed.start + 2], rootEnd = boundaries[parsed.start + 2 + parsed.name.length];
+      const rootOffset = parsed.start + (value[parsed.start + 1] === "{" ? 2 : 1);
+      const rootStart = boundaries[rootOffset], rootEnd = boundaries[rootOffset + parsed.name.length];
       if (start === undefined || end === undefined || rootStart === undefined || rootEnd === undefined) return undefined;
       location = mapped({ start, end }); root = mapped({ start: rootStart, end: rootEnd });
       scan_part_reference(value, parsed.start, false, (role, start, end) => {

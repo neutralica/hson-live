@@ -452,20 +452,21 @@ export function expand_document_composition(
     if (result === undefined) { result = analyze_part_definition(definition.root, undefined, definition.events); analyses.set(definition.root, result); }
     return result;
   };
-  const connectorArgument = (raw: string, parameters: ReadonlyMap<string, PartArgumentKind>, selected: string) => {
+  const connectorArgument = (raw: string, parameters: ReadonlyMap<string, PartArgumentKind>, selected: string, established?: PartArgumentKind) => {
     const explicit = part_argument_name(raw);
     if (explicit !== undefined) return explicit;
     const name = inferred_part_argument_name(raw);
     if (name === undefined) throw new TypeError(part_argument_issue(raw));
-    const kind = parameters.get(name);
+    const kind = established ?? parameters.get(name);
     if (kind === undefined) throw part_contract_error(selected, parameters, "unexpected", name, "data");
-    if (kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
+    if (kind === "doc" && established === undefined) throw new TypeError("A maintained Data value cannot initialize a Document argument.");
     return { name, kind };
   };
-  const validateArguments = (definition: DocumentCompositionSource, supplied: readonly string[], selected: string): void => {
+  const validateArguments = (definition: DocumentCompositionSource, supplied: readonly string[], selected: string,
+    established?: ReadonlyMap<string, PartArgumentKind>): void => {
     const parameters = analysis(definition).parameters;
     for (const raw of supplied) {
-      const { name, kind } = connectorArgument(raw, parameters, selected);
+      const { name, kind } = connectorArgument(raw, parameters, selected, established?.get(raw));
       if (!parameters.has(name)) throw part_contract_error(selected, parameters, "unexpected", name, kind);
       if (!part_argument_matches_receiver(kind, parameters.get(name)!)) throw part_contract_error(selected, parameters, "representation", name, kind);
     }
@@ -475,6 +476,7 @@ export function expand_document_composition(
     if (node.$_content.length) throw new TypeError("hson-part connectors must be empty; inputs are named argument attributes.");
     const attrs = node.$_attrs ?? {};
     const supplied = new Set<string>();
+    const established = new Map<string, PartArgumentKind>();
     for (const [raw, value] of Object.entries(attrs)) {
       if (!is_part_argument_attribute(raw)) continue;
       const argument = part_argument_name(raw);
@@ -484,8 +486,12 @@ export function expand_document_composition(
       supplied.add(name);
       const maintained = maintained_argument(attrs, raw, value);
       if (argument === undefined) {
-        if (maintained === undefined) throw new TypeError("An inferred Part send requires a whole maintained Data reference.");
-        require_static_inferred_selection(attrs);
+        const kind = inferred_lexical_part_kind(attrs, raw, value, environment);
+        if (kind !== undefined) established.set(raw, kind);
+        else {
+          if (maintained === undefined) throw new TypeError("An inferred Part send requires established lexical kind evidence or a whole maintained Data reference.");
+          require_static_inferred_selection(attrs);
+        }
         continue;
       }
       if (maintained !== undefined) {
@@ -526,7 +532,7 @@ export function expand_document_composition(
     if (coordinates.issue !== undefined) throw new TypeError(coordinates.issue);
     const { library: lib, member } = coordinates;
     const definition = part(lib, member);
-    validateArguments(definition, Object.keys(attrs).filter(is_part_argument_attribute), `${lib}/${member}`);
+    validateArguments(definition, Object.keys(attrs).filter(is_part_argument_attribute), `${lib}/${member}`, established);
   };
   const admitDocument = (source: string): DocumentCompositionSource => {
     const authored = parse_authored_document_library(source);
@@ -850,6 +856,7 @@ export function expand_document_composition(
       };
       const context = `${JSON.stringify(`${configuration?.use?.lib ?? lib}/${configuration?.use?.at ?? member}`)} at ${JSON.stringify([...frame.outputPath, frame.output.length])}`;
       let inferredParameters: ReadonlyMap<string, PartArgumentKind> | undefined;
+      const argumentKinds = new Map<string, PartArgumentKind>();
       let maintainedProjections: Map<string, MaintainedPartValue> | undefined;
       for (const raw of parameterNames) {
         const value: unknown = Object.getOwnPropertyDescriptor(attrs, raw)?.value;
@@ -857,11 +864,15 @@ export function expand_document_composition(
         let argument = part_argument_name(raw);
         if (argument === undefined) {
           if (inferred_part_argument_name(raw) === undefined) throw new TypeError(part_argument_issue(raw));
-          if (authored === undefined) throw new TypeError("An inferred Part send requires a whole maintained Data reference.");
-          require_static_inferred_selection(attrs, configuration?.use !== undefined);
+          const kind = inferred_lexical_part_kind(attrs, raw, value, part_environment_at(frame.occurrence.parameters, item));
+          if (kind === undefined) {
+            if (authored === undefined) throw new TypeError("An inferred Part send requires established lexical kind evidence or a whole maintained Data reference.");
+            require_static_inferred_selection(attrs, configuration?.use !== undefined);
+          }
           inferredParameters ??= analysis(part(lib, member)).parameters;
-          argument = connectorArgument(raw, inferredParameters, `${lib}/${member}`);
+          argument = connectorArgument(raw, inferredParameters, `${lib}/${member}`, kind);
         }
+        argumentKinds.set(raw, argument.kind);
         if (parameters.has(argument.name)) throw new TypeError(`Conflicting Part parameter ${JSON.stringify(argument.name)} in ${context}.`);
         const inherited = frame.occurrence.parameters?.argumentReads.get(item)?.get(raw);
         if (authored !== undefined) {
@@ -1009,7 +1020,7 @@ export function expand_document_composition(
       if (typeof lib !== "string" || typeof member !== "string") throw new TypeError("Composition Part coordinates must be strings.");
       const definition = part(lib, member);
       const authoredArguments = frame.occurrence.parameters?.authoredArguments?.get(item);
-      if (rootPreset === undefined) validateArguments(definition, authoredArguments ?? parameterNames, `${lib}/${member}`);
+      if (rootPreset === undefined) validateArguments(definition, authoredArguments ?? parameterNames, `${lib}/${member}`, argumentKinds);
       const localRegion: RegionDemand = { changedStructure: false, parent: enclosing };
       const signature = analysis(definition);
       // An optional receiving declaration can lose a previously present input.
@@ -1023,6 +1034,10 @@ export function expand_document_composition(
         }
       }
       for (const [name, binding] of parameters) {
+        if (signature.parameters.get(name) === "data" && binding.kind !== "data" && binding.kind !== "doc" && binding.kind !== "scalar") {
+          parameters.set(name, { ...binding, kind: "data" });
+          continue;
+        }
         if (signature.parameters.get(name) !== "scalar" || binding.kind === "scalar") continue;
         if (binding.kind === "doc" || !parameter_scalar(binding.value)) {
           throw part_contract_error(`${lib}/${member}`, signature.parameters, "representation", name, binding.kind);
@@ -1506,6 +1521,18 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
     select(maintained(read, occurrence)), {events: maintained.events, bound}) }) };
 }
 
+/** Only the declared kind of an entire lexical binding is evidence here. A
+ * projected member's representation is not established by its parent Data. */
+function inferred_lexical_part_kind(attrs: object, raw: string, value: unknown, environment: PartEnvironment | undefined): PartArgumentKind | undefined {
+  if (!part_bare_operand(attrs, raw) || typeof value !== "string") return undefined;
+  const reference = whole_part_reference(value);
+  if (reference === undefined) return undefined;
+  if (reference.path.length !== 0) throw new TypeError("An inferred Part send requires established kind evidence for the whole binding.");
+  const binding = resolve_part_reference(reference, environment, true);
+  if (binding.kind === "scalar") throw new TypeError("An inferred Part send requires an explicitly established kind.");
+  return binding.kind;
+}
+
 function resolve_part_event_binding(site: PartEventReference, node: HsonNode, attribute: string,
   environment: PartEnvironment | undefined, allowAbsent = false): Exclude<PartBinding, { kind: "doc" }> {
   try {
@@ -1862,6 +1889,12 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         if ("namespace" in reference) observe(reference, node);
         else observeMaintained(reference, node);
       }
+    },
+    inferredArgument(value, node, attribute) {
+      const choice = maintained_argument(node.$_attrs ?? {}, attribute, value);
+      if (choice !== undefined) { observeMaintained(choice, node); return; }
+      const reference = typeof value === "string" && part_bare_operand(node.$_attrs, attribute) ? whole_part_reference(value) : undefined;
+      if (reference !== undefined) observe(reference, node);
     },
     event(node, attribute) {
       const event = part_event_attachment(node, attribute, source.events);

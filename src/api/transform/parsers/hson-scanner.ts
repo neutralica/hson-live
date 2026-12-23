@@ -228,7 +228,7 @@ function classifyAttributeOperand(source: string, start: number,
   let references = 0;
   while (end < source.length) {
     const ch = source[end]!;
-    if (source.startsWith("%{", end) || source.startsWith("^{", end) || source.startsWith("#{", end)) {
+    if (source[end] === "%" || source[end] === "^" || source.startsWith("#{", end)) {
       const legacy = source.startsWith("#{", end);
       const reference = scan_part_reference(source, end);
       if (reference === undefined) {
@@ -1974,7 +1974,7 @@ class HsonScanner {
     while (this.peek() !== ")") {
       if (operands.length >= 64) invalid("Executable application permits at most 64 arguments.");
       const start = this.index;
-      if (observer !== undefined && (this.startsWith("^{") || this.startsWith("%{"))) {
+      if (observer !== undefined && (this.peek() === "^" || this.peek() === "%")) {
         const reference = scan_part_reference(this.source, start, true);
         if (reference !== undefined) observer.operand("data", "bare", start, reference.end, true);
       } else if (observer !== undefined && this.atEnd()) observer.operand("data", "missing", start, start, true);
@@ -2110,7 +2110,7 @@ class HsonScanner {
       if (this.executableSource !== undefined) this.observeChoice("close", start, reference.end - 1);
       return { kind: "maintained", reference };
     }
-    if (this.startsWith("^{") || this.startsWith("%{")) {
+    if (this.peek() === "^" || this.peek() === "%") {
       const reference = scan_part_reference(this.source, this.index);
       if (reference === undefined) this.fail("Expected a lexical read in executable arguments.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
       return { kind: "lexical", reference };
@@ -2232,7 +2232,7 @@ class HsonScanner {
       }
     }
     const slots = this.constructionSlots;
-    if (slots === undefined || !this.startsWith("^{") && !this.startsWith("%{")) return false;
+    if (slots === undefined || this.peek() !== "^" && this.peek() !== "%") return false;
     const start = this.position();
     const operation = this.constructionNative && starts_native_event_operation(this.source, start.index)
       ? scan_native_event_operation(this.source, start.index) : undefined;
@@ -3170,7 +3170,7 @@ class HsonScanner {
           this.fail(scalarOperandMessage(kind), valueStart, "HSON_PART_ARGUMENT_INVALID",
             [{ role: "value-end", pos: this.position() }]);
         } else if ((is_part_data_qualifier(kind) || kind === "doc") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
-          && whole_part_reference(decode_header_value(attr.value)) !== undefined) {
+          && /^[%^]\{/.test(decode_header_value(attr.value)) && whole_part_reference(decode_header_value(attr.value)) !== undefined) {
           this.fail("Write a whole typed Part reference as a bare operand.", valueStart, "HSON_PART_ARGUMENT_INVALID",
             [{ role: "value-end", pos: this.position() }]);
         }
@@ -3319,7 +3319,7 @@ class HsonScanner {
     const decodedCursor = observation.boundaries.indexOf(cursor);
     if (decodedCursor < 0) return; // An editor cursor inside an escape is not an exact decoded boundary.
     if (!complete && (cursor !== this.index || /[\r\n<>«»]/.test(this.source.slice(start, this.index)))) return;
-    const parameter = part_reference_checkpoint(observation.value, decodedCursor);
+    const parameter = part_reference_checkpoint(observation.value, decodedCursor, !quoted);
     let range = { start, end: this.index };
     let parameterComplete = false;
     let rawAttribute: RawAttr | undefined;
@@ -3783,7 +3783,7 @@ class HsonScanner {
           continue;
         }
       }
-      if ((this.constructionSlots !== undefined || this.executableSlots !== undefined) && (ch === "^" || ch === "%") && next === "{") {
+      if ((this.constructionSlots !== undefined || this.executableSlots !== undefined) && (ch === "^" || ch === "%")) {
         const reference = scan_part_reference(this.source, cursor);
         if (reference !== undefined) {
           cursor = reference.end;

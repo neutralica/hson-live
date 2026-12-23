@@ -14,7 +14,7 @@ import { ROOT_TAG, STR_TAG } from "../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../core/node-guards.js";
 import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference } from "./part-events.js";
 import { copy_event_attachments, event_attachment_position } from "../core/authored-event-names.js";
-import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
 
 function receiving_declarations(element: HsonNode | undefined): PartRootBinding[] {
   if (element === undefined) return [];
@@ -83,6 +83,7 @@ export function transform_part_parameter_strings(root: HsonNode,
     maintainedArgument?: (choice: MaintainedChoice, node: HsonNode, attribute: string) => void;
     dataConstruction?: (slot: DataConstructionSlot, node: HsonNode, attribute: string) => void;
     scalarArgument?: (value: unknown, node: HsonNode, kind: PartScalarQualifier, attribute: string) => void;
+    inferredArgument?: (value: unknown, node: HsonNode, attribute: string) => void;
   }>): void {
   const element = root.$_tag === ROOT_TAG && root.$_content.length === 1 && is_Node(root.$_content[0]) ? root.$_content[0] : undefined;
   const declarations = receiving_declarations(element);
@@ -138,7 +139,10 @@ export function transform_part_parameter_strings(root: HsonNode,
         if (issue !== undefined && (typeof value === "string" ? has_authored_part_opener(value, part_literal_sigils(node.$_attrs, name))
           : value !== null && typeof value === "object" && has_authored_part_opener(JSON.stringify(value)))) throw new TypeError(issue);
         const argument = node.$_tag.toLowerCase() === "hson-part" ? part_argument_name(name) : undefined;
-        if (is_part_scalar_argument(argument)) {
+        if (argument === undefined && node.$_tag.toLowerCase() === "hson-part" && inferred_part_argument_name(name) !== undefined) {
+          traversal?.inferredArgument?.(value, node, name);
+          attrs[name] = value;
+        } else if (is_part_scalar_argument(argument)) {
           traversal?.scalarArgument?.(value, node, argument.kind, name);
           attrs[name] = value;
         } else if (is_part_data_qualifier(argument?.kind) || argument?.kind === "doc") {
@@ -325,6 +329,9 @@ export function read_part_definition_bindings(root: HsonNode, report?: (issue: P
       } else if (is_part_scalar_qualifier(supply)) {
         if (!part_scalar_source_possible(supply, reference.path.length > 0 && is_part_data_qualifier(binding.kind) ? "data" : context === "event" ? source : binding.kind)) issue(node,
           `Part :${supply} reference requires a ${supply} value; local ${binding.name} is declared ${source}.`, attribute, use, eventInput);
+      } else if (context === "forwarding" && supply !== undefined && reference.path.length === 0
+        && binding.kind !== "data" && binding.kind !== "scalar" && binding.kind !== supply) {
+        issue(node, `Part forwarding cannot widen or change established ${binding.kind} kind to ${supply}.`, attribute, use, eventInput);
       } else if (supply !== undefined && binding.kind !== supply && !(is_part_data_qualifier(supply) && binding.kind !== "doc")) {
         issue(node, "Typed Part forwarding requires the same declared representation.", attribute, use, eventInput);
       }
@@ -409,6 +416,20 @@ export function read_part_definition_bindings(root: HsonNode, report?: (issue: P
       } catch (cause) {
         if (report === undefined) throw cause;
         issue(node, cause instanceof Error ? cause.message : String(cause), attribute);
+      }
+    },
+    inferredArgument(value, node, attribute) {
+      const bare = part_bare_operand(node.$_attrs, attribute);
+      const maintained = whole_maintained_choice(value, bare);
+      if (maintained !== undefined) {
+        if (proveMaintainedEvents) maintainedReads.push({choice: maintained, node, attribute});
+        return;
+      }
+      const reference = bare && typeof value === "string" ? whole_part_reference(value) : undefined;
+      if (reference === undefined) { issue(node, "An inferred Part send requires a typed whole lexical reference or maintained operand.", attribute); return; }
+      const use = observe(reference, node, "forwarding", undefined, attribute);
+      if (reference.path.length !== 0 || use.binding === undefined || use.binding.kind === "scalar") {
+        issue(node, "An inferred Part send requires established kind evidence for the whole binding.", attribute, use);
       }
     },
     event(node, attribute) {

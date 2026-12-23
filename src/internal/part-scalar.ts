@@ -3,7 +3,7 @@ import { is_css_custom_property } from "../core/css-custom-property.js";
 import { is_ordered_projected_object } from "../core/ordered-projected-value.js";
 import type { Primitive } from "../core/types.js";
 import type { MaintainedChoice } from "./maintained-choice.js";
-import { part_scoped_text_references, part_placeholder_matches, type PartReference, type PartScalarQualifier, type PartArgumentKind, type PartDataQualifier } from "./part-placeholder.js";
+import { part_scoped_text_references, part_placeholder_matches, whole_part_reference, type PartReference, type PartScalarQualifier, type PartArgumentKind, type PartDataQualifier } from "./part-placeholder.js";
 
 type PartScalarOperand<InterpolationReference = PartReference> =
   | Readonly<{ kind: "literal"; value: string | number | boolean }>
@@ -16,6 +16,8 @@ export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, li
   if (kind !== "str" && quoted) {
     throw new TypeError(`Part :${kind} requires a bare ${kind === "num" ? "finite number" : "Boolean"} or a whole typed reference.`);
   }
+  const whole = !quoted && !literalSigils?.has(0) ? whole_part_reference(text) : undefined;
+  if (whole !== undefined) return { kind: "reference", reference: whole };
   let issue: string | undefined;
   const references = part_placeholder_matches(text, message => { issue = message; }, literalSigils);
   if (references === undefined) throw new TypeError(issue);
