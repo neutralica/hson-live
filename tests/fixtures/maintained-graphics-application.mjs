@@ -103,7 +103,9 @@ export async function create({includeOversizedFallback = false} = {}) {
   const locus = hsonLiveMap.locus.create({
     settings: {access: "shared", json: {start: 10, radius: 5, fill: "red", shift: 0, caption: "first", lang: "en",
       link: "#legacy", fixed: {label: "Public"}, rows: [0], shown: "Before"}},
-    fallbackValues: {json: {text: "q".repeat(includeOversizedFallback ? 540000 : 60000)}},
+    fallbackValues: includeOversizedFallback
+      ? {json: {text: "q".repeat(540000)}}
+      : {access: "shared", json: {text: "q".repeat(60000)}},
     unsignedView: {queries: {
       label: Hson.query`<hson:query ?{local:UNSIGNED(?{settings «caption»}) OR "Unsigned fallback"}>`,
     }},
