@@ -96,6 +96,46 @@ check("typed scalar completion uses receiving qualifiers, binding types and exac
   assert.deepEqual(completeLocal(':caption:str="^c|"').labels, []);
 });
 
+check("standalone Parts complete their grammar without inventing a Library owner", () => {
+  const premise = imports + 'export const part = Hson.part`';
+  for (const [body, prefix, label] of [
+    ['<hson:part:p nu|/>', 'nu', 'num:'],
+    ['<hson:part:p part:op|/>', 'part:op', 'part:optional'],
+    ['<hson:part:p <span part:op| "x"/>/>', 'part:op', 'part:optional'],
+  ]) {
+    const result = complete(premise + body + '`;');
+    assert.equal(applied(result, label!), premise + body!.replace(prefix + '|', label!) + '`;');
+    const entry = result.entries.find(entry => entry.candidate.label === label)!;
+    assert.equal(result.text.slice(entry.range.start, entry.range.end), prefix);
+    assert.equal(entry.candidate.certainty, 'certain');
+  }
+  assert.deepEqual(complete(imports + 'export const page = Hson.document`<p part:op|/>`;').labels, []);
+  assert.deepEqual(complete(premise + '<hson:part:p <span nu|/>/>`;').labels, []);
+  assert.deepEqual(complete(premise + '<hson:part:p <hson-part lib:at=child ti|/>/>`;').labels, []);
+  for (const sibling of ['<p part:op|/>', '<p nu|/>', '<main <span part:op|/>/>']) {
+    assert.deepEqual(complete(authored('<hson:part:p/> ' + sibling, '')).labels, []);
+  }
+  assert.deepEqual(complete(premise + '<hson:part:p/> <p part:op|`;').labels, []);
+});
+
+check("contextual argument completion follows each proven enclosing Parts Library", () => {
+  const body = '<hson:part:p <hson-part lib:at=child ti|/>/>';
+  const child = (kind: string) => '{document:Hson.document`<hson:part:span ' + kind + ':title=%title "^{title}"/>`}';
+  const context = (library: string, kind: string) =>
+    'const ' + library + ' = maps.create({' + library + ':{parts:{outer:{document:page},child:' + child(kind) + '}}});';
+  const first = context('first', 'str');
+  const one = complete(authored(body, first));
+  assert.equal(applied(one, ':title:str'), authored(body.replace('ti|', ':title:str'), first));
+  assert.equal(one.entries.find(entry => entry.candidate.label === ':title:str')!.candidate.certainty, 'certain');
+
+  const both = complete(authored(body, first + context('second', 'num')));
+  assert.deepEqual(both.entries.map(entry => [entry.candidate.label, entry.candidate.certainty]),
+    [[':title:num', 'possible'], [':title:str', 'possible']]);
+  assert.deepEqual(complete(authored(body, 'const loc=maps.create({first:{parts:{child:' + child('str') + '}}});')).labels, []);
+  assert.deepEqual(complete(authored(body.replace('lib:at=child', 'lib:at="child"'), first)).labels, []);
+  assert.deepEqual(complete(authored(body.replace('lib:at=child', 'lib=foo lib=bar lib:at=child'), first)).labels, []);
+});
+
 check("unbraced Data and Boolean operands complete at their exact reference ranges", () => {
   const member = '\nconst map = maps.create({ components: { parts: { wrap: { document: page } } } });';
   const prefix = '<hson:part:main arr:rows=%rows bool:valid=%valid <hson-part lib:at=leaf ';

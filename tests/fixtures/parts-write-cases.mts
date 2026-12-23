@@ -33,7 +33,7 @@ export async function parts_write_cases() {
   } } });
   for (const [name, value] of [['empty', {}], ['present', { title: 'Visible' }]] as const) {
     const written = optional.parts.parts.x.write({ payload: Hson.data.from(value) });
-    assert.equal(written, `<hson-part lib:at=x lib=parts :payload:data={${Hson.data.from(value).toHson()}}/>`);
+    assert.equal(written, `<hson-part lib:at=parts/x :payload:data={${Hson.data.from(value).toHson()}}/>`);
     optional.admit({ [name]: { document: Hson.document`<main ${written}/>` } });
     const result = optional.doc.must(name).render();
     assert.equal(result.includes('<p'), name === 'present');
@@ -45,7 +45,7 @@ export async function parts_write_cases() {
   const structuredBefore = capture_semantic_state(structuredAuthority), structuredIssued = structuredAuthority.identityEpoch().issued();
   const slide = Hson.data.parse`<title "Navigation" no -0>`;
   const written: HsonAuthored = structured.parts.components.nav.write({ payload: slide });
-  assert.equal(written, `<hson-part lib:at=nav lib=components :payload:data={${slide.toHson()}}/>`);
+  assert.equal(written, `<hson-part lib:at=components/nav :payload:data={${slide.toHson()}}/>`);
   const malformed = structured.parts.components.nav.write({ payload: "<broken" });
   assert.deepEqual(capture_semantic_state(structuredAuthority), structuredBefore);
   assert.equal(structuredAuthority.identityEpoch().issued(), structuredIssued);
@@ -69,7 +69,7 @@ export async function parts_write_cases() {
   const parsed = parse_authored_document_library(invocation).root.$_content[0];
   assert.equal(typeof parsed, "object");
   if (typeof parsed !== "object" || parsed === null) throw Error("Expected connector");
-  assert.deepEqual(parsed.$_attrs, { at: "heading", ":content:str": args.content, lib: "components" });
+  assert.deepEqual(parsed.$_attrs, { at: "components/heading", ":content:str": args.content });
   assert.equal(invocation, parts.at(["heading"]).write(args));
   for (const member of [parts.heading.present()!, parts.heading.asObject()!, parts.heading.at([]),
     parts.at([]).at(["heading"]), parts.at([]).asObject()!.present()!.at(["heading"]).asObject()!.at([])]) {
@@ -81,7 +81,7 @@ export async function parts_write_cases() {
   const frozenWrite = Object.getOwnPropertyDescriptor(parts.heading, "write")!;
   assert.equal(frozenWrite.writable, false); assert.equal(frozenWrite.configurable, false);
   args.content = "later";
-  assert.equal(parts.blank.write(), Hson.document`<hson-part lib=components lib:at=blank/>`);
+  assert.equal(parts.blank.write(), Hson.document`<hson-part lib:at=components/blank/>`);
   const nullRecord = Object.create(null);
   Object.defineProperty(nullRecord, "content", { value: "detached", enumerable: true });
   assert.equal(parts.heading.write(nullRecord), parts.heading.write({ content: "detached" }));

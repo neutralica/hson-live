@@ -51,6 +51,7 @@ import assert from 'node:assert/strict';
 import { hsonLiveMap as root } from 'hson-live';
 import { hsonLiveMap } from 'hson-live/livemap';
 import { Hson, ANY_DATA } from 'hson-live/hson';
+import { hsonTransform } from 'hson-live/transform';
 assert.equal(root, hsonLiveMap);
 const map = hsonLiveMap.create({components: {parts: {submit: {document: '<hson:part:button/>'}}}});
 assert.equal(map.parts.components.submit.snap().document, '<hson:part:button/>');
@@ -61,7 +62,7 @@ map.admit({page: {document: invocation}});
 assert.match(JSON.stringify(map.doc.must('page').root()), /button/);
 const RecordSchema = Hson.schema\`<hson:schema:data <root <'count' <number> 'label' <string>>>>\`;
 const direct = hsonLiveMap.create({components: {parts: {
-  record: {document: '<hson:part:p data:d="%{incoming}" "^{d.label}:^{d.count}"/>'}
+  record: {document: '<hson:part:p data:d=%incoming "^{d.label}:^{d.count}"/>'}
 }}});
 const record = {count: 42, label: 'Example'};
 const directSource = direct.parts.components.record.write({incoming: record});
@@ -73,16 +74,29 @@ assert.ok(ANY_DATA.certify(-0).equals(Hson.data.parse\`-0\`));
 direct.admit({page: {document: directSource}});
 assert.ok(direct.doc.must('page').render().includes('<p>Example:42</p>'));
 const styled = hsonLiveMap.create({parts:{parts:{
-  ordinary:{document:'<hson:part:b/>',stylesheet:'b{color:blue}'},
-  optional:{document:'<hson:part:p part:optional data:d="%{payload}" "^{d.title}"/>',stylesheet:'p{color:red}'},
-}},page:{document:'<main <i/>/>'}});
-const page = styled.doc.must('page'), target = {kind:'path',path:[0,0,1,0,0,0]};
-const replacement = (at, payload) => ({$_tag:'hson-part',$_attrs:{lib:'parts',at,...(payload===undefined?{}:{':payload:data':payload})},$_content:[]});
-const sequence = commit => commit.operations.map(({operation}) => operation.domain==='css' ? 'css/'+operation.kind : operation.domain+'/'+operation.op);
-assert.deepEqual(sequence(page.document.content.replace(target,0,replacement('ordinary'))),['graph/replace-content','css/replace']);
-page.document.content.replace(target,0,replacement('optional','<title 0>'));
-assert.deepEqual(sequence(page.document.content.replace(target,0,replacement('optional','<>'))),['graph/remove-content','css/replace']);
-assert.equal(page.css.snapshot(),'');
+  ordinary:{...Hson.part\`<hson:part:b/>\`,stylesheet:'b{color:blue}'},
+  optional:{...Hson.part\`<hson:part:p part:optional data:d=%payload "^{d.title?}"/>\`,stylesheet:'p{color:red}'},
+}}});
+for (const [name, invocation, css] of [
+  ['ordinary', styled.parts.parts.ordinary.write(), 'b{color:blue}'],
+  ['present', styled.parts.parts.optional.write({payload:{title:0}}), 'p{color:red}'],
+  ['absent', styled.parts.parts.optional.write({payload:{}}), ''],
+]) {
+  styled.admit({[name]: {document: Hson.document\`<main \${invocation}/>\`}});
+  assert.equal(styled.doc.must(name).css.snapshot(), css);
+}
+assert.match(styled.doc.must('ordinary').render(), /<b[^>]*><\\/b>/);
+assert.match(styled.doc.must('present').render(), /<p[^>]*>0<\\/p>/);
+assert.match(styled.doc.must('absent').render(), /<main><\\/main>/);
+
+const dataGraph = hsonTransform.fromHson('<x -0 y «1,true»>').toNode();
+const exact = hsonTransform.fromNode(dataGraph);
+assert.deepEqual(exact.toNode(), dataGraph);
+assert.equal(exact.toHson().noBreak().serialize(), '<x -0 y «1,true»>');
+const documentGraph = hsonTransform.fromHson('<main at="native" <b/>/>').toNode();
+assert.deepEqual(hsonTransform.fromNode(documentGraph).toNode(), documentGraph);
+assert.throws(() => hsonTransform.fromNode(documentGraph.$_content[0]), /canonical|complete|admi/i);
+
 const loc = hsonLiveMap.locus.create({components: {parts: {submit: {document: '<hson:part:button/>'}}}});
 await assert.rejects(loc.parts.components.submit.set({document: '<hson:part:button "Updated"/>'}), /Immutable Part/);
 assert.equal(loc.parts.components.submit.snap().document, '<hson:part:button/>');

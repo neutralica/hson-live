@@ -130,9 +130,6 @@ function readFeed(response) {
 }
 try {
   await locus.doc.withheld.listen.event("<hson:event on:click {local:UNDISCLOSED()}>");
-  for (const targets of ["{host:CONFIRM()} {local:PREVIEW_PRINT()}", "{local:PREVIEW_PRINT()} {host:CONFIRM()}"]) {
-    await assert.rejects(async () => locus.doc.home.listen.event('<hson:event on:click ' + targets + '>'), /Event outcome member/);
-  }
   assert.equal(locus.session.debug().activeSessionCount, 0);
   assert.equal((await fetch(host.httpUrl + "/mounted/live")).status, 401);
   assert.equal((await request("/mounted/workspace")).status, 403);

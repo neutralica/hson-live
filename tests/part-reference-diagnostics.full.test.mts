@@ -2369,7 +2369,7 @@ check('tagged Events keep missing attachment diagnostics without duplicating sou
   for (const [invalid, code, message] of [
     [valid.replace('on:click', 'on:unknown'), 'HSON_EVENT_DECLARATION_INVALID', /Unsupported Event selector/],
     [valid.replace('num:argument_value=5', 'num:argument_value=5 num:argument_value=6'), 'HSON_EVENT_DECLARATION_INVALID', /Duplicate Event (binding|local)/],
-    [valid.replace('=5', '=${dynamic}'), 'HSON_TAGGED_TEMPLATE_REQUIRED', /substitution-free/],
+    [valid.replace('=5', '=${dynamic}'), 'HSON_TAGGED_TEMPLATE_REQUIRED', /requires literal source or one whole declaration/],
   ] as const) {
     const source = inspect(makeSource(invalid));
     assert.deepEqual(source.codes, []);
