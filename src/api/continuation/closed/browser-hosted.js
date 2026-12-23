@@ -206,7 +206,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     cleanup(() => window.removeEventListener("pageshow", show));
     if (installing) deferredRelease = () => release(phase, true/* browser-local:start */, authority, restore/* browser-local:end */);
     else release(phase, true/* browser-local:start */, authority, restore/* browser-local:end */);
-    if (attached && readySince !== undefined) {
+    if (attached) {
       try { void endpoint.session.goodbye().catch(() => {}).finally(disposeTransport); }
       catch (cause) { report(cause); disposeTransport(); }
     } else disposeTransport();
