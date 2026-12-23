@@ -8,9 +8,10 @@ import { document_stylesheet, type PortableDocumentStylesheet } from "../../inte
 import { is_part_data_qualifier, part_argument_name } from "../../internal/part-placeholder.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
-import { part_occurrence_source, type CompositionSite, type DocumentComposition, type DocumentCompositionStyle } from "./livemap.document.composition.js";
+import type { CompositionSite, DocumentComposition, DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { stationary_subsequence, type CompositionStep } from "./livemap.document.iterator.js";
+import { part_occurrence_source } from "./livemap.part-operand.js";
 import { document_path_is_prefix, validate_document_path } from "./livemap.document.path.js";
 import type { DocumentScopedQuads } from "./livemap.document.scoped-quad.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";

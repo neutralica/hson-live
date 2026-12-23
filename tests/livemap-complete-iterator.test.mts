@@ -821,6 +821,56 @@ test("a projected maintained Data binding proves movement without changing scala
   assert.notEqual(ids()[1], one);
 });
 
+test("an occupied primary collection keeps its item correspondence in a maintained choice", () => {
+  const items = [{ label: "Same" }, { label: "Same" }];
+  const map = hsonLiveMap.create({
+    source: { json: { primary: items, alternate: items } },
+    parts: { parts: { view: { document: `<hson:part:main
+      data:rows=?{source «primary» OR ?{source «alternate»}}
+      <i for:item=^{rows} "^{item.label}"/> <b for:item=^{rows} "^{item.label}"/>
+    />` } } },
+    page: { document: '<hson-part lib:at=parts/view/>' },
+  });
+  const a = authority(map), data = map.data.must("source");
+  const lifetimes = () => rows(a).map(row => row.lifetime);
+  const before = lifetimes();
+  const inactive = data.at(["alternate"]).asArray()!.array.move(0, 1);
+  assert.ok(inactive.operations.every(entry => entry.library !== "page"));
+  assert.ok(lifetimes().every((lifetime, index) => lifetime === before[index]));
+
+  const active = data.at(["primary"]).asArray()!.array.move(0, 1);
+  assert.deepEqual(active.operations.flatMap(({ operation }) => "op" in operation ? [operation.op] : []),
+    ["move-content", "move-content"]);
+  assert.deepEqual(lifetimes().map(lifetime => before.indexOf(lifetime)), [1, 0, 3, 2]);
+});
+
+test("moving a recovered occurrence route keeps executable inputs lexical", () => {
+  const item = { label: "Same" };
+  const map = hsonLiveMap.create({
+    source: { json: { rows: [item, item], shown: "visible" } },
+    parts: { parts: {
+      view: { document: `<hson:part:main data:rows=?{source «rows»}
+        <div for:row=^{rows} <hson-part lib:at=parts/child :input:data=^{row}/> <span "^{row.label} ?{source «shown»}"/>/>
+      />` },
+      child: { document: '<hson:part:output data:input=%{input} str:text=?{local:SHOW(^{input.label}) OR "waiting"} "^{text}"/>' },
+    } },
+    page: { document: '<hson-part lib:at=parts/view/>' },
+  });
+  const a = authority(map);
+  const owners = () => a.maintainedCoordinates("page")!.textProofs!.flatMap(proof => proof.executionOwners ?? []);
+  const first = owners();
+  assert.equal(first.length, 2);
+  assert.deepEqual(first.map(({ declaration }) => [...declaration.reads.values()]),
+    [[{ kind: "captured", value: "Same" }], [{ kind: "captured", value: "Same" }]]);
+
+  const commit = map.data.must("source").at(["rows"]).asArray()!.array.move(0, 1);
+  assert.deepEqual(commit.operations.flatMap(({ operation }) => "op" in operation ? [operation.op] : []), ["move-content"]);
+  const moved = owners();
+  assert.deepEqual(moved.map(entry => entry.owner), first.map(entry => entry.owner).reverse());
+  assert.deepEqual(moved.map(({ declaration }) => [...declaration.reads.values()]),
+    first.map(({ declaration }) => [...declaration.reads.values()]).reverse());
+});
+
 test("scalars, nested iterators and two adjacent sites use existing composition", () => {
   for (const map of [
     fixture(["a","b"],'<article for:item=^{rows} "^{item}"/>'),
