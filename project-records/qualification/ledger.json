@@ -150,6 +150,21 @@
       "id": "ARCH01-C-II-B-final",
       "commit": "ae4eaef77b81465e98f7b9fbcb412bf6734fdd83",
       "tree": "f73ffd03efd84376c618ac7999e480dcbd524cd5"
+    },
+    {
+      "id": "LANG06-A1-intermediate",
+      "commit": "943f9d2c80bcfd58f1104e60aa648a11db669217",
+      "tree": "3d7523729d0b4563d7e8be04ba992681296f7d44"
+    },
+    {
+      "id": "LANG06-A1-source-successor",
+      "commit": "8acee83753f383d3767d68ee6f65007056dce8aa",
+      "tree": "aabf29b02a08e61637976aac37edf51dea74f467"
+    },
+    {
+      "id": "LANG06-A1-diagnostics-successor",
+      "commit": "bc173e73e15c8efdcc076e951466fe2b856828d8",
+      "tree": "9be3cfc31293e47bc0798a05f787ef0dd1d5eeb1"
     }
   ],
   "failFastPlans": [
@@ -3722,6 +3737,58 @@
         "eco06.darwin-process-eperm"
       ],
       "reference": "project-records/ECO06/QUALIFICATION.md"
+    },
+    {
+      "id": "LANG06-A1.ordinary",
+      "cut": "LANG06-A1-intermediate",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG06-A1/REPORT.md#verification-and-custody",
+      "detail": "Working-tree gate passed after native fixture migration, with loopback permission. No exact certification claimed.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG06-A1.executable-result",
+      "cut": "LANG06-A1-intermediate",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "failed",
+      "command": "Focused Node executable-result fallback and interpolation probe",
+      "reference": "project-records/LANG06-A1/REPORT.md#independent-review",
+      "detail": "Bare result alias renders 1; lexical fallback and quoted interpolation fail composition with unsupported maintained operand errors. Sol identified the cross-lane representation gap.",
+      "covers": [
+        "lang06a1.executable-result-composition"
+      ]
+    },
+    {
+      "id": "LANG06-A1.ordinary-successor",
+      "cut": "LANG06-A1-source-successor",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG06-A1/REPORT.md#verification-and-custody",
+      "detail": "Complete working-tree ordinary gate passed after source-analysis changes, with loopback permission; exact certification not attempted.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG06-A1.part-diagnostics",
+      "cut": "LANG06-A1-diagnostics-successor",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "failed",
+      "command": "node --import=tsx --test tests/part-reference-diagnostics.full.test.mts",
+      "reference": "project-records/LANG06-A1/REPORT.md#verification-and-custody",
+      "detail": "The suite stopped in collection source diagnostics at the old quoted object carrier expectation; remaining cases did not reach a positive terminal.",
+      "covers": [
+        "lang06a1.part-diagnostics-qualification"
+      ]
     }
   ],
   "obligations": [
@@ -3745,7 +3812,9 @@
         "D1-source.ordinary",
         "F2.ordinary",
         "TK05-R1.ordinary",
-        "ECO01-A.ordinary-receipt"
+        "ECO01-A.ordinary-receipt",
+        "LANG06-A1.ordinary",
+        "LANG06-A1.ordinary-successor"
       ],
       "disposition": "closed",
       "rationale": "Ordinary scope covers only the four groups and required witnesses.",
@@ -6489,6 +6558,46 @@
       "dependency": "Determine required full-catalogue hosted policy and qualify that route if required.",
       "qual01iRows": [],
       "classification": "qualification"
+    },
+    {
+      "id": "lang06a1.executable-result-composition",
+      "description": "Typed lexical fallback and interpolation over executable Part results across maintained execution routes",
+      "contract": "docs/hson-declarative.md",
+      "owner": "LANG",
+      "severity": "high",
+      "scope": "runtime",
+      "first": {
+        "cut": "LANG06-A1-intermediate",
+        "reference": "project-records/LANG06-A1/REPORT.md#independent-review"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG06-A1.executable-result"
+      ],
+      "disposition": "open",
+      "classification": "supported defect",
+      "rationale": "A valid executable result can be directly aliased, but a lexical fallback or interpolation over it fails during composition. The reviewed Part operand and executable-result paths require a coordinated successor.",
+      "dependency": "Qualify a shared executable-result operand across hosted, standing and visitor execution, downstream Action inputs, presence, stale completion, recovery and publication."
+    },
+    {
+      "id": "lang06a1.part-diagnostics-qualification",
+      "description": "Complete Part source diagnostics and producer migration for cross-family operands",
+      "contract": "docs/hson-declarative.md",
+      "owner": "LANG/ED",
+      "severity": "medium",
+      "scope": "editor-headless",
+      "first": {
+        "cut": "LANG06-A1-diagnostics-successor",
+        "reference": "project-records/LANG06-A1/REPORT.md#verification-and-custody"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG06-A1.part-diagnostics"
+      ],
+      "disposition": "open",
+      "classification": "qualification",
+      "rationale": "The full Part diagnostics suite has no positive terminal after the authored structured-operand change.",
+      "dependency": "Reconcile remaining quoted and host-produced structured operands, editor evidence and exact ranges; rerun the complete suite and related cross-family controls."
     }
   ]
 }
