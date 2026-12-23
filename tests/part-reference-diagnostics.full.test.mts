@@ -83,6 +83,14 @@ function inspect(text: string) {
 const valid = '<hson-part lib="components" at="heading" :content:str="Hello" :Title-Case:str="Title"/>';
 const missingLibrary = '<hson-part lib="absent" at="heading"/>';
 const missingMember = '<hson-part lib="components" at="absent"/>';
+check('typed Part literals and unused declarations agree with production admission', () => {
+  const good = '<p hson:part str:text="foo" num:zero=-0 bool:flag=false "^{text}:^{zero}:^{flag}"/>';
+  const collection = (body: string) => '{p:{document:Hson.document`' + body + '`}}';
+  assert.deepEqual(inspect(application('<hson-part at=components/p/>', collection(good))).codes, []);
+  assert.deepEqual(inspect(application('<hson-part at=components/p/>', collection('<p hson:part str:unused="ok"/>'))).codes, []);
+  const bad = inspect(application('<hson-part at=components/p/>', collection('<p hson:part num:count="16" "^{count}"/>')));
+  assert.ok(bad.diagnostics.some(issue => issue.code === 'HSON_PART_REFERENCE_INVALID'));
+});
 check("typed Part scalar facts distinguish literals from references and report exact source ranges", () => {
   const collection = (body: string) => '{x:{document:Hson.document`' + body + '`}}';
   const receiver = '<p hson:part num:n=%{value} str:s=%{text} "^{s}:^{n}"/>';
@@ -112,7 +120,7 @@ check("typed Part scalar facts distinguish literals from references and report e
   assert.deepEqual(ordinary.diagnostics, []);
   assert.deepEqual([...ordinary.facts.documents.find(document => document.signature)?.signature?.parameters ?? []], [['label', 'scalar']]);
   const malformed = inspect(application('<main/>', collection('<p hson:part num:n="5" "ok"/>')));
-  assert.ok(malformed.diagnostics.some((diagnostic, i) => /requires one whole incoming/.test(diagnostic.message) && malformed.slices[i] === '"5"'));
+  assert.ok(malformed.diagnostics.some((diagnostic, i) => /requires a compatible num operand/.test(diagnostic.message) && malformed.slices[i] === '"5"'));
   const body = '<p hson:part str:s=%{text} <hson-part at=leaf :value:num=^{s}/>/>';
   const mismatch = inspect(application('<main/>', collection(body)));
   const i = mismatch.diagnostics.findIndex(diagnostic => /local s is declared str/.test(diagnostic.message));
@@ -464,11 +472,12 @@ check("structured receiving interfaces diagnose local errors and retain dynamic 
   assert.ok(inspect(application(invocation(':payload:data="null" :slide:str="conflict"'), collection(valid))).codes.includes('HSON_PART_ARGUMENT_UNKNOWN'));
   assert.ok(inspect(application(invocation(':payload:obj="<>"'), collection('<p hson:part "%{payload}"/>'))).codes.includes('HSON_PART_ARGUMENT_INVALID'));
   for (const body of ['<p hson:part data:slide="%{payload.title}" "%{slide}"/>', '<p hson:part data:slide="before%{payload}" "%{slide}"/>',
-    '<p hson:part <b data:slide="%{payload}" "^{slide}"/>/>', '<p hson:part data:slide="%{payload}" "%{payload}"/>', '<p hson:part data:slide="%{payload}"/>']) {
+    '<p hson:part <b data:slide="%{payload}" "^{slide}"/>/>', '<p hson:part data:slide="%{payload}" "%{payload}"/>']) {
     const result = inspect(application(invocation(':payload:data="null"'), collection(body)));
     assert.ok(result.codes.includes('HSON_PART_REFERENCE_INVALID'), body);
     assert.ok(result.slices.some(slice => slice.includes('%{')), body);
   }
+  assert.deepEqual(inspect(application(invocation(':payload:data="null"'), collection('<p hson:part data:slide="%{payload}"/>'))).codes, []);
   const dynamic = inspect(application(invocation(':payload:data="${dynamic}"'), collection(valid)));
   assert.deepEqual(dynamic.codes, []);
   assert.deepEqual(inspect(application(invocation(':payload:data="null"'), collection('<p hson:part data:slide="${dynamic}" "%{slide.title}"/>'))).codes, []);
@@ -629,9 +638,7 @@ check('incoming scalar use preserves the independent receiver beside a conflicti
     const body = '<p hson:part ' + attributes + ' title=%{v} alt=^{x}/>';
     const result = inspect(application('<main/>', '{ p: { document: Hson.document`' + body + '` } }'));
     const messages = result.diagnostics.map(issue => issue.message);
-    assert.deepEqual(messages.sort(), [
-      'Conflicting Part local binding "x".', 'Unused Part num binding "x".', 'Unused Part str binding "x".',
-    ]);
+    assert.deepEqual(messages.sort(), ['Conflicting Part local binding "x".']);
     const conflict = result.diagnostics.find(issue => issue.message === 'Conflicting Part local binding "x".')!;
     const start = result.text.indexOf(duplicate) + duplicate.indexOf('=') + 1;
     assert.deepEqual([conflict.start, conflict.end], [start, start + 4]);
@@ -676,16 +683,11 @@ check('conflicted receiver placement preserves authoritative binding ranges and 
       const { file, start, end } = valueLocation(field);
       return { file, start, end, code: 'HSON_PART_REFERENCE_INVALID', message };
     };
-    const unused = fields.filter(field => field !== target && field !== count).map(field => {
-      const [kind, local] = field.slice(0, field.indexOf('=')).split(':');
-      return diagnostic(field, `Unused Part ${kind} binding "${local}".`);
-    });
     const byLocation = (a: { start: number; message: string }, b: { start: number; message: string }) =>
       a.start - b.start || a.message.localeCompare(b.message);
     assert.deepEqual([...result.diagnostics].sort(byLocation), [
       ...localConflicts.map(field => diagnostic(field, 'Conflicting Part local binding "x".')),
       ...inputConflicts.map(field => diagnostic(field, 'Conflicting Part input "v".')),
-      ...unused,
     ].sort(byLocation), body);
 
     const bindings = result.facts.documents.find(document => document.partDeclarations.length)?.bindingSources;
@@ -1581,7 +1583,7 @@ check("scalar receiving kinds survive opaque, invalid and unused Event operands 
       const { facts, program, diagnostics } = inspect(text);
       const doc = facts.batches[0]!.libraries[0]!.members[0]!.documents[0]!;
       assert.equal(doc.parameters.find(parameter => parameter.name === "needed")?.uses.some(use => use.context === "event"), read, event + alias);
-      assert.equal(diagnostics.some(issue => issue.message.includes("Unused Part str")), unused && !textRead);
+      assert.equal(diagnostics.some(issue => issue.message.includes("Unused Part str")), false);
       assert.deepEqual(static_part_reference_diagnostics(facts, ts, program.getTypeChecker()).filter(issue => issue.message.includes("Part.write"))
         .map(issue => text.slice(issue.start, issue.end)), ["42"], event + alias);
     }
@@ -2234,9 +2236,8 @@ check('adjacent event opacity only withdraws facts that need the unavailable val
   const body = '<button hson:part data:record=%{incoming} event:go/>';
   for (const events of [undefined, '{}', '{other:dynamic}']) {
     const result = inspect(source(body, events));
-    assert.equal(result.diagnostics.length, 2);
+    assert.equal(result.diagnostics.length, 1);
     assert.ok(result.diagnostics.some(issue => /requires a governed Part|Missing Part event declaration "go"/.test(issue.message)));
-    assert.ok(result.diagnostics.some(issue => issue.message === 'Unused Part data binding "record".'));
   }
   for (const events of ['{go:dynamic}', 'dynamic', '{...dynamic}']) assert.deepEqual(inspect(source(body, events)).codes, []);
   const partial = inspect(source(body.replace('event:go', 'event:go event:other'),
@@ -2244,7 +2245,7 @@ check('adjacent event opacity only withdraws facts that need the unavailable val
   assert.deepEqual(partial.diagnostics.map(issue => issue.message), ['Unknown local reference "missing".']);
   assert.deepEqual(partial.slices, ['missing']);
   const shadowed = '<ul hson:part data:record=%{incoming} data:rows=%{rows} <li for:record=^{rows} event:go/>/>';
-  assert.deepEqual(inspect(source(shadowed, '{go:dynamic}')).diagnostics.map(issue => issue.message), ['Unused Part data binding "record".']);
+  assert.deepEqual(inspect(source(shadowed, '{go:dynamic}')).diagnostics.map(issue => issue.message), []);
 
   const valid = inspect(source(body.replace('event:go', 'event:go event:scalar'),
     '{go:' + eventDeclaration('^{record}') + ',scalar:' + eventDeclaration('%{text}') + ',other:dynamic}'));

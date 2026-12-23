@@ -761,11 +761,10 @@ const loc = hsonLiveMap.locus.create({
       [valid.replace(typedEvents, "events: {}"), /Missing Part event declaration "go"/, "event:go"],
     ]) {
       const errors = await hsonErrors(source);
-      assert.equal(errors.length, 2, JSON.stringify(errors));
+      assert.equal(errors.length, 1, JSON.stringify(errors));
       const attachment = errors.find(error => message.test(error.text));
       assert.deepEqual(attachment?.start, location(source, source.indexOf(span)));
       assert.deepEqual(attachment?.end, location(source, source.indexOf(span) + span.length));
-      assert.ok(errors.some(error => /Unused Part data binding "args"/.test(error.text)));
     }
     const partial = valid.replace('const loc', 'declare const opaque: string;\nconst loc')
       .replace('event:go', 'event:go event:other')

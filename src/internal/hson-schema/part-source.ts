@@ -1094,7 +1094,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 try {
                   if (tags.length !== 0) throw new TypeError("Part receiving declarations are only allowed on the single definition root.");
                   if (attr.value?.direct !== true) {
-                    const declaration = part_root_binding(attr.name, value, attr.value?.quoted === false);
+                    const declaration = part_root_binding(attr.name, value, attr.value?.quoted === false,
+                      attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined);
                     if ("reference" in declaration) receivingDeclarations.push({ name: declaration.name, incoming: declaration.reference.name, kind: declaration.kind, location: where });
                   }
                 } catch (error) { referenceIssues.push({ location: where, message: String(error) }); }
@@ -1510,12 +1511,6 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               }
             },
           });
-          const opaqueScopes = [...analysis.opaqueEvents.keys()].map(node => analysis.scopes.get(node));
-          for (const declaration of analysis.receiving) if (!analysis.used.has(declaration) && !optionalStructures.some(fact => fact.root)
-            && !(is_part_scalar_qualifier(declaration.kind) && opaqueScopes.length > 0)
-            && !(is_part_data_qualifier(declaration.kind) && opaqueScopes.some(scope => scope?.get(declaration.name) === declaration))) {
-            referenceIssues.push({ location: declarationLocation(declaration), message: `Unused Part ${declaration.kind} binding ${JSON.stringify(declaration.name)}.` });
-          }
           for (const name of analysis.parameters.keys()) names.add(name);
           parameterCompleteness = analysis.opaqueEvents.size === 0 && referenceIssues.length === 0 ? "complete" : "unknown";
           const element = root.$_content[0];

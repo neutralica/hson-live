@@ -898,8 +898,8 @@ check('C1 multiple forwarding edges accumulate paths and qualified transitions c
 check('C1 shared connectors retain independent roots, argument correlations and batch Library authority', () => {
   const source = forwarding_fixture().replace('const page=',
     'const T=Hson.schema`<hson:schema:data <root <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
-    .replace('<hson-part at="components/A" :incoming:data="${input.toHson()}"/>',
-      '<main <hson-part at="components/A" :incoming:data="${input.toHson()}"/> <hson-part at="components/A" :incoming:data="${other.toHson()}"/>/>');
+    .replace('<hson-part at=components/A :incoming:data="${input.toHson()}"/>',
+      '<main <hson-part at=components/A :incoming:data="${input.toHson()}"/> <hson-part at=components/A :incoming:data="${other.toHson()}"/>/>');
   const test = evidenceProject('c1-independent', { 'index.ts': source });
   const contexts = part_data_contexts(test.facts, test.document('B'), 'payload');
   assert.equal(contexts.length, 2); assert.equal(contexts[0]!.connector, contexts[1]!.connector);

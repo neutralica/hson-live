@@ -8,6 +8,7 @@ import type { HsonNode } from "../core/types.js";
 import { hson_identifier_end, is_hson_identifier } from "../core/hson-name.js";
 import { part_literal_sigils } from "./part-scalar-source.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
+import { read_bare_hson_scalar } from "../core/hson-number.js";
 
 export const PART_OPTIONAL = "part:optional";
 export const PART_DECLARATION = "hson:part";
@@ -298,11 +299,11 @@ export function part_receiving_declaration(raw: string, value: unknown): PartRec
 export type PartLocalInitialization = Readonly<{
   name: string;
   kind: PartDataQualifier | PartScalarQualifier;
-  initializer: MaintainedChoice | PartReference | ExecutableApplication;
+  initializer: MaintainedChoice | PartReference | ExecutableApplication | Readonly<{ literal: string | number | boolean }>;
 }>;
 export type PartRootBinding = PartReceivingDeclaration | PartLocalInitialization;
 
-export function part_root_binding(raw: string, value: unknown, bare: boolean): PartRootBinding {
+export function part_root_binding(raw: string, value: unknown, bare: boolean, literalSigils?: ReadonlySet<number>): PartRootBinding {
   if (bare && typeof value === "string" && (value.startsWith("?{") || value.startsWith("^{"))) {
     const [prefix, name, extra] = raw.split(":");
     const kind = part_qualifier(prefix);
@@ -316,6 +317,17 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean): P
       throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires one whole maintained or lexical reference.`);
     }
     return { kind, name, initializer };
+  }
+  const [prefix, name, extra] = raw.split(":");
+  const kind = part_qualifier(prefix);
+  if (is_part_scalar_qualifier(kind) && name !== undefined && is_part_parameter_name(name) && extra === undefined
+    && typeof value === "string" && !(whole_part_reference(value)?.namespace === "incoming" && !literalSigils?.has(0))) {
+    if (kind === "str" && !bare && !has_authored_part_opener(value, literalSigils)) return {kind, name, initializer: {literal: value}};
+    const literal = bare ? read_bare_hson_scalar(value) : undefined;
+    if (kind === "num" && typeof literal === "number" || kind === "bool" && typeof literal === "boolean") {
+      return {kind, name, initializer: {literal}};
+    }
+    throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires a compatible ${kind} operand.`);
   }
   return part_receiving_declaration(raw, value);
 }

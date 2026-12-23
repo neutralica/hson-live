@@ -19,7 +19,7 @@ import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_d
 function receiving_declarations(element: HsonNode | undefined): PartRootBinding[] {
   if (element === undefined) return [];
   return Object.entries(element.$_attrs ?? {}).filter(([name]) => is_part_receiving_attribute(element.$_tag, name))
-    .map(([name, value]) => part_root_binding(name, value, part_bare_operand(element.$_attrs, name)));
+    .map(([name, value]) => part_root_binding(name, value, part_bare_operand(element.$_attrs, name), part_literal_sigils(element.$_attrs, name)));
 }
 
 function register_receiving_name(seen: Set<string>, name: string): string | undefined {
@@ -351,7 +351,8 @@ export function read_part_definition_bindings(root: HsonNode, report?: (issue: P
         ? { ...base, receiving: declaration } : { ...base, initialization: declaration };
       if ("initialization" in local) {
         const {initializer} = local.initialization;
-        if ("namespace" in initializer) observe(initializer, node, "value", undefined, attribute);
+        if ("literal" in initializer) { /* Literals introduce no dependency. */ }
+        else if ("namespace" in initializer) observe(initializer, node, "value", undefined, attribute);
         else if ("operands" in initializer) {
           for (const read of executable_application_reads(initializer)) {
             if (read.kind === "lexical") observe(read.reference, node, "value", undefined, attribute);

@@ -1549,6 +1549,13 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   for (const local of analysis.rootLocals) {
     if ("initialization" in local) {
       const { kind, initializer } = local.initialization;
+      if ("literal" in initializer) {
+        rootLocals.set(local.name, asserted_part_binding(kind, initializer.literal));
+        /* browser-maintained:start */
+        environment.localInputRoutes?.set(local.name, "fixed");
+        /* browser-maintained:end */
+        continue;
+      }
       if ("operands" in initializer) {
         const reads = new Map<ExecutableRead, PartExecutionInput>();
         for (const read of executable_application_reads(initializer)) {
@@ -1847,9 +1854,6 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   const rootAbsent = is_Node(rootElement) && omitted(rootElement);
   for (const name of environment.bindings.keys()) if (!analysis.parameters.has(name)) {
     throw part_contract_error(environment.selected, analysis.parameters, "unexpected", name, environment.bindings.get(name)!.kind);
-  }
-  for (const local of analysis.rootLocals) if (!analysis.used.has(local) && !rootAbsent) {
-    throw new TypeError(`Unused Part local binding ${JSON.stringify(local.name)} in ${environment.context}.`);
   }
   if (rootAbsent) return copy;
   for (const local of analysis.receiving) {

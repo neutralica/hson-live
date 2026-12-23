@@ -197,7 +197,8 @@ function emitAttrsAndMeta(
       return source === undefined ? key : `${key}={${source}}`;
     }
     const argument = connector ? part_argument_name(key) : undefined;
-    const bareScalar = typeof value === "string" && (argument?.kind === "num" || argument?.kind === "bool")
+    const bareScalar = typeof value === "string" && (argument?.kind === "num" || argument?.kind === "bool"
+      || local(key) && (key.startsWith("num:") || key.startsWith("bool:")))
       && !/^[?^%]/.test(value);
     return part_bare_operand(node.$_attrs, key)
       && typeof value === "string" && (bareScalar || authored && (value.startsWith("?{")

@@ -104,7 +104,7 @@ test("Part.write preserves signed zero, false, literal sigils and structured Dat
   for (const send of [':n:num="-0"', ':f:bool="false"', ':f:bool={false}', ":n:num=1e"]) {
     assert.throws(() => literal(Hson.document, `<hson-part at=ui/p ${send}/>`));
   }
-  assert.throws(() => Hson.part`<p hson:part num:n=0 "^{n}"/>`);
+  assert.doesNotThrow(() => Hson.part`<p hson:part num:n=0 "^{n}"/>`);
 });
 
 test("comment trivia keeps delimiter-looking text outside a Part scalar operand", () => {

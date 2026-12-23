@@ -1246,8 +1246,8 @@ check('C1 two independent callers through immutable A keep child alternatives, s
     ['const T=Hson.schema`<hson:schema:data <root <\'title\' <number>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<>`;', /number \(required\); advisory/],
     ['const other=dynamic;', /unknown Schema evidence/],
   ] as const) {
-    const source = base.replace('const page=', extra + 'const page=').replace('<hson-part at="components/A" :incoming:data="${input.toHson()}"/>',
-      '<main <hson-part at="components/A" :incoming:data="${input.toHson()}"/> <hson-part at="components/A" :incoming:data="${other.toHson()}"/>/>');
+    const source = base.replace('const page=', extra + 'const page=').replace('<hson-part at=components/A :incoming:data="${input.toHson()}"/>',
+      '<main <hson-part at=components/A :incoming:data="${input.toHson()}"/> <hson-part at=components/A :incoming:data="${other.toHson()}"/>/>');
     const actual = integratedTypedDetails(source);
     const lines = actual.detail!.split('\n').filter(line => line.startsWith('app.ts:'));
     assert.equal(lines.length, 2); assert.match(lines[0]!, /string \(required\); validated/); assert.match(lines[1]!, expected);

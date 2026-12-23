@@ -205,7 +205,9 @@ function classifyAttributeOperand(source: string, start: number,
     return { kind: "invalid", end: reference?.end ?? start + 2, code: "HSON_PART_REFERENCE_INVALID",
       message: "Expected one maintained reference in a governed Part operand." };
   }
-  const qualifier = scalar ?? (tag?.toLowerCase() === "hson-part" && name !== undefined ? part_argument_name(name)?.kind : undefined);
+  const receivingScalar = partExecutable && tag !== undefined && name !== undefined && is_part_receiving_attribute(tag, name)
+    ? name.split(":")[0] : undefined;
+  const qualifier = scalar ?? (tag?.toLowerCase() === "hson-part" && name !== undefined ? part_argument_name(name)?.kind : receivingScalar);
   const typedScalar = qualifier === "num" || qualifier === "bool";
   let end = start;
   let references = 0;
@@ -2379,6 +2381,11 @@ class HsonScanner {
         }
       }
       this.governedPart = enclosingPart || declaresPart;
+      if (!declaresPart) for (const attr of attrs) {
+        if (attr.value?.scalar !== undefined && is_part_receiving_attribute(tag, attr.name)) {
+          this.fail("Literal attribute values require double quotes.", attr.start, "HSON_ATTRIBUTE_QUOTES_REQUIRED");
+        }
+      }
       this.blockedPartContent = enclosingBlocked || part_placeholder_placement_issue([tag]) !== undefined;
       this.qualifyElementProperties?.(attrs, this.governedPart, this.authoredQuads || this.editorMode !== undefined,
         (message, position) => this.fail(message, position, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID"));
