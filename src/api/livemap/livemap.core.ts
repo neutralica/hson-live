@@ -13,7 +13,7 @@ import { qualify_iterator_registration_review, type IteratorRegistrationReview }
 import { iteratorPublication, type IteratorPublication } from "./livemap.iterator-publication.js";
 import {closedPublicationGraphs, needs_closed_publication_graphs, type ClosedGraphStep} from "./livemap.closed-publication.js";
 import { attach_maintained_document_regions, region_companions, region_text_baseline, relocate_maintained_text, prepare_maintained_region, replace_maintained_region, stable_composition_inputs, track_maintained_document_regions,
-  verify_maintained_region_resources, verify_restored_region, refresh_maintained_document_region, verify_maintained_relocations, restore_maintained_recipes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
+  verify_maintained_region_resources, verify_restored_region, refresh_maintained_document_region, verify_maintained_relocations, restore_maintained_recipes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText, observe_region_inputs, type RegionInputs } from "./livemap.document.maintained.js";
 import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue, ReadPartEvent } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
   type QualifiedDocumentMaterial } from "./livemap.document-material.js";
@@ -102,7 +102,7 @@ import {
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
-import { establish_authored_queries, evaluate_queries, indexed_query_source, transparent_query_source, maintained_value_reader, preview_maintained_values, QUERY_MAX_MEMBERS, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
+import { establish_authored_queries, evaluate_queries, indexed_query_source, transparent_query_source, maintained_value_reader, preview_maintained_values, QUERY_MAX_MEMBERS, type AuthoredQueryMember, type QueryChange, type QueryEvaluationEvidence, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
 import { seal_livemap_graph, admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data,
   is_complete_livemap_document, record_complete_livemap_document } from "./livemap.node-admission.js";
 import {
@@ -200,7 +200,7 @@ import {
   livemap_projected_operation_equal,
 } from "./livemap.transport.js";
 import { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
-import { assert_maintained_data_path, assert_maintained_data_writes, bind_maintained_data, evaluate_maintained_values, realize_maintained_definitions,
+import { assert_maintained_data_path, assert_maintained_data_writes, bind_maintained_data, evaluate_maintained_values, maintained_values_use_data, realize_maintained_definitions,
   surviving_maintained_data, verify_maintained_values, type AuthoredDataField, type MaintainedDataPlan } from "./livemap.data.maintained.js";
 import { assert_occurrence_query_names, bind_data_occurrences, occurrence_writes, surviving_data_occurrences,
   verify_occurrence_data, verify_occurrence_sources, type DataOccurrencePlan } from "./livemap.data.occurrence.js";
@@ -432,6 +432,7 @@ function make_livemap_registry_engine(
   }>;
 
   let queries: QueryResults = new Map();
+  let queryWork: QueryEvaluationEvidence["before"];
   let maintainedData: MaintainedDataPlan | undefined;
   let maintainedOccurrences: DataOccurrencePlan | undefined;
   let executableReceiving: ReturnType<typeof bind_executable_receiving>;
@@ -493,6 +494,18 @@ function make_livemap_registry_engine(
     scopes?: DocumentScopedQuadRecord }>;
   const capturedDocumentRecipes = new WeakMap<LiveMapSnapshot, ReadonlyMap<LiveMapLibraryIdentity, DocumentRecipes>>();
   let documentRegions: ReadonlyMap<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]> = new Map();
+  const regionInputProofs = hostedReceiverBuild ? undefined : new WeakMap<MaintainedDocumentRegion, {
+    inputs: RegionInputs;
+    sources: readonly { name: string; paths: readonly LivePath[]; identity?: LiveMapLibraryIdentity; content?: WeakRef<HsonNode["$_content"]> }[];
+  }>();
+  function rememberRegionInputs(region: MaintainedDocumentRegion, inputs: RegionInputs) {
+    const sources = [...inputs.libraries].map(([name, paths]) => {
+      const identity = libraryRegistry.namedBinding(name)?.identity;
+      const root = identity === undefined ? undefined : libraryRegistry.get(identity)?.root;
+      return {name, paths, identity, content: root === undefined ? undefined : new WeakRef(root.$_content)};
+    });
+    regionInputProofs?.set(region, {inputs, sources});
+  }
   type InstalledIteratorReview = Readonly<{
     review: IteratorRegistrationReview; owner: string; source: LiveMapLibraryIdentity;
     parts: LiveMapLibraryIdentity; width: number;
@@ -2085,7 +2098,9 @@ function make_livemap_registry_engine(
     submittedIndex = undefined;
     let resourceRegions: Map<LiveMapLibraryIdentity, Array<Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition }>>> | undefined;
     let nextQueries = queries;
+    let nextQueryWork: typeof queryWork;
     const recomposedRegions = new Map<MaintainedDocumentRegion, MaintainedDocumentRegion>();
+    const observedRegionInputs = hostedReceiverBuild ? undefined : new Map<MaintainedDocumentRegion, RegionInputs>();
     const retiredIteratorInformation = new Set<LiveMapLibraryIdentity>();
     const withheldDocuments = new Set<LiveMapLibraryIdentity>();
     let iteratorProjections: Map<string, IteratorPublication> | undefined;
@@ -2099,13 +2114,44 @@ function make_livemap_registry_engine(
         const installed = survivingQueryRoot!(identity);
         return installed === undefined ? undefined : candidates.get(identity)?.root ?? installed;
       };
-      nextQueries = evaluate_maintained_values(nextMaintainedData, queries, completedDataRoot, (identity, key, value, _field, before) => {
+      // Effective Data effects carry ordered replacement and movement even when
+      // the emitted values compare equal. Source/grant changes use the full pass.
+      const dataTurn = !hostedReceiverBuild && withdrawal === undefined && retirement === undefined
+        && occurrenceWrites === undefined && !queryChanges?.length && receiving === undefined && partEventUpdate === undefined
+        && writes.length !== 0 && writes.every(write => write.kind === "set")
+        && operations.every(entry => entry.target.domain === "application" && entry.projected !== undefined);
+      const changedData = dataTurn ? new Map<LiveMapLibraryIdentity, LiveMapProjectedDataOp[]>() : undefined;
+      const recordDataEffects = (from: number) => {
+        if (changedData === undefined) return;
+        for (let index = from; index < operations.length; index++) {
+          const {target, projected} = operations[index]!;
+          if (target.domain !== "application" || projected === undefined) continue;
+          let effects = changedData.get(target.library);
+          if (effects === undefined) changedData.set(target.library, effects = []);
+          effects.push(projected);
+        }
+      };
+      recordDataEffects(0);
+      const affectedDataPath = (identity: LiveMapLibraryIdentity, path: LivePath) =>
+        changedData?.get(identity)?.some(effect => effect.kind !== "set" || effect.prev === undefined
+          || typeof effect.prev === "object" || typeof effect.next === "object" || effect.path.length === 0
+          || path_is_prefix(path, effect.path) || path_is_prefix(effect.path, path)) === true;
+      const evaluate = changedData === undefined || nextMaintainedData !== maintainedData
+        || changedData.size !== 0 && maintained_values_use_data(nextMaintainedData, queries, affectedDataPath);
+      const queryEvidence: QueryEvaluationEvidence | undefined = dataTurn && nextMaintainedData === undefined
+        && queries.size !== 0 ? {before: queryWork, after: new Map(), affected: affectedDataPath} : undefined;
+      if (evaluate) nextQueries = evaluate_maintained_values(nextMaintainedData, queries, completedDataRoot, (identity, key, value, _field, before) => {
         const candidate = candidate_for(identity);
         if (is_aggregate_document_candidate(candidate)) throw new Error("Maintained Data destination is not a Data Library.");
         const write = writeMaintainedField(key, value, before);
         const operation = qualifyWithheldCopy === undefined ? write : qualifyWithheldCopy(identity, candidate.root, write);
-        if (operation !== undefined) apply_data_writes(candidate, [operation]);
-      }, queryChanges, undefined, withdrawal);
+        if (operation !== undefined) {
+          const before = operations.length;
+          apply_data_writes(candidate, [operation]);
+          recordDataEffects(before);
+        }
+      }, queryChanges, undefined, withdrawal, queryEvidence);
+      nextQueryWork = evaluate ? queryEvidence?.after : queryWork;
       executableQueries?.validateFallbacks(nextQueries);
       const readText = candidate_maintained_reader!(nextQueries, completedDataRoot);
       function preparePresentation<T>(prepare: (read: ReadMaintainedValue) => T, withhold: () => T): T {
@@ -2229,6 +2275,18 @@ function make_livemap_registry_engine(
           && (preparedCss === undefined || portable_document_stylesheet_equal(preparedCss.before, preparedCss.after));
         for (const region of regions) {
           const current = candidates.get(identity);
+          const proof = changedData !== undefined && !verifyResources && current === undefined && !newRegionOwners.has(region.owner)
+            && !iteratorReviews?.has(identity) && !iteratorInformation.has(identity) ? regionInputProofs?.get(region) : undefined;
+          if (proof !== undefined && readText.charge !== undefined && proof.sources.every(source => {
+            const installed = libraryRegistry.namedBinding(source.name)?.identity;
+            return installed === source.identity && (installed === undefined
+              || libraryRegistry.get(installed)?.root.$_content === source.content?.deref()
+                && !source.paths.some(path => affectedDataPath(installed, path)));
+          })) {
+            readText.charge(proof.inputs.work);
+            if (proof.sources.some(({identity}) => identity !== undefined && candidates.has(identity))) observedRegionInputs?.set(region, proof.inputs);
+            continue;
+          }
           const overlay = current !== undefined && is_aggregate_document_candidate(current)
             ? current.overlay : require_document_overlay(library.documentOverlay);
           const eventText = (nextText.get(identity) ?? []).filter(recipe => recipe.region?.owner === region.owner);
@@ -2245,10 +2303,17 @@ function make_livemap_registry_engine(
             && reviewed === undefined && !reviewedInformation && library.documentScopes !== undefined && !newRegionOwners.has(region.owner) ? [] : undefined;
           const documentInputs = canRefreshRegionCaptures && candidateSites !== undefined ? new WeakMap() : undefined;
           let iteration: { execution: IteratorExecution; actual: HsonNode; expected: HsonNode } | undefined;
-          const prepared = preparePresentation(read => prepare_maintained_region(region,
-            current?.root ?? library.root, overlay, readRegionPart, read,
-            stableInputs && !verifyResources, canTrace ? (execution, actual, expected) => { iteration = { execution, actual, expected }; } : undefined,
-            candidateSites === undefined ? undefined : { site: site => candidateSites.push(site), documentInputs, qualifyTextSource }, eventText),
+          const prepared = preparePresentation(read => {
+            const render = (parts: Parameters<typeof prepare_maintained_region>[3], values: ReadMaintainedValue) => prepare_maintained_region(region,
+              current?.root ?? library.root, overlay, parts, values,
+              stableInputs && !verifyResources, canTrace ? (execution, actual, expected) => { iteration = { execution, actual, expected }; } : undefined,
+              candidateSites === undefined ? undefined : { site: site => candidateSites.push(site), documentInputs, qualifyTextSource }, eventText);
+            if (observedRegionInputs === undefined || !dataTurn || eventText.length !== 0) return render(readRegionPart, read);
+            const { value, inputs } = observe_region_inputs(readRegionPart, read, render);
+            if (inputs !== undefined && value.composition.interactions.length === 0 && !value.composition.executions?.length
+              && value.composition.textRecipes.every(recipe => recipe.region === undefined)) observedRegionInputs.set(region, inputs);
+            return value;
+          },
           () => undefined);
           if (prepared === undefined) {
             const path = overlay.pathForQuid(region.owner)!;
@@ -3182,6 +3247,7 @@ function make_livemap_registry_engine(
           systemCandidate.system.root = systemCandidate.root;
         }
         queries = nextQueries;
+        queryWork = nextQueryWork;
         queryRealization = derived?.realization;
         withheldMembers = nextWithheld;
         if (withdrawal !== undefined) hasUnavailableQueries = [...nextQueries.values()].some(query => query.root === undefined);
@@ -3189,6 +3255,11 @@ function make_livemap_registry_engine(
         maintainedOccurrences = nextOccurrences;
         documentText = nextText;
         documentRegions = nextRegions;
+        if (observedRegionInputs?.size) for (const regions of nextRegions.values()) for (const region of regions) {
+          const origin = recomposedRegions.get(region) ?? region;
+          const inputs = observedRegionInputs.get(origin);
+          if (inputs !== undefined && region.recipe === origin.recipe) rememberRegionInputs(region, inputs);
+        }
         for (const identity of retiredIteratorInformation) iteratorInformation.delete(identity);
         for (const query of retirement?.queries ?? []) retiredQueryLifetimes.add(query.lifetime);
         if (retiredIdentities !== undefined) {
@@ -4536,6 +4607,7 @@ function make_livemap_registry_engine(
       }
       let nextText: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> | undefined;
       let nextRegions: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]> | undefined;
+      const initialRegionInputs = hostedReceiverBuild ? undefined : new Map<MaintainedDocumentRegion, RegionInputs>();
       const pendingRoots = new Map(prepared.filter(({ state }) => eligible_query_data(state)).map(({ name, state }) => [name, state.root]));
       const readText = maintained_value_reader(nextQueries, name => {
         const identity = query_data_identity(name);
@@ -4551,7 +4623,8 @@ function make_livemap_registry_engine(
         }
         if (definition.compositionRegions?.length) {
           (nextRegions ??= new Map(documentRegions)).set(state.identity,
-            attach_maintained_document_regions(definition.compositionRegions, state.root, overlay, readPart, readText));
+            attach_maintained_document_regions(definition.compositionRegions, state.root, overlay, readPart, readText, undefined,
+              initialRegionInputs === undefined ? undefined : (region, inputs) => initialRegionInputs.set(region, inputs)));
         }
       }
       if (nextRegions !== undefined) assert_region_budget!(nextRegions);
@@ -4669,11 +4742,13 @@ function make_livemap_registry_engine(
           hostedRegistry = nextRegistry;
           libraryRegistry.installBindings(application);
           queries = nextQueries;
+          queryWork = undefined;
           queryRealization = realization;
           maintainedData = nextMaintainedData;
           maintainedOccurrences = nextOccurrences;
           if (nextText !== undefined) documentText = nextText;
           if (nextRegions !== undefined) documentRegions = nextRegions;
+          for (const [region, inputs] of initialRegionInputs ?? []) rememberRegionInputs(region, inputs);
           if (nextSystem !== undefined && nextSystemRoot !== undefined) {
             systemState = nextSystem;
             systemState.root = nextSystemRoot;
@@ -5051,6 +5126,7 @@ function make_livemap_registry_engine(
       hostedRegistry = registry;
       libraryRegistry.installBindings(bindings.filter(binding => binding.scope === undefined));
       queries = nextQueries;
+      queryWork = undefined;
       maintainedData = nextMaintainedData;
       maintainedOccurrences = nextOccurrences;
       mapRevision = snapshot.revision;
@@ -5300,6 +5376,7 @@ function make_livemap_registry_engine(
       mapIdentityEpoch.replace(reserved);
       identityGeneration += 1;
       queries = nextQueries;
+      queryWork = undefined;
       documentText = restoredText;
       documentRegions = restoredRegions;
       mapRevision = snapshot.revision;
@@ -5870,6 +5947,7 @@ function make_livemap_registry_engine(
         verify_occurrence_sources(occurrences, systemState?.root);
         verify_occurrence_data(occurrences, next?.destinations, query_data_root);
         queries = verify_maintained_values(next, queries, query_data_root, prepare_query_members(members));
+        queryWork = undefined;
         maintainedData = next;
         maintainedOccurrences = occurrences;
       },

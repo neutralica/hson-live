@@ -214,7 +214,8 @@ export type DocumentCompositionStyle = Readonly<{
 }>;
 export type ReadMaintainedValue = ((reference: AuthoredReference) => OrderedProjectedValue | undefined)
   & Readonly<{ hasLibrary?: (name: string) => boolean; qualify?: (reference: AuthoredReference) => void;
-    eventBacked?: (reference: AuthoredReference) => boolean }>;
+    eventBacked?: (reference: AuthoredReference) => boolean;
+    charge?: (work: number) => number }>;
 type DirectMaintainedText = MaintainedTextOperand;
 type PartResult = Readonly<{ declaration: PartExecutionDeclaration; path: AuthoredReference["path"]; qualifier?: PartScalarQualifier }>;
 export type PartExecutionInput = Readonly<{ kind: "captured"; value: OrderedProjectedValue | undefined }

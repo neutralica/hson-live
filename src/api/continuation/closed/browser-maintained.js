@@ -7,10 +7,21 @@ import { ordered_projected_value_at } from "../../../core/ordered-projected-valu
 import { optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
 import { prepareBrowserQueries } from "../../../internal/browser-maintained-program.js";
 import { maintainedInput, maintainedPresentation } from "../../livemap/closed/browser-local-binding.js";
-import { compare_document_paths } from "../../livemap/livemap.document.path.js";
+import { compare_document_paths, document_path_is_prefix } from "../../livemap/livemap.document.path.js";
 import { relocateEvents } from "../../livemap/closed/events-core.js";
 
 import { appendScalarPresentation, preparePresentationDocument } from "./browser-presentation-document.js";
+
+const samePath = (left, right) => right !== undefined && left.length === right.length && document_path_is_prefix(left, right);
+const at = (root, path) => path.reduce((node, index) => is_Node(node) ? node.$_content[index] : undefined, root);
+
+function samePresentationOperation(left, right, oldResult, newResult) {
+  return right !== undefined && left.op === right.op && samePath(left.target.path, right.target.path)
+    && left.index === right.index && left.name === right.name && Object.is(left.value, right.value)
+    && (oldResult === undefined && newResult === undefined ? Object.is(left.replacement, right.replacement)
+      : oldResult !== undefined && newResult !== undefined && oldResult.site === newResult.site
+        && oldResult.child === newResult.child && oldResult.value === newResult.value);
+}
 
 export function browserMaintained(program, metrics, graph, partText, document, visitorText, bindVisitor = undefined, draftEdit = undefined) {
   const [sources, , uses, writes, current] = program;
@@ -136,7 +147,20 @@ export function browserMaintained(program, metrics, graph, partText, document, v
       for (const path of removals.sort((left, right) => compare_document_paths(right, left))) {
         ops.push({domain: "graph", op: "remove-content", target: {kind: "path", path: path.slice(0, -1)}, index: path.at(-1)});
       }
-      const {state: doc, steps} = preparePresentationDocument(prior.doc, ops, metrics);
+      const priorStage = !fallbackOnly && structural && authority === state && visitor !== undefined
+        && display?.disclosed === discloseVisitor ? display.stage : undefined;
+      const resultAt = index => replacements[index - scalarCount];
+      const extra = ops.length - (priorStage?.ops.length ?? 0);
+      const added = extra === 1 && priorStage?.replacements.length + 1 === replacements.length
+        ? replacements.findIndex(result => !priorStage.replacements.some(old => old.site === result.site)) + scalarCount
+        : -1;
+      const sameBase = priorStage !== undefined && (extra === 0 || added >= scalarCount)
+        && priorStage.ops.every((operation, index) => {
+          const next = added !== -1 && index >= added ? index + 1 : index;
+          return samePresentationOperation(operation, ops[next], priorStage.replacements[index - priorStage.scalarCount], resultAt(next));
+        });
+      const prepared = sameBase && extra === 0 ? priorStage.prepared : preparePresentationDocument(prior.doc, ops, metrics);
+      const {state: doc, steps} = prepared;
       // Scalar consequences preserve native element paths. Structural steps alter the wire predecessor.
       const structuralCount = ops.length - scalarCount;
       const structuralSteps = structuralCount ? steps.slice(-structuralCount) : [];
@@ -146,10 +170,28 @@ export function browserMaintained(program, metrics, graph, partText, document, v
       if (visitor === undefined || fallbackOnly) {
         return {state: doc === prior.doc && events === prior.events ? prior : {...state, doc, events}, projection};
       }
-      const viewed = visitor.compose(state, doc, material, display?.visitor, prior !== state, discloseVisitor, pendingPart, sample.presentation, structuralSteps);
+      let reuseVisitor = sameBase && extra === 0 ? base => base : undefined;
+      if (sameBase && extra === 1 && display?.visitor !== undefined) {
+        // One new Document result can share the admitted visitor graph when
+        // its slot is unchanged by the other presentation operations and is
+        // disjoint from every continuing outer holder.
+        const operation = ops[added];
+        const parent = operation.target.path;
+        const slot = [...parent, operation.index];
+        const independent = structuralSteps.every(step => samePath(parent, step.mapPath(parent, false, false)))
+          && display.visitor.layout.every(region => region.parent !== 0 || !document_path_is_prefix(region.path, slot)
+            && !document_path_is_prefix(slot, region.path));
+        if (independent && at(display.visitor.composed.root, slot) === resultAt(added).child
+          && canonical_hson_graph_equal(at(doc.root, slot), operation.replacement)) {
+          reuseVisitor = base => preparePresentationDocument(base, [operation], metrics).state;
+        }
+      }
+      const viewed = visitor.compose(state, doc, material, display?.visitor, prior !== state,
+        discloseVisitor, pendingPart, sample.presentation, structuralSteps, reuseVisitor);
       const displayedEvents = viewed.events.size === 0 ? events : {...events,
         records: [...events.records, ...Array.from(viewed.events.values(), entry => entry.record)]};
-      return {state: {...state, doc: viewed.doc, events: displayedEvents}, projection: [...projection, {visitor: viewed.layout}], visitor: viewed};
+      return {state: {...state, doc: viewed.doc, events: displayedEvents}, projection: [...projection, {visitor: viewed.layout}],
+        visitor: viewed, disclosed: discloseVisitor, stage: structural ? {prepared, ops, scalarCount, replacements} : undefined};
     });
   }
 
@@ -207,10 +249,12 @@ export function browserMaintained(program, metrics, graph, partText, document, v
       return value === undefined ? undefined : {value, epoch: position.epoch};
     },
     discard(sites) {
+      let changes;
       for (const site of sites) {
         const previous = accepted.get(site);
-        if (previous?.publication !== undefined) accepted.set(site, {lifetime: previous.lifetime, provenance: [], retired: true});
+        if (previous?.publication !== undefined) (changes ??= new Map(accepted)).set(site, {lifetime: previous.lifetime, provenance: [], retired: true});
       }
+      if (changes !== undefined) accepted = changes;
     },
     eventSubject(record) {
       return display?.state.events.records.find(item => item.token === record.token && item.spec.id === record.spec.id)?.spec.subject;

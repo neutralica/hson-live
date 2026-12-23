@@ -246,36 +246,49 @@ export function register_livemap_document_identity_at_path(
   quid: string,
   path: LiveMapDocumentPath,
 ): LiveMapDocumentIdentityReconciliation {
-  completedOverlayReconciliations += 1;
-  const existingPath = overlay.pathForQuid(quid);
-  if (existingPath !== undefined && !document_path_equal(existingPath, path)) {
-    throw new LiveMapDocumentIdentityError(
-      "DUPLICATE_QUID",
-      `LiveMap document QUID ${JSON.stringify(quid)} is already active at canonical path ${encode_document_path(existingPath)}.`,
-    );
-  }
-  const existingQuid = overlay.quidAtPath(path);
-  if (existingQuid !== undefined) {
-    if (existingQuid === quid) {
-      return Object.freeze({ overlay, effects: Object.freeze([]) });
-    }
-    throw new LiveMapDocumentIdentityError(
-      "OVERLAY_INVARIANT",
-      `LiveMap document canonical path ${encode_document_path(path)} already carries a different QUID.`,
-    );
-  }
+  return register_livemap_document_identities(overlay, [{quid, path}]);
+}
 
-  const quidToPath = new Map(entries_for_overlay(overlay));
-  const pathToQuid = new Map<string, string>();
-  for (const [activeQuid, activePath] of quidToPath) {
-    pathToQuid.set(encode_document_path(activePath), activeQuid);
+/** Capture ordered registrations in one unpublished overlay. Each claim is
+ * checked before the producer can supply the next one. */
+export function register_livemap_document_identities(
+  overlay: LiveMapDocumentIdentityOverlay,
+  claims: Iterable<Readonly<{ quid: string; path: LiveMapDocumentPath }>>,
+): LiveMapDocumentIdentityReconciliation {
+  let quidToPath: Map<string, LiveMapDocumentPath> | undefined;
+  let pathToQuid: Map<string, string> | undefined;
+  const effects: LiveMapDocumentIdentityEffect[] = [];
+  for (const {quid, path} of claims) {
+    completedOverlayReconciliations += 1;
+    const existingPath = quidToPath === undefined ? overlay.pathForQuid(quid) : quidToPath.get(quid);
+    if (existingPath !== undefined && !document_path_equal(existingPath, path)) {
+      throw new LiveMapDocumentIdentityError(
+        "DUPLICATE_QUID",
+        `LiveMap document QUID ${JSON.stringify(quid)} is already active at canonical path ${encode_document_path(existingPath)}.`,
+      );
+    }
+    const coordinate = encode_document_path(path);
+    const existingQuid = pathToQuid === undefined ? overlay.quidAtPath(path) : pathToQuid.get(coordinate);
+    if (existingQuid === quid) continue;
+    if (existingQuid !== undefined) {
+      throw new LiveMapDocumentIdentityError(
+        "OVERLAY_INVARIANT",
+        `LiveMap document canonical path ${coordinate} already carries a different QUID.`,
+      );
+    }
+    if (quidToPath === undefined) {
+      quidToPath = new Map(entries_for_overlay(overlay));
+      pathToQuid = new Map();
+      for (const [activeQuid, activePath] of quidToPath) pathToQuid.set(encode_document_path(activePath), activeQuid);
+      completedOverlayEntriesVisited += overlay.size;
+    }
+    add_overlay_entry(quidToPath, pathToQuid!, quid, path);
+    completedOverlayEntriesChanged += 1;
+    effects.push(Object.freeze({ kind: "introduced", quid, path }));
   }
-  add_overlay_entry(quidToPath, pathToQuid, quid, path);
-  completedOverlayEntriesVisited += overlay.size;
-  completedOverlayEntriesChanged += 1;
   return Object.freeze({
-    overlay: make_overlay(quidToPath, pathToQuid),
-    effects: Object.freeze([Object.freeze({ kind: "introduced" as const, quid, path })]),
+    overlay: quidToPath === undefined ? overlay : make_overlay(quidToPath, pathToQuid!),
+    effects: Object.freeze(effects),
   });
 }
 

@@ -15,7 +15,7 @@ import { make_document_scoped_quads, encode_document_scoped_quads, new_document_
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { stage_livemap_identity_epoch } from "./livemap.identity-epoch.js";
 import { livemap_document_identity_quid_unavailable } from "./livemap.document.registration.js";
-import { livemap_document_identity_quids, register_livemap_document_identity_at_path,
+import { livemap_document_identity_quids, register_livemap_document_identities,
   livemap_document_identity_overlay_equal, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { document_path_is_prefix, compare_document_paths, resolve_document_path, validate_document_path } from "./livemap.document.path.js";
 import { admit_public_document_graph_operation, prepare_document_graph_operation, qualify_document_composition_operand } from "./livemap.document.mutation.js";
@@ -95,21 +95,21 @@ export function materialize_document_scoped_record(context: DocumentScopedQuadCo
     requested.set(JSON.stringify(coordinate), coordinate);
   }
   authority.assertCurrent();
-  let overlay = context.overlay;
-  const reserved = new Set<string>();
-  const effects: LiveMapDocumentIdentityEffect[] = [];
-  for (const path of requested.values()) {
-    if (overlay.quidAtPath(path) !== undefined) continue;
-    const quid = allocate_livemap_quid(authority.identityOwner,
-      candidate => context.issued.has(candidate) || reserved.has(candidate) || foreignPayloads.has(candidate)
-        || livemap_document_identity_quid_unavailable(context.owner, candidate),
-      candidate => ({ claimed: true, value: candidate }));
-    authority.assertCurrent();
-    if (quid === undefined) throw new Error("No available destination QUID for scoped composition.");
-    reserved.add(quid);
-    const registration = register_livemap_document_identity_at_path(overlay, quid, path);
-    overlay = registration.overlay; effects.push(...registration.effects);
+  function* claims() {
+    const reserved = new Set<string>();
+    for (const path of requested.values()) {
+      if (context.overlay.quidAtPath(path) !== undefined) continue;
+      const quid = allocate_livemap_quid(authority.identityOwner,
+        candidate => context.issued.has(candidate) || reserved.has(candidate) || foreignPayloads.has(candidate)
+          || livemap_document_identity_quid_unavailable(context.owner, candidate),
+        candidate => ({ claimed: true, value: candidate }));
+      authority.assertCurrent();
+      if (quid === undefined) throw new Error("No available destination QUID for scoped composition.");
+      reserved.add(quid);
+      yield {quid, path};
+    }
   }
+  const {overlay, effects} = register_livemap_document_identities(context.overlay, claims());
   const next: DocumentScopedQuadContext = { ...context, overlay,
     issued: stage_livemap_identity_epoch(context.issued, livemap_document_identity_quids(context.overlay), livemap_document_identity_quids(overlay)) };
   const lifetimes = new Map(surviving.map(scope => [JSON.stringify(context.overlay.pathForQuid(scope.rootQuid)), scope.lifetime]));

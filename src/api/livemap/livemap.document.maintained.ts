@@ -19,7 +19,7 @@ import { encode_event_outcomes } from "../../internal/event-outcome-plan.js";
 import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
-import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
+import type { LiveMapDocumentPath, LiveMapGraphOp, LivePath } from "../../types/livemap.types.js";
 import type { CompositionObservation, DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, PartExecutionDeclaration, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { IteratorExecution } from "./livemap.document.iterator.js";
 import type { QueryResults } from "./livemap.queries.js";
@@ -428,6 +428,58 @@ function region_output(composition: DocumentComposition): HsonNode {
 
 export type RegionCompanions = Readonly<{ sites: string; captures: string }>;
 
+export type RegionInputs = Readonly<{ libraries: ReadonlyMap<string, readonly LivePath[]>; work: number }>;
+
+/** Only direct reads participate. Query and Event provenance have separate owners. */
+export function observe_region_inputs<T>(parts: ReadPartSource, read: ReadMaintainedValue,
+  render: (parts: ReadPartSource, read: ReadMaintainedValue) => T): { value: T; inputs?: RegionInputs } {
+  const charge = read.charge;
+  if (charge === undefined) return { value: render(parts, read) };
+  const before = charge(0);
+  const libraries = new Map<string, LivePath[]>();
+  let direct = true;
+  const source = (name: string) => {
+    let paths = libraries.get(name);
+    if (paths === undefined) libraries.set(name, paths = []);
+    return paths;
+  };
+  const materialPath = (name: string, path: LivePath) => {
+    const paths = source(name);
+    if (paths[0]?.length === 0) return;
+    // A whole Library dependency bounds the footprint of a wide reader.
+    if (path.length === 0 || paths.length === 64) paths.splice(0, paths.length, []);
+    else if (!paths.some(previous => previous.length === path.length
+      && previous.every((segment, index) => segment === path[index]))) paths.push(path);
+  };
+  const observe = (reference: Parameters<ReadMaintainedValue>[0], material: boolean) => {
+    direct &&= reference.member === undefined;
+    if (material) materialPath(reference.library, reference.path);
+    else source(reference.library);
+  };
+  const values: ReadMaintainedValue = Object.assign((reference: Parameters<ReadMaintainedValue>[0]) => {
+    observe(reference, true);
+    return read(reference);
+  }, {
+    qualify: (reference: Parameters<ReadMaintainedValue>[0]) => {
+      observe(reference, false);
+      read.qualify?.(reference);
+    },
+    eventBacked: (reference: Parameters<ReadMaintainedValue>[0]) => {
+      observe(reference, false);
+      return read.eventBacked?.(reference) ?? false;
+    },
+    hasLibrary: (name: string) => {
+      source(name);
+      return read.hasLibrary?.(name) ?? false;
+    },
+  });
+  const value = render((collection, member) => {
+    materialPath(collection, []);
+    return parts(collection, member);
+  }, values);
+  return { value, inputs: direct ? { libraries, work: before - charge(0) } : undefined };
+}
+
 export function region_companions(composition: DocumentComposition): RegionCompanions {
   const sites = [], captures = [];
   for (const { data, eventArgs, outcomes, attachment: _attachment, ...descriptor } of composition.interactions) {
@@ -454,19 +506,24 @@ export function refresh_maintained_document_region(region: MaintainedDocumentReg
 
 export function attach_maintained_document_regions(recipes: readonly DocumentRegionRecipe[], root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue,
-  saved?: DocumentRestorationEvidence): readonly MaintainedDocumentRegion[] {
+  saved?: DocumentRestorationEvidence,
+  observe?: (region: MaintainedDocumentRegion, inputs: RegionInputs) => void): readonly MaintainedDocumentRegion[] {
   if (recipes.length > MAX_MAINTAINED_REGIONS) throw new Error("Maintained Document region count exceeds the limit.");
   return recipes.map(recipe => {
     const owner = overlay.quidAtPath(recipe.path);
     const actual = resolve_document_path(root, "document", recipe.path);
     if (owner === undefined || !is_Node(actual)) throw new Error("Maintained region requires an admitted Part occurrence.");
-    const completed = recipe.render(readPart, read);
+    const { value: completed, inputs } = observe === undefined ? { value: recipe.render(readPart, read), inputs: undefined }
+      : observe_region_inputs(readPart, read, (parts, values) => recipe.render(parts, values));
     if (!canonical_graph_equal(actual, region_output(completed))) {
       throw new Error("Maintained region disagrees with its completed Document.");
     }
     if (saved !== undefined) verify_restored_region(recipe.path, completed, saved);
-    return Object.freeze({ owner, recipe, companions: region_companions(completed),
+    const region = Object.freeze({ owner, recipe, companions: region_companions(completed),
       /* browser-maintained:start */ optionalLeaves: optional_region_leaves(completed), /* browser-maintained:end */ omittedSelection: completed.omittedSelection });
+    if (inputs !== undefined && completed.interactions.length === 0 && !completed.executions?.length
+      && completed.textRecipes.every(text => text.region === undefined)) observe?.(region, inputs);
+    return region;
   });
 }
 

@@ -1,11 +1,12 @@
 import { ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { HsonNode } from "../../core/types.js";
+import type { LivePath } from "../../types/livemap.types.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import { informational_document_event } from "../../internal/document-occurrences.js";
 import { clone_live_root, keys_live_path, project_bounded_data_path } from "./livemap.editor.js";
 import { plan_write_ops, type LiveMapCoreWriteOp } from "./livemap.data-planner.js";
-import { establish_authored_queries, evaluate_queries, maintained_value_reader, prepare_query_evaluation,
-  type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults, type WithdrawalDependencies } from "./livemap.queries.js";
+import { establish_authored_queries, evaluate_queries, maintained_value_reader, prepare_query_evaluation, query_sources,
+  type AuthoredQueryMember, type QueryChange, type QueryEvaluationEvidence, type QueryRestoreEvidence, type QueryResults, type WithdrawalDependencies } from "./livemap.queries.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { OccurrenceDefinition } from "./livemap.data.occurrence.js";
 
@@ -120,13 +121,28 @@ export function surviving_maintained_data(plan: MaintainedDataPlan | undefined,
 type ApplyField = (identity: LiveMapLibraryIdentity, key: string, value: OrderedProjectedValue | undefined,
   field: string, before?: string) => void;
 
+/** The caller has already excluded changes to definitions and source availability.
+ * Include all arms and destinations, even when the last evaluation did not read them. */
+export function maintained_values_use_data(plan: MaintainedDataPlan | undefined, queries: QueryResults,
+  affected: (identity: LiveMapLibraryIdentity, path: LivePath) => boolean): boolean {
+  for (const field of plan?.fields ?? []) {
+    if (affected(field.receiver, [field.key]) || field.operands.some(operand => "source" in operand
+      && operand.source.kind === "data" && affected(operand.source.identity, operand.reference.path))) return true;
+  }
+  for (const {plan: query} of queries.values()) {
+    if (query_sources(query).some(source => source.kind === "data" && affected(source.library, source.path))) return true;
+  }
+  return false;
+}
+
 /** Walk the candidate's required paths. Data fields and pure Query results each
  * complete once. Whole object reads depend on every maintained member. */
 export function evaluate_maintained_values(plan: MaintainedDataPlan | undefined, installed: QueryResults,
   rootFor: (identity: LiveMapLibraryIdentity) => HsonNode | undefined, changed: ApplyField,
   changes: readonly QueryChange[] = [], expected?: QueryRestoreEvidence,
-  withdrawal?: WithdrawalDependencies & { affect(identity: LiveMapLibraryIdentity, key: string, absent: boolean): void }): QueryResults {
-  if (plan === undefined) return evaluate_queries(installed, rootFor, changes, expected, withdrawal);
+  withdrawal?: WithdrawalDependencies & { affect(identity: LiveMapLibraryIdentity, key: string, absent: boolean): void },
+  evidence?: QueryEvaluationEvidence): QueryResults {
+  if (plan === undefined) return evaluate_queries(installed, rootFor, changes, expected, withdrawal, undefined, evidence);
   function budget() {
     let remaining = MAX_PROJECTION_WORK;
     return (work: number) => {

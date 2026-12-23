@@ -58,6 +58,12 @@ export type QueryResult = Readonly<{
 }>;
 
 export type QueryResults = ReadonlyMap<string, QueryResult>;
+type QueryWork = Readonly<{ charge: number; reads: readonly string[] }>;
+export type QueryEvaluationEvidence = Readonly<{
+  before?: ReadonlyMap<string, QueryWork>;
+  after: Map<string, QueryWork>;
+  affected: (identity: LiveMapLibraryIdentity, path: QueryPath) => boolean;
+}>;
 export type WithdrawalDependencies = Readonly<{
   data(identity: LiveMapLibraryIdentity, path: LivePath): boolean;
   queries: Set<string>;
@@ -245,9 +251,10 @@ export function evaluate_queries(
   expected?: QueryRestoreEvidence,
   withdrawal?: WithdrawalDependencies,
   answers?: ReadonlyMap<object, OrderedProjectedValue>,
+  evidence?: QueryEvaluationEvidence,
 ): QueryResults {
   if (installed.size === 0 && changes.length === 0 && expected === undefined) return installed;
-  return prepare_query_evaluation(installed, dataRoot, changes, withdrawal, answers).complete(expected);
+  return prepare_query_evaluation(installed, dataRoot, changes, withdrawal, answers, evidence).complete(expected);
 }
 
 /** Resolve pure Query results once against the candidate presented by the caller. */
@@ -257,6 +264,7 @@ export function prepare_query_evaluation(
   changes: readonly QueryChange[],
   withdrawal?: WithdrawalDependencies,
   answers?: ReadonlyMap<object, OrderedProjectedValue>,
+  evidence?: QueryEvaluationEvidence,
 ) {
   const count = changes.length;
   if (!Number.isSafeInteger(count) || count < 0 || count > QUERY_MAX_MEMBERS) {
@@ -326,6 +334,20 @@ export function prepare_query_evaluation(
     work += amount;
     if (work > MAX_QUERY_MATERIAL) throw new Error("Query candidate material limit exceeded.");
   };
+  const priorWork = count === 0 && withdrawal === undefined && answers === undefined ? evidence?.before : undefined;
+  const reusable = priorWork === undefined ? undefined : new Map<string, boolean>();
+  function canReuse(name: string): boolean {
+    if (reusable === undefined || !priorWork!.has(name)) return false;
+    const known = reusable.get(name);
+    if (known !== undefined) return known;
+    const definition = installed.get(name);
+    if (definition?.root === undefined || definition.retiredSources !== undefined) return false;
+    reusable.set(name, false);
+    const current = query_sources(definition.plan).every(source => source.kind === "data"
+      ? !evidence!.affected(source.library, source.path) : canReuse(source.name));
+    reusable.set(name, current);
+    return current;
+  }
 
   function result(name: string): QueryResult | undefined {
     const existing = evaluated.get(name);
@@ -333,7 +355,22 @@ export function prepare_query_evaluation(
     const definition = pending.get(name);
     if (definition === undefined) return undefined;
     if (visiting.has(name)) throw new Error(`Query dependency cycle involving ${name}.`);
+    if (canReuse(name)) {
+      const prior = installed.get(name)!;
+      const proof = priorWork!.get(name)!;
+      for (const dependency of proof.reads) result(dependency);
+      charge(proof.charge);
+      evidence!.after.set(name, proof);
+      evaluated.set(name, prior);
+      return prior;
+    }
     visiting.add(name);
+    const reads = evidence === undefined ? undefined : new Set<string>();
+    let used = 0;
+    const chargeRead = reads === undefined ? charge : (amount: number) => {
+      charge(amount);
+      used += amount;
+    };
     const prior = installed.get(name);
     const wasUnavailable = prior !== undefined && prior.root === undefined;
     let affected = false, waitingForValue = false;
@@ -354,6 +391,7 @@ export function prepare_query_evaluation(
         if (allowMissing) return undefined;
         throw new Error(`Query ${name} source ${reference.name} retired.`);
       }
+      if (reference.kind === "query") reads?.add(reference.name);
       const input = reference.kind === "query" ? result(reference.name) : undefined;
       const root = reference.kind === "data" ? dataRoot(reference.library, path) : input?.root;
       waitingForValue ||= input?.pendingValue === true;
@@ -361,7 +399,7 @@ export function prepare_query_evaluation(
         : withdrawal?.queries.has(reference.name) === true || pending.has(reference.name) && root === undefined;
       let value: OrderedProjectedValue | undefined;
       try {
-        value = root === undefined ? undefined : project_bounded_data_path(root, path, charge);
+        value = root === undefined ? undefined : project_bounded_data_path(root, path, chargeRead);
       } catch (cause) {
         if (!(cause instanceof TypeError)) throw cause;
         throw new TypeError(`Query ${name} could not resolve its required source or path: ${cause.message}`, { cause });
@@ -387,7 +425,7 @@ export function prepare_query_evaluation(
           if (plan.fallback === undefined) throw new PendingQueryValue();
           value = "value" in plan.fallback ? plan.fallback.value : read(plan.fallback);
         }
-      } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge, missing) : read(plan.source);
+      } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, chargeRead, missing) : read(plan.source);
       if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
       if (prior?.value !== undefined && ordered_projected_value_equal(hson_data_value(prior.value), value)) {
         evaluated.set(name, prior);
@@ -396,6 +434,7 @@ export function prepare_query_evaluation(
         qualify_livemap_data(root, "Query result");
         evaluated.set(name, Object.freeze({ lifetime: definition.lifetime, plan, root, value: hson_data_from_value(value) }));
       }
+      if (reads !== undefined) evidence!.after.set(name, {charge: used, reads: [...reads]});
     } catch (cause) {
       const pendingValue = cause instanceof PendingQueryValue;
       if (!pendingValue && (touched.has(name) || !wasUnavailable && !affected)) throw cause;
@@ -503,6 +542,11 @@ function qualify_event_query_path(results: QueryResults, reference: QueryReferen
 export function maintained_value_reader(results: QueryResults, data: (name: string) => HsonNode | undefined,
   withheld?: (reference: AuthoredReference) => boolean) {
   let remaining = MAX_QUERY_MATERIAL;
+  const charge = (work: number) => {
+    remaining -= work;
+    if (remaining < 0) throw new Error("Maintained Part input material limit exceeded.");
+    return remaining;
+  };
   const qualify = (reference: AuthoredReference) => {
     const name = reference.member === undefined ? reference.library : `${reference.library}/${reference.member}`;
     if (reference.member === undefined ? data(name) === undefined : !results.has(name)) {
@@ -517,10 +561,7 @@ export function maintained_value_reader(results: QueryResults, data: (name: stri
     if (query !== undefined && query.root === undefined) return undefined;
     const root = reference.member === undefined ? data(reference.library) : query?.root;
     if (root === undefined) return undefined;
-    return project_bounded_data_path(root, reference.path, work => {
-      remaining -= work;
-      if (remaining < 0) throw new Error("Maintained Part input material limit exceeded.");
-    });
+    return project_bounded_data_path(root, reference.path, charge);
   };
   const eventBacked = (reference: AuthoredReference): boolean => {
     if (reference.member === undefined) return false;
@@ -534,7 +575,7 @@ export function maintained_value_reader(results: QueryResults, data: (name: stri
     }
     return derivesFromEvent(`${reference.library}/${reference.member}`);
   };
-  return Object.assign(read, { qualify, eventBacked, hasLibrary: (name: string) => data(name) !== undefined });
+  return Object.assign(read, { qualify, eventBacked, charge, hasLibrary: (name: string) => data(name) !== undefined });
 }
 
 /** Detached construction uses the same Query evaluator before any Library can be observed. */

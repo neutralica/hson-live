@@ -200,53 +200,83 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
     return prepareDecodedDocument(doc, [{type: "scoped", op, effect}], {metrics}).state;
   }
 
-  function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart, presentation, structuralSteps) {
-    const layout = [];
-    const operations = [];
+  function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart, presentation, structuralSteps, reuse) {
     const priorRegions = new Map((previous?.layout ?? []).map(region => [pathKey([region.parent, region.index]), region.rows]));
-    let budget = 2048;
     function query(reference) {
       const selected = presentation(reference);
       if (selected.invalid) throw new TypeError("Invalid maintained Query in visitor composition.");
       return selected.value;
     }
-    function expand(region, index, path, holder, enclosing, value, parent = 0, continuing = sameAuthority) {
-      const [, tag, id] = region.holder;
-      if (holder?.$_tag !== tag || holder.$_attrs?.id !== id || holder.$_content.length !== 0) {
-        throw new TypeError("Displaced visitor-local composition holder.");
-      }
-      const prior = priorRegions.get(pathKey([parent, index])) ?? [];
-      const next = rows(region, templates.get(region), value, prior, material, query);
-      budget -= next.length;
-      if (budget < 0) throw new RangeError("Visitor composition exceeds its total occurrence limit.");
-      reconcile(operations, path, continuing ? prior : [], next, enclosing);
-      layout.push({index, path, parent, rows: next});
-      const retained = continuing ? new Set(prior.map(row => row.id)) : undefined;
-      for (const [ordinal, row] of next.entries()) {
-        const root = rowPath(path, ordinal);
-        for (const [childIndex, child] of (row.branch.regions ?? []).entries()) {
-          const relative = child.holder[0].slice(1);
-          const scope = row.branch.scopes.findLast(entry => document_path_is_prefix(entry.root, child.holder[0]));
-          if (scope === undefined) throw new TypeError("Visitor-local child region has no enclosing Part.");
-          expand(child, childIndex, [...root, ...relative], at(row.branch.node, relative), [...root, ...scope.root.slice(1)],
-            ordered_projected_value_at(row.item, child.fromItem), row.id, retained?.has(row.id) === true);
+    function plan(probe) {
+      const layout = [], operations = [];
+      let budget = 2048;
+      function expand(region, index, path, holder, enclosing, value, parent = 0, continuing = sameAuthority) {
+        const [, tag, id] = region.holder;
+        if (holder?.$_tag !== tag || holder.$_attrs?.id !== id || holder.$_content.length !== 0) {
+          throw new TypeError("Displaced visitor-local composition holder.");
         }
+        const prior = priorRegions.get(pathKey([parent, index])) ?? [];
+        const next = rows(region, templates.get(region), value, prior, material, query);
+        budget -= next.length;
+        if (budget < 0) throw new RangeError("Visitor composition exceeds its total occurrence limit.");
+        if (probe) {
+          const old = previous.layout[layout.length];
+          if (old === undefined || old.index !== index || old.parent !== parent || pathKey(old.path) !== pathKey(path)
+            || old.rows.length !== next.length || !next.every((row, ordinal) => {
+              const oldRow = old.rows[ordinal];
+              return row.id === oldRow.id && Object.is(row.item, oldRow.item) && row.branch === oldRow.branch
+                && row.scalars.every((value, slot) => value === oldRow.scalars[slot]);
+            })) return false;
+        } else reconcile(operations, path, continuing ? prior : [], next, enclosing);
+        layout.push({index, path, parent, rows: next});
+        const retained = continuing ? new Set(prior.map(row => row.id)) : undefined;
+        for (const [ordinal, row] of next.entries()) {
+          const root = rowPath(path, ordinal);
+          for (const [childIndex, child] of (row.branch.regions ?? []).entries()) {
+            const relative = child.holder[0].slice(1);
+            const scope = row.branch.scopes.findLast(entry => document_path_is_prefix(entry.root, child.holder[0]));
+            if (scope === undefined) throw new TypeError("Visitor-local child region has no enclosing Part.");
+            if (!expand(child, childIndex, [...root, ...relative], at(row.branch.node, relative), [...root, ...scope.root.slice(1)],
+              ordered_projected_value_at(row.item, child.fromItem), row.id, retained?.has(row.id) === true)) return false;
+          }
+        }
+        return true;
       }
-    }
-    for (const [index, region] of regions.entries()) {
-      const position = positions[index];
-      if (position === undefined) continue;
-      let path = position;
-      for (const step of structuralSteps) {
-        path = step.mapPath(path, false, false);
-        if (path === undefined) throw new TypeError("A separate local structure displaced a visitor holder.");
+      for (const [index, region] of regions.entries()) {
+        const position = positions[index];
+        if (position === undefined) continue;
+        let path = position;
+        for (const step of structuralSteps) {
+          path = step.mapPath(path, false, false);
+          if (path === undefined) throw new TypeError("A separate local structure displaced a visitor holder.");
+        }
+        const scopes = doc.scopes?.occurrences ?? [];
+        const enclosing = scopes.findLast(occurrence => document_path_is_prefix(occurrence.root, path))?.root ?? null;
+        const value = region.query === undefined ? material?.select(region.from).value : query(region.query);
+        if (!expand(region, index, path, at(state.doc.root, position), enclosing, value)) return;
       }
-      const scopes = doc.scopes?.occurrences ?? [];
-      const enclosing = scopes.findLast(occurrence => document_path_is_prefix(occurrence.root, path))?.root ?? null;
-      const value = region.query === undefined ? material?.select(region.from).value : query(region.query);
-      expand(region, index, path, at(state.doc.root, position), enclosing, value);
+      if (!probe || layout.length === previous.layout.length) return {layout, operations};
     }
-    const prepared = operations.length ? prepareDecodedDocument(doc, operations, {metrics, finalRootBudget: true}).state : doc;
+    let prepared, layout;
+    if (reuse !== undefined && previous !== undefined) {
+      const beforeId = nextId;
+      // This is the already qualified stage before local Part text results.
+      // The complete path keeps its original validation and reconciliation order.
+      try {
+        const verified = plan(true);
+        if (verified !== undefined) {
+          prepared = reuse(previous.composed);
+          layout = verified.layout;
+        }
+      } catch { /* A speculative proof cannot refuse a proposal. */ }
+      if (prepared === undefined) nextId = beforeId;
+    }
+    if (prepared === undefined) {
+      const complete = plan(false);
+      layout = complete.layout;
+      const {operations} = complete;
+      prepared = operations.length ? prepareDecodedDocument(doc, operations, {metrics, finalRootBudget: true}).state : doc;
+    }
     const changedParts = [], parts = [];
     for (const region of layout) for (const [index, row] of region.rows.entries()) {
       if (row.branch.parts === undefined) continue;
@@ -284,7 +314,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
     specs.sort((left, right) => compare_document_paths(left.subject.path, right.subject.path));
     const events = admitEventCut(specs, {document, disclose: disclosed, browserLocal: spec => registered.has(spec.id)},
       next.root, state.generation, state.events.records.map(({spec}) => spec.id), continuing);
-    return {doc: next, layout, parts, events: new Map(events.records.map(record => [record.spec.id, {record: {...record, visitor: true}, template: registered.get(record.spec.id)}]))};
+    return {doc: next, composed: prepared, layout, parts, events: new Map(events.records.map(record => [record.spec.id, {record: {...record, visitor: true}, template: registered.get(record.spec.id)}]))};
   }
 
   function invoke(binding, value, handlers, current, report) {

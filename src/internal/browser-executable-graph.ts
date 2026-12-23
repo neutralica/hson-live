@@ -364,6 +364,16 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
   // The same immutable object can appear under several authored members. Each
   // occurrence counts against the expanded material limit.
   const sizes = new WeakMap<object, { work: number; depth: number }>();
+  // These are value carriers only. Each sample still reconstructs withdrawal
+  // and publication evidence independently of whether the values continue.
+  const libraryMaterial = new Map<string, ReturnType<typeof ordered_projected_object>>();
+  let wholeMaterial: ReturnType<typeof ordered_projected_object> | undefined;
+  function orderedMaterial(entries: readonly (readonly [string, OrderedProjectedValue])[],
+    previous: typeof wholeMaterial) {
+    if (previous?.entries.length === entries.length && entries.every(([key, value], index) =>
+      previous.entries[index]![0] === key && Object.is(previous.entries[index]![1], value))) return previous;
+    return ordered_projected_object(entries);
+  }
   function size(value: OrderedProjectedValue, nesting = 0): { work: number; depth: number } {
     if (nesting >= HSON_MAX_NESTING) throw new RangeError("Maintained browser Data exceeds its nesting limit.");
     if (typeof value !== "object" || value === null) return { work: 1 + (typeof value === "string" ? value.length * 6 : 0), depth: 0 };
@@ -414,7 +424,7 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
       sourceLost(provenance: readonly object[]): boolean;
     }> {
       const resolved = new Map<Field, Selection>();
-      const retained = new Map(accepted);
+      let changes: Map<Writer, Accepted> | undefined;
       const lost = new Set<object>();
       for (const result of accepted.values()) if (result.retired && result.lifetime !== undefined) lost.add(result.lifetime);
       const origins = new Map<Site, readonly object[]>();
@@ -443,8 +453,9 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
           for (const token of field.provenance ?? []) provenance.add(token);
           withdrawn ||= field.withdrawn === true;
         }
-        const value = ordered_projected_object(entries);
+        const value = orderedMaterial(entries, libraryMaterial.get(name));
         size(value);
+        libraryMaterial.set(name, value);
         const result = { value, producers: [...sources], provenance: [...provenance], withdrawn };
         whole.set(name, result);
         return result;
@@ -504,25 +515,26 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
         const inputs = field.operands.map((operand, index) => select(operand, field.signature.parameters[index].type));
         const invalid = inputs.some((read, index) =>
           read.withdrawn || read.value === undefined || !is_executable_data(field.signature.parameters[index].type, read.value));
-        const previous = retained.get(field);
+        const previous = accepted.get(field);
         const retired = previous?.provenance.some(token => lost.has(token)) === true;
         if (invalid || retired) {
           withdrawal ||= previous?.value !== undefined;
-          retained.set(field, {provenance: []});
+          (changes ??= new Map(accepted)).set(field, {provenance: []});
         }
         origins.set(field, [...new Set(inputs.flatMap(read => read.provenance ?? []))]);
-        const value = retained.get(field)?.value;
+        const value = invalid || retired ? undefined : previous?.value;
         const fallback = value === undefined ? select(field.fallback, field.signature.result) : absent;
         const alternative = !fallback.withdrawn && fallback.value !== undefined
           && is_executable_data(field.signature.result, fallback.value) ? fallback.value : undefined;
         resolved.set(field, { value: value === undefined ? alternative : value,
-          producers: [field], withdrawn: invalid || retired || retained.has(field) && value === undefined });
+          producers: [field], withdrawn: invalid || retired || previous !== undefined && value === undefined });
       }
-      const data = ordered_projected_object([...libraries.keys()].map(name => [name, libraryValue(name).value!]));
+      const data = orderedMaterial([...libraries.keys()].map(name => [name, libraryValue(name).value!]), wholeMaterial);
       size(data);
+      wholeMaterial = data;
       return {
         data,
-        accepted: retained,
+        accepted: changes ?? accepted,
         withdrawal,
         provenance: site => origins.get(site) ?? [],
         sourceLost: provenance => provenance.some(token => lost.has(token)),
