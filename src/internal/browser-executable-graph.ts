@@ -482,15 +482,14 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
         if (typeof operand === "string") return { value: literals.get(operand), producers: [] };
         if (!residual(operand)) {
           if ("or" in operand) return choice(select(operand.or[0], type), select(operand.or[1], type), choices.get(operand)!);
-          const inputs = new Map(operand.slots.map(slot => [slot, select(slot.operand)]));
-          const items = [...inputs.values()];
+          const items = operand.slots.map(slot => select(slot.operand));
           const producers = [...new Set(items.flatMap(input => input.producers))];
           const provenance = [...new Set(items.flatMap(input => input.provenance ?? []))];
           if (items.some(input => input.withdrawn || input.value === undefined)) {
             return {producers, provenance, withdrawn: items.some(input => input.withdrawn)};
           }
-          const value = construct_data({shape: shapes.get(operand.shape)!, slots: operand.slots.map(slot => ({path: slot.path, operand: slot}))},
-            slot => inputs.get(slot)?.value);
+          const value = construct_data({shape: shapes.get(operand.shape)!, slots: operand.slots},
+            (_operand, index) => items[index]!.value);
           size(value);
           return {value, producers, provenance};
         }

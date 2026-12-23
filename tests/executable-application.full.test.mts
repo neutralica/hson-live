@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import ts from "typescript";
 import { read_executable_application, executable_application_reads } from "../src/internal/executable-application.js";
-import { executable_arguments, qualify_executable_application } from "../src/internal/executable-signature.js";
+import { bind_authored_executable } from "../src/internal/executable-authored-binding.js";
+import { qualify_executable_application } from "../src/internal/executable-signature.js";
 import { infer_executable_signature } from "../src/internal/hson-schema/executable-signature.js";
 
 test("applications reuse Hson Data constructions and retain operand order and source spans", () => {
@@ -21,11 +22,10 @@ test("applications reuse Hson Data constructions and retain operand order and so
     { name: "query", type: "str" }, { name: "options", type: "data" },
     { name: "vector", type: { array: "data" } },
   ], result: "num", successive: false } as const;
-  qualify_executable_application(application, signature);
-  const args = executable_arguments(application, signature, () => undefined);
-  assert.equal(args, undefined);
-  assert.deepEqual(executable_arguments(application, signature, operand =>
-    operand.kind === "maintained" ? "Deck" : undefined), [
+  const invocation = bind_authored_executable(application, {signature, invoke() {}},
+    () => ({read: () => undefined, producers: []}));
+  assert.equal(invocation.arguments([undefined, undefined]), undefined);
+  assert.deepEqual(invocation.arguments(["Deck", undefined]), [
     "Deck", { criteria: { limit: -0, order: ["new", "old"] }, ok: false }, [1, null, ""],
   ]);
 });

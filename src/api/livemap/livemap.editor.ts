@@ -140,6 +140,14 @@ export function project_bounded_data_path(root: HsonNode, path: readonly (LivePa
   return projected_value_from_hson_node(value);
 }
 
+/** Executable reads share the same per-operand projection budget. */
+export function project_executable_input(root: HsonNode, path: LivePath, exceeded: () => Error): OrderedProjectedValue | undefined {
+  let remaining = 1_000_000;
+  return project_bounded_data_path(root, path, work => {
+    if ((remaining -= work) < 0) throw exceeded();
+  });
+}
+
 /** Shape reads are restricted to admitted installed Data graphs; no container projection. */
 export function kind_live_path(root: HsonNode, path: LivePath): LiveMapPathKind {
   const node = qualified_live_value(root, path);

@@ -1,19 +1,25 @@
 import { is_executable_data } from "../../internal/executable-signature.js";
 import { optional_ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { HsonNode } from "../../core/types.js";
-import { executable_receiving, type ExecutableDestination, type ExecutableReceivingDefinition, type ExecutableReceivingSite } from "../../internal/executable-receiving.js";
+import { executable_receiving } from "../../internal/executable-receiving.js";
+import { bind_authored_executable } from "../../internal/executable-authored-binding.js";
+import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
+import type { ExecutableApplication } from "../../internal/executable-application.js";
+import type { ExecutableDefinition, ExecutableDestination } from "../../internal/executable-invocation.js";
 import { lower_maintained_choice } from "../../internal/maintained-choice.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LivePath } from "../../types/livemap.types.js";
-import { keys_live_path, project_bounded_data_path } from "./livemap.editor.js";
+import { keys_live_path, project_executable_input } from "./livemap.editor.js";
 import type { LiveMapCoreWriteOp } from "./livemap.data-planner.js";
 import { query_sources, type QueryResults } from "./livemap.queries.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { MaintainedDataDestinations, MaintainedDataPlan } from "./livemap.data.maintained.js";
 import type { OwnedLibraryDefinition } from "./livemap.libraries.js";
 
+export type ExecutableReceivingSite = Readonly<ExecutableDestination & { application: ExecutableApplication }>;
+
 export type ExecutableReceivingAuthorization = Readonly<{
-  resolve(name: string, destination: ExecutableReceivingSite): ExecutableReceivingDefinition | undefined;
+  resolve(name: string, destination: ExecutableReceivingSite): ExecutableDefinition | undefined;
   report?(destination: ExecutableDestination, cause: unknown): void;
 }>;
 export type ExecutableReceivingControl = Readonly<{
@@ -38,7 +44,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
   copies: MaintainedDataPlan | undefined, publish: Publish) {
   const dependencies = new Map<ExecutableReceivingSite, SourceDependencies>();
   const fallbacks = new Map<ExecutableReceivingSite, Readonly<{
-    result: ExecutableReceivingDefinition["signature"]["result"];
+    result: ExecutableDefinition["signature"]["result"];
     branches: readonly Readonly<{sources?: SourceDependencies; read: () => OrderedProjectedValue | undefined}>[];
   }>>();
   const published = new Set<ExecutableReceivingSite>();
@@ -68,11 +74,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
   const destinations: MaintainedDataDestinations = { destinations: destinationFields };
 
   function read_path(root: HsonNode, path: LivePath): OrderedProjectedValue | undefined {
-    let work = 0;
-    return project_bounded_data_path(root, path, cost => {
-      work += cost;
-      if (work > 1_000_000) throw new RangeError("Executable input exceeds its projection limit.");
-    });
+    return project_executable_input(root, path, () => new RangeError("Executable input exceeds its projection limit."));
   }
 
   function resolve(reference: AuthoredReference, sources: SourceDependencies) {
@@ -172,7 +174,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
     }
     return writes;
   }
-  const graph = executable_receiving(sites, (name, site) => {
+  function definition(name: string, site: ExecutableReceivingSite) {
     const definition = authorization.resolve(name, site);
     if (definition === undefined || site.application.fallbackReference === undefined) return definition;
     const choice = lower_maintained_choice(site.application.fallbackReference);
@@ -191,25 +193,29 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
     }
     fallbacks.set(site, {branches, result: definition.signature.result});
     return definition;
-  }, {
-    resolve(operand, site) {
-      if (operand.kind !== "maintained") throw new TypeError("A receiving Data field has no lexical Part bindings.");
-      const choice = lower_maintained_choice(operand.reference);
-      const sources = dependencies.get(site)!;
-      const primary = resolve(choice, sources);
-      if (choice.alternatives === undefined) return primary;
-      const branches = [primary, ...choice.alternatives.map(alternative => "value" in alternative
-        ? {producers: [], read: () => alternative.value} : resolve(alternative, sources))];
-      return {
-        producers: [...new Set(branches.flatMap(branch => branch.producers))],
-        sample() {
-          for (const branch of branches) {
-            const value = branch.read();
-            if (value !== undefined) return {value, producers: branch.producers, provenance: [branch]};
-          }
-          return undefined;
-        },
-      };
+  }
+  function bindOperand(operand: ExecutableRead, site: ExecutableReceivingSite) {
+    if (operand.kind !== "maintained") throw new TypeError("A receiving Data field has no lexical Part bindings.");
+    const choice = lower_maintained_choice(operand.reference);
+    const sources = dependencies.get(site)!;
+    const primary = resolve(choice, sources);
+    if (choice.alternatives === undefined) return primary;
+    const branches = [primary, ...choice.alternatives.map(alternative => "value" in alternative
+      ? {producers: [], read: () => alternative.value} : resolve(alternative, sources))];
+    return {
+      producers: [...new Set(branches.flatMap(branch => branch.producers))],
+      sample() {
+        for (const branch of branches) {
+          const value = branch.read();
+          if (value !== undefined) return {value, producers: branch.producers, provenance: [branch]};
+        }
+        return undefined;
+      },
+    };
+  }
+  const graph = executable_receiving(sites, {
+    admit(site) {
+      return bind_authored_executable(site.application, definition(site.application.key, site), operand => bindOperand(operand, site));
     },
     publish(site, value, assertCurrent, installed) {
       const {identity, operation} = write(site, value);

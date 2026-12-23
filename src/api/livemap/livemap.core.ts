@@ -7,7 +7,7 @@ import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { CompositionSite } from "./livemap.document.composition.js";
 import { bind_executable_receiving } from "./livemap.executable-receiving.js";
 import { bind_executable_queries, prepare_query_document_text } from "./livemap.executable-queries.js";
-import type { ExecutableDestination } from "../../internal/executable-receiving.js";
+import type { ExecutableDestination } from "../../internal/executable-invocation.js";
 import { complete_iterator_events, iterator_event_position, plan_complete_iterator, type IteratorExecution } from "./livemap.document.iterator.js";
 import { qualify_iterator_registration_review, type IteratorRegistrationReview } from "./livemap.iterator-review.js";
 import { iteratorPublication, type IteratorPublication } from "./livemap.iterator-publication.js";

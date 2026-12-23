@@ -1,5 +1,5 @@
 import { emitBrowserQueryData } from "../../../internal/browser-query-plan.js";
-import { decode_hson_data_internal, hson_data_from_value } from "../../data/hson-data.js";
+import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
 
 import { invocationDiagnostic, settleInvocation } from "./browser-invocation.js";
@@ -146,7 +146,6 @@ export function provisionBrowserLocal(plan, handlers, standingPlan, capabilities
     const returns = bindReturns?.(plan, handlers, {
       discard: maintained.discard,
       report,
-      materialize: value => hson_data_from_value(value).materialize(),
       destination(site) {
         const state = current();
         return state === undefined ? undefined : maintained.documentDestination(state, site)?.epoch;
@@ -194,8 +193,9 @@ export function provisionBrowserLocal(plan, handlers, standingPlan, capabilities
 
     function refreshGraph() {
       if (!bindGraph) return;
-      graph ??= bindGraph(plan.graph, handlers, {
-        ready: publicationReady, select: maintained.select, producers: maintained.producers, report,
+      graph ??= bindGraph(plan.graph.sites, handlers, {
+        ready: publicationReady, producers: maintained.producers, report,
+        select: (site, index, type) => maintained.select(site.operands[index], type),
         publish(site, value, check, installed) {
           if (!publicationReady() || accepting) throw new Error("Unavailable authored executable proposal.");
           const state = current();

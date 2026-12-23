@@ -1,6 +1,7 @@
+import { admit_executable_result, materialize_executable_argument } from "../../../internal/executable-invocation.js";
 import { action_event_arguments } from "../../../internal/action-args.js";
 import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
-import { admit_data_input, hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
+import { hson_data_value } from "../../data/hson-data.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
 import { eventFingerprint } from "../../livemap/closed/events-core.js";
@@ -83,7 +84,7 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
           : value === undefined ? undefined : ordered_projected_value_at(value, [parameter.name]);
         if (field === undefined && parameter.optional) args.push(undefined);
         else if (field === undefined || !is_executable_data(parameter.type, field)) return;
-        else args.push(parameter.exactData ? hson_data_from_value(field) : owner.materialize(field));
+        else args.push(materialize_executable_argument(field, parameter.exactData));
       }
       if (site.outcomes === undefined) retire(lane);
       if (lane.observations.size >= 64) { owner.report(new RangeError("Too many outstanding Event outcomes.")); return; }
@@ -100,9 +101,9 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
         try {
           if (!current()) return;
           if (!ok) { effect("fail"); owner.report(value); return; }
-          const result = admit_data_input(value);
+          const result = admit_executable_result(site.signature.result, value);
+          if (result === undefined) throw new TypeError("Invalid one-shot Event result.");
           const admitted = hson_data_value(result);
-          if (!is_executable_data(site.signature.result, admitted)) throw new TypeError("Invalid one-shot Event result.");
           if (lane.attempt === attempt) owner.publish(site, admitted, check, lane, record, currentNative);
           effect("ok", result);
         } catch (cause) {

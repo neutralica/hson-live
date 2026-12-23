@@ -1,37 +1,23 @@
-import { admit_data_input, hson_data_value } from "../api/data/hson-data.js";
+import { hson_data_value } from "../api/data/hson-data.js";
 import { optional_ordered_projected_value_equal, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
-import type { ExecutableRead } from "../api/transform/parsers/tokenize-hson.js";
-import { executable_application_reads, type ExecutableApplication } from "./executable-application.js";
-import { executable_arguments, is_executable_data, qualify_executable_application, type ExecutableSignature } from "./executable-signature.js";
+import type { ExecutableDefinition, ExecutableDestination, ExecutableInvocation } from "./executable-invocation.js";
+import { admit_executable_result } from "./executable-invocation.js";
 
-export type ExecutableReceivingDefinition = Readonly<{
-  signature: ExecutableSignature;
-  invoke: (...args: readonly unknown[]) => unknown;
-}>;
-export type ExecutableDestination = Readonly<{ library: string; key: string }>;
-type BindingSample = Readonly<{
-  value?: OrderedProjectedValue;
-  producers: readonly ExecutableDestination[];
-  provenance?: readonly object[];
-}>;
-type Binding = Readonly<{ producers: readonly ExecutableDestination[] }> & (
-  Readonly<{ read(): OrderedProjectedValue | undefined }> | Readonly<{ sample(): BindingSample | undefined }>
-);
-type ReadProof = Readonly<{
-  producers: readonly (readonly [Lane, number])[];
+type SiteIdentity = ExecutableDestination | symbol;
+type ReadProof<Site extends SiteIdentity> = Readonly<{
+  producers: readonly (readonly [Lane<Site>, number])[];
   provenance: readonly object[];
 }>;
-export type ExecutableReceivingSite = Readonly<ExecutableDestination & { application: ExecutableApplication }>;
-type Owner = Readonly<{
+type Owner<Site extends SiteIdentity> = Readonly<{
+  admit(site: Site): ExecutableInvocation;
   ready?(): boolean;
   replacePending?: true;
-  fail?(site: ExecutableReceivingSite): void;
-  resolve(read: ExecutableRead, site: ExecutableReceivingSite): Binding;
+  fail?(site: Site): void;
   /** An admitted owner validates the complete candidate, then calls installed before notifying observers. */
-  publish(site: ExecutableReceivingSite, value: OrderedProjectedValue, assertCurrent: () => void, installed: () => void): void;
+  publish(site: Site, value: OrderedProjectedValue, assertCurrent: () => void, installed: () => void): void;
   /** Withdraw all result visibility and choose independently authorized fallback material. */
-  withdraw?(sites: readonly ExecutableDestination[]): void;
-  report(site: ExecutableDestination, cause: unknown): void;
+  withdraw?(sites: readonly Site[]): void;
+  report(site: Site, cause: unknown): void;
 }>;
 type Attempt = {
   publish?: (value: unknown) => void | Promise<void>;
@@ -39,16 +25,15 @@ type Attempt = {
   finish?: (error?: Readonly<{ cause: unknown }>) => void;
   cancel?: () => void;
 };
-type Lane = {
-  site: ExecutableReceivingSite;
-  definition: ExecutableReceivingDefinition;
-  reads: Map<ExecutableRead, Binding>;
-  prerequisites: Set<Lane>;
+type Lane<Site extends SiteIdentity> = {
+  site: Site;
+  invocation: ExecutableInvocation;
+  prerequisites: Set<Lane<Site>>;
   generation: number;
   accepted: number;
   publication: number;
   inputs?: readonly (OrderedProjectedValue | undefined)[];
-  proofs?: readonly ReadProof[];
+  proofs?: readonly ReadProof<Site>[];
   eligible?: boolean;
   attempt?: Attempt;
   demand: boolean;
@@ -56,45 +41,40 @@ type Lane = {
 };
 
 /** A private executable receiving graph. It holds proofs and demand, while the receiving owner holds values. */
-export function executable_receiving(sites: readonly ExecutableReceivingSite[], resolve: (name: string, site: ExecutableReceivingSite) => ExecutableReceivingDefinition | undefined, owner: Owner) {
-  const key = ({library, key}: ExecutableDestination) => JSON.stringify([library, key]);
-  let lanes = new Map<string, Lane>();
-  let order: Lane[] = [];
+export function executable_receiving<Site extends SiteIdentity>(sites: readonly Site[], owner: Owner<Site>) {
+  const key = (site: SiteIdentity) => typeof site === "symbol" ? site : JSON.stringify([site.library, site.key]);
+  let lanes = new Map<string | symbol, Lane<Site>>();
+  let order: Lane<Site>[] = [];
   let active = true, scheduled = false, paused = false;
 
-  function admit(site: ExecutableReceivingSite): Lane {
-    const definition = resolve(site.application.key, site);
-    if (definition === undefined) throw new TypeError(`Unlinked executable ${site.application.key}.`);
-    qualify_executable_application(site.application, definition.signature);
-    const reads = new Map(executable_application_reads(site.application).map(read => [read, owner.resolve(read, site)]));
-    return {site, definition, reads, prerequisites: new Set(), generation: 0, accepted: -1, publication: 0, demand: false};
-  }
-
-  function reconcile(successor: readonly ExecutableReceivingSite[]) {
+  function reconcile(successor: readonly Site[]) {
     if (!active) return;
     if (successor.length > 256) throw new TypeError("Too many executable receiving fields.");
-    const next = new Map<string, Lane>();
+    const next = new Map<string | symbol, Lane<Site>>();
     for (const site of successor) {
       const address = key(site);
-      if (next.has(address)) throw new TypeError(`Duplicate executable destination ${address}.`);
+      if (next.has(address)) throw new TypeError(`Duplicate executable destination ${String(address)}.`);
       const previous = lanes.get(address);
-      next.set(address, previous?.site === site ? previous : admit(site));
+      next.set(address, previous?.site === site ? previous : {
+        site, invocation: owner.admit(site), prerequisites: new Set(),
+        generation: 0, accepted: -1, publication: 0, demand: false,
+      });
     }
-    const prerequisites = new Map<Lane, Set<Lane>>();
+    const prerequisites = new Map<Lane<Site>, Set<Lane<Site>>>();
     for (const lane of next.values()) {
-      const sources = new Set<Lane>();
-      for (const {producers} of lane.reads.values()) for (const site of producers) {
+      const sources = new Set<Lane<Site>>();
+      for (const {producers} of lane.invocation.reads) for (const site of producers) {
         const prerequisite = next.get(key(site));
         if (prerequisite === undefined) throw new TypeError("Unknown executable dependency.");
         sources.add(prerequisite);
       }
       prerequisites.set(lane, sources);
     }
-    const nextOrder: Lane[] = [];
-    const visiting = new Set<Lane>(), visited = new Set<Lane>();
-    function visit(lane: Lane) {
+    const nextOrder: Lane<Site>[] = [];
+    const visiting = new Set<Lane<Site>>(), visited = new Set<Lane<Site>>();
+    function visit(lane: Lane<Site>) {
       if (visited.has(lane)) return;
-      if (visiting.has(lane)) throw new TypeError(`Executable dependency cycle at ${key(lane.site)}.`);
+      if (visiting.has(lane)) throw new TypeError(`Executable dependency cycle at ${String(key(lane.site))}.`);
       visiting.add(lane);
       for (const prerequisite of prerequisites.get(lane)!) visit(prerequisite);
       visiting.delete(lane);
@@ -110,10 +90,10 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
   }
   reconcile(sites);
 
-  function report(lane: Lane, cause: unknown) {
+  function report(lane: Lane<Site>, cause: unknown) {
     try { owner.report(lane.site, cause); } catch { /* Diagnostics do not own the receiving turn. */ }
   }
-  function invalidate(lane: Lane) {
+  function invalidate(lane: Lane<Site>) {
     lane.generation += 1;
     lane.demand = true;
     lane.failure?.(false);
@@ -132,7 +112,7 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
   function refresh() {
     if (!active) return;
     for (const lane of order) {
-      const sampled: (BindingSample | undefined)[] = [...lane.reads.values()].map(binding => {
+      const sampled = lane.invocation.reads.map(binding => {
         try {
           return "sample" in binding ? binding.sample() : { value: binding.read(), producers: binding.producers };
         } catch (cause) {
@@ -141,8 +121,8 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
         }
       });
       const inputs = sampled.map(sample => sample?.value);
-      const proofs: ReadProof[] = sampled.map(sample => {
-        const producers: (readonly [Lane, number])[] = [];
+      const proofs: ReadProof<Site>[] = sampled.map(sample => {
+        const producers: (readonly [Lane<Site>, number])[] = [];
         for (const producer of sample?.producers ?? []) {
           const source = lanes.get(key(producer));
           if (source !== undefined && lane.prerequisites.has(source)) {
@@ -176,12 +156,12 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
       }
     });
   }
-  function start(lane: Lane) {
+  function start(lane: Lane<Site>) {
     lane.demand = false;
     const generation = lane.generation;
-    const selected = new Map([...lane.reads.keys()].map((read, index) => [read, lane.inputs?.[index]]));
+    const {name, definition} = lane.invocation;
     let args: readonly unknown[] | undefined;
-    try { args = executable_arguments(lane.site.application, lane.definition.signature, read => selected.get(read)); }
+    try { args = lane.invocation.arguments(lane.inputs!); }
     catch (cause) { report(lane, cause); return; }
     if (args === undefined || !active || generation !== lane.generation) return;
     let ordinal = 0;
@@ -192,10 +172,11 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
     attempt.publish = input => {
       guard();
       if (++ordinal > 1024) throw new RangeError("Executable result sequence exceeds its bound.");
-      const value = hson_data_value(admit_data_input(input));
-      if (!is_executable_data(lane.definition.signature.result, value)) {
-        throw new TypeError(`Executable ${lane.site.application.key} returned an invalid value.`);
+      const result = admit_executable_result(definition.signature.result, input);
+      if (result === undefined) {
+        throw new TypeError(`Executable ${name} returned an invalid value.`);
       }
+      const value = hson_data_value(result);
       const deliver = () => {
         guard();
         owner.publish(lane.site, value, guard, () => {
@@ -235,9 +216,9 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
       }
       schedule();
     };
-    invoke(lane.definition, args, attempt);
+    invoke(definition, args, attempt);
   }
-  function retire(lane: Lane) {
+  function retire(lane: Lane<Site>) {
     const attempt = lane.attempt;
     invalidate(lane);
     if (attempt !== undefined) attempt.finish = undefined;
@@ -258,14 +239,14 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
       }
       schedule();
     },
-    dependentSites(select: (site: ExecutableReceivingSite) => boolean) {
-      const affected = new Set<Lane>();
+    dependentSites(select: (site: Site) => boolean) {
+      const affected = new Set<Lane<Site>>();
       for (const lane of order) {
         if (select(lane.site) || [...lane.prerequisites].some(source => affected.has(source))) affected.add(lane);
       }
       return [...affected].map(lane => lane.site);
     },
-    retire(sites: readonly ExecutableReceivingSite[]) {
+    retire(sites: readonly Site[]) {
       if (!active || !sites.length) return;
       const selection = new Set(sites);
       for (let index = order.length - 1; index >= 0; index -= 1) {
@@ -275,7 +256,7 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
         order.splice(index, 1);
       }
     },
-    current(site: ExecutableDestination) {
+    current(site: SiteIdentity) {
       const lane = lanes.get(key(site));
       return active && lane !== undefined && lane.accepted === lane.generation;
     },
@@ -290,7 +271,7 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
 }
 
 /** Escaped asynchronous returns retain only a severable attempt cell. */
-function invoke(definition: ExecutableReceivingDefinition, args: readonly unknown[], attempt: Attempt): void {
+function invoke(definition: ExecutableDefinition, args: readonly unknown[], attempt: Attempt): void {
   const finish = (error?: Readonly<{ cause: unknown }>) => {
     const close = attempt.finish;
     attempt.finish = attempt.publish = attempt.cancel = undefined;

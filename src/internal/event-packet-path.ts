@@ -1,5 +1,5 @@
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
-import { ordered_projected_value_at, type OrderedProjectedPath } from "../core/ordered-projected-value-mutation.js";
+import { checked_projected_value_at, ordered_projected_value_at, type OrderedProjectedPath } from "../core/ordered-projected-value-mutation.js";
 import type { AuthoredEventArgument } from "./authored-events.js";
 import { native_event_lookup_optional } from "./event-argument-plan.js";
 
@@ -69,14 +69,7 @@ export function described_event_packet_issue(name: string, path: OrderedProjecte
 
 /** An absent root or member is distinct from traversal through a present incompatible value. */
 export function strict_maintained_path(root: OrderedProjectedValue | undefined, path: OrderedProjectedPath,
-  charge?: (work: number) => void): OrderedProjectedValue | undefined {
-  let value = root;
-  for (const part of path) {
-    if (value === undefined) return;
-    if (!acceptsStep(value, part)) throw new TypeError(`Invalid maintained traversal at ${JSON.stringify(part)}.`);
-    charge?.(1 + (is_ordered_projected_object(value) && typeof part === "string"
-      ? value.entries.length * (part.length + 1) : 0));
-    value = ordered_projected_value_at(value, [part]);
-  }
-  return value;
+  charge?: (work: number) => void, invalid = (part: string | number) =>
+    new TypeError(`Invalid maintained traversal at ${JSON.stringify(part)}.`)): OrderedProjectedValue | undefined {
+  return checked_projected_value_at(root, path, part => { throw invalid(part); }, charge);
 }

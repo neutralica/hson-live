@@ -23,8 +23,8 @@ export function check_data_construction<T>(construction: DataConstruction<T>): v
 }
 
 export function construct_data<T>({ shape, slots }: DataConstruction<T>,
-  resolve: (operand: T) => OrderedProjectedValue | undefined): OrderedProjectedValue {
-  const values = new Map(slots.map(({ path, operand }) => [JSON.stringify(path), resolve(operand)]));
+  resolve: (operand: T, index: number) => OrderedProjectedValue | undefined): OrderedProjectedValue {
+  const values = new Map(slots.map(({ path, operand }, index) => [JSON.stringify(path), resolve(operand, index)]));
   const path: (string | number)[] = [];
   const visit = (value: OrderedProjectedValue): OrderedProjectedValue | undefined => {
     if (value === null) {

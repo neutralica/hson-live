@@ -1,7 +1,7 @@
 import { declarative_data_qualifier, is_declarative_data_value } from "./declarative-data-qualifier.js";
-import { is_ordered_projected_object, ordered_projected_object } from "../core/ordered-projected-value.js";
+import { ordered_projected_object } from "../core/ordered-projected-value.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
-import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
+import { checked_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import { is_projected_scalar } from "../core/exact-scalar.js";
 import { query_index, query_pick } from "./query-evaluation.js";
 
@@ -79,15 +79,9 @@ const invalid = Symbol();
 export { invalid as invalidBrowserQueryValue };
 const literals = new WeakMap();
 
+const invalidPath = () => invalid;
 function checkedPath(value, path, charge) {
-  for (const part of path) {
-    if (value === undefined || value === invalid) return value;
-    const object = is_ordered_projected_object(value);
-    if (typeof part === "string" ? !object : !Array.isArray(value)) return invalid;
-    charge(1 + (object ? value.entries.length * (part.length + 1) : 0));
-    value = ordered_projected_value_at(value, [part]);
-  }
-  return value;
+  return value === invalid ? invalid : checked_projected_value_at(value, path, invalidPath, charge);
 }
 
 function valid(value) {

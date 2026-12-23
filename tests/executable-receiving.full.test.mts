@@ -5,6 +5,9 @@ import { parse_authored_data_library } from "../src/api/livemap/livemap.data.aut
 import type { OrderedProjectedValue } from "../src/core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.js";
 import { optional_ordered_projected_value_equal } from "../src/core/ordered-projected-value.js";
+import { bind_authored_executable } from "../src/internal/executable-authored-binding.js";
+import { bind_positional_executable } from "../src/internal/executable-invocation.js";
+import { is_hson_data_value } from "../src/api/data/hson-data.js";
 import { executable_receiving } from "../src/internal/executable-receiving.js";
 
 const count = { library: "out", key: "count" }, caption = { library: "out", key: "caption" };
@@ -24,6 +27,27 @@ test("the receiving source preserves authored positions and keeps ordinary Data 
   assert.throws(() => parse_authored_data_library("<nested <x ?{local:COUNT(1)}>>", "executable"));
 });
 
+test("checked runtime arguments distinguish missing required reads, optional slots, null and exact Data", () => {
+  const definition = {
+    signature: {parameters: [
+      {name: "required", type: "str"}, {name: "optional", type: "data", optional: true},
+      {name: "exact", type: "null", exactData: true}, {name: "trailing", type: "num", optional: true},
+    ], result: "num", successive: false},
+    invoke() {},
+  } as const;
+  const required = {producers: [], read: () => undefined};
+  const optional = {...required, optional: true};
+  const invocation = bind_positional_executable("RUNTIME", definition, [required, optional, {value: null}]);
+  assert.equal(invocation.arguments([undefined, "value"]), undefined);
+  const args = invocation.arguments(["first", undefined])!;
+  assert.equal(args.length, 3);
+  assert.deepEqual(args.slice(0, 2), ["first", undefined]);
+  assert.ok(is_hson_data_value(args[2]));
+  assert.equal(args[2].materialize(), null);
+  assert.throws(() => invocation.arguments([1, null]), /Invalid argument required for RUNTIME\./);
+  assert.throws(() => bind_positional_executable("RUNTIME", definition, [optional]), /required/);
+});
+
 test("equal acceptance advances freshness and dependent computations without a duplicate publication", async () => {
   const source = parse_authored_data_library(declaration, "executable");
   const sites = source.applications.map(site => ({library: "out", ...site}));
@@ -34,15 +58,18 @@ test("equal acceptance advances freshness and dependent computations without a d
   const resolutions: Array<(value: number) => void> = [];
   const outputs: unknown[] = [], calls: unknown[] = [];
   const errors: unknown[] = [];
-  const graph = executable_receiving(sites, name => name === "COUNT" ? {
-    signature, invoke(value) {
-      calls.push(value);
-      return new Promise<number>(resolve => resolutions.push(resolve));
-    },
-  } : {signature, invoke: value => {calls.push(["caption", value]); return 10; }}, {
-    resolve(operand) {
-      if (operand.kind === "maintained" && operand.reference.library === "input") return {read: () => input, producers: []};
-      return {read: () => values.get("count"), producers: [count]};
+  const graph = executable_receiving(sites, {
+    admit(site) {
+      const definition = site.application.key === "COUNT" ? {
+        signature, invoke(value: unknown) {
+          calls.push(value);
+          return new Promise<number>(resolve => resolutions.push(resolve));
+        },
+      } : {signature, invoke(value: unknown) {calls.push(["caption", value]); return 10;}};
+      return bind_authored_executable(site.application, definition, operand => {
+        if (operand.kind === "maintained" && operand.reference.library === "input") return {read: () => input, producers: []};
+        return {read: () => values.get("count"), producers: [count]};
+      });
     },
     publish(site, value, assertCurrent, installed) {
       assertCurrent();
@@ -102,17 +129,19 @@ test("successive results keep accepted intermediate answers and retire an outsta
   const values: OrderedProjectedValue[] = [];
   const outputs: Array<(result: IteratorResult<number>) => void> = [];
   let closed = 0;
-  const graph = executable_receiving(sites, () => ({
-    signature: {...signature, successive: true},
-    invoke() {
-      return {
-        [Symbol.asyncIterator]() { return this; },
-        next() { return new Promise<IteratorResult<number>>(resolve => outputs.push(resolve)); },
-        return() {closed++; return Promise.resolve({done: true}); },
-      };
+  const graph = executable_receiving(sites, {
+    admit(site) {
+      return bind_authored_executable(site.application, {
+        signature: {...signature, successive: true},
+        invoke() {
+          return {
+            [Symbol.asyncIterator]() { return this; },
+            next() { return new Promise<IteratorResult<number>>(resolve => outputs.push(resolve)); },
+            return() {closed++; return Promise.resolve({done: true}); },
+          };
+        },
+      }, () => ({read: () => 1, producers: []}));
     },
-  }), {
-    resolve: () => ({read: () => 1, producers: []}),
     publish(_site, value, assertCurrent, installed) {assertCurrent(); values.push(value); installed(); },
     withdraw() {values.length = 0; },
     report(_site, cause) {assert.fail(String(cause)); },
@@ -138,15 +167,17 @@ test("the successive result bound refuses an extra value and closes the iterator
   const reported = Promise.withResolvers<unknown>();
   const values: OrderedProjectedValue[] = [];
   let closed = 0;
-  const graph = executable_receiving(source.applications.map(site => ({library: "out", ...site})), () => ({
-    signature: {...signature, successive: true},
-    async *invoke() {
-      try {
-        for (let value = 1; value <= 1025; value++) yield value;
-      } finally { closed++; }
+  const graph = executable_receiving(source.applications.map(site => ({library: "out", ...site})), {
+    admit(site) {
+      return bind_authored_executable(site.application, {
+        signature: {...signature, successive: true},
+        async *invoke() {
+          try {
+            for (let value = 1; value <= 1025; value++) yield value;
+          } finally { closed++; }
+        },
+      }, () => assert.fail("No maintained inputs are required"));
     },
-  }), {
-    resolve() { assert.fail("No maintained inputs are required"); },
     publish(_site, value, assertCurrent, installed) { assertCurrent(); values.push(value); installed(); },
     withdraw() {},
     report(_site, cause) { reported.resolve(cause); },
@@ -162,10 +193,12 @@ test("the successive result bound refuses an extra value and closes the iterator
 
 test("a whole receiving-member dependency cycle is refused before any invocation", () => {
   const source = parse_authored_data_library("<count ?{local:COUNT(?{out}) OR 0}>", "executable");
-  assert.throws(() => executable_receiving(source.applications.map(site => ({library: "out", ...site})), () => ({
-    signature, invoke() { assert.fail("A cyclic producer ran"); },
-  }), {
-    resolve: () => ({read: () => 0, producers: [count]}),
+  assert.throws(() => executable_receiving(source.applications.map(site => ({library: "out", ...site})), {
+    admit(site) {
+      return bind_authored_executable(site.application, {
+        signature, invoke() { assert.fail("A cyclic producer ran"); },
+      }, () => ({read: () => 0, producers: [count]}));
+    },
     publish() { assert.fail("A cyclic producer published"); },
     withdraw() {},
     report() {},

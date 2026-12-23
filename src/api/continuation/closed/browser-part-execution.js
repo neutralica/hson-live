@@ -5,6 +5,8 @@ import { is_declarative_data_value } from "../../../internal/declarative-data-qu
 import { construct_data } from "../../../internal/data-construction.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
+import { bind_positional_executable } from "../../../internal/executable-invocation.js";
+import { part_scalar_text } from "../../../internal/part-scalar.js";
 import { executable_receiving } from "../../../internal/executable-receiving.js";
 
 const key = path => JSON.stringify(path);
@@ -147,11 +149,11 @@ export function browserPartExecution(sites, handlers, owner) {
       };
       case "construct": {
         const shape = parse_ordered_json_text(operand[1]);
-        const slots = operand[2].map(([path, read]) => ({path, read: stage(read)}));
+        const slots = operand[2].map(([path, read]) => ({path, operand: stage(read)}));
+        const construction = {shape, slots};
         return lane => {
-          const values = new Map(slots.map(({read}) => [read, read(lane)]));
-          const items = [...values.values()];
-          const value = construct_data({shape, slots: slots.map(({path, read}) => ({path, operand: read}))}, read => values.get(read)?.value);
+          const items = slots.map(({operand}) => operand(lane));
+          const value = construct_data(construction, (_read, index) => items[index]?.value);
           return {value, producers: [], provenance: items.flatMap(value => value?.provenance ?? []),
             withdrawn: items.some(item => item?.withdrawn), pending: items.some(item => item?.pending)};
         };
@@ -167,19 +169,20 @@ export function browserPartExecution(sites, handlers, owner) {
     owner.publish(lane, undefined, check, () => { lane.result = undefined; });
   }
   function mount(index, lane) {
-    const site = lane.site, initializers = stageInputs(site);
-    const operands = initializers.map((_, id) => site.optional.includes(id)
-      ? {kind: "lexical", start: 0, end: 0, reference: {namespace: "local", name: String(id), path: [id], optional: true}}
-      : {kind: "maintained", start: 0, end: 0, reference: {library: "", path: [id]}});
-    lane.reads = initializers;
-    const destination = {library: "", key: site.local};
-    const receiving = {...destination, application: {key: site.name, start: 0, end: 0, keyStart: 0, keyEnd: 0, closeArguments: 0, operands}};
-    lane.destination = destination;
-    lane.engine = executable_receiving([receiving], () => ({signature: site.signature, invoke: handlers[site.name]}), {
+    const site = lane.site;
+    lane.reads = stageInputs(site);
+    // Lexical results are addressed within this occurrence, independent of Data Libraries.
+    lane.destination = Symbol(site.local);
+    lane.engine = executable_receiving([lane.destination], {
       ready: () => owner.ready() && lane.inputReady === true && activeLane(index, lane),
       replacePending: true,
-      resolve(read) {
-        return {producers: [], sample: () => lane.samples[read.reference.path[0]]};
+      admit() {
+        return bind_positional_executable(site.name, {signature: site.signature, invoke: handlers[site.name]},
+          site.operands.map((_, index) => ({
+            optional: site.optional.includes(index),
+            producers: [],
+            sample: () => lane.samples[index],
+          })));
       },
       publish(_site, value, check, installed) {
         if (!is_declarative_data_value(site.qualifier, value)) throw new TypeError("Part executable result fails its lexical qualifier.");
@@ -277,7 +280,7 @@ export function browserPartExecution(sites, handlers, owner) {
         if (value !== null && typeof value !== "string" && typeof value !== "boolean" && typeof value !== "number") {
           throw new TypeError("Part executable text requires a present scalar.");
         }
-        const scalar = Object.is(value, -0) ? "-0" : String(value);
+        const scalar = part_scalar_text(value);
         replacements.push({path, value: literals === undefined ? scalar : literals.join(scalar)});
       }
     }

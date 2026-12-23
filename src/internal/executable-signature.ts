@@ -1,7 +1,6 @@
-import { hson_data_from_value, type HsonDataValue } from "../api/data/hson-data.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import type { Primitive } from "../core/types.js";
-import { resolve_executable_operand, type ExecutableApplication } from "./executable-application.js";
+import type { ExecutableApplication } from "./executable-application.js";
 
 export type ExecutableDataType = "data" | "str" | "num" | "bool" | "null"
   | { readonly exact: Primitive }
@@ -113,27 +112,4 @@ export function report_executable_application_issues(application: ExecutableAppl
   if (application.fallback !== undefined && !is_executable_data(signature.result, application.fallback)) {
     report(`The OR fallback does not satisfy the return type of ${application.key}.`, application);
   }
-}
-
-export function executable_arguments(application: ExecutableApplication, signature: ExecutableSignature,
-  read: Parameters<typeof resolve_executable_operand>[1]): readonly unknown[] | undefined {
-  const result: Array<HsonDataValue | ReturnType<HsonDataValue["materialize"]> | undefined> = [];
-  for (const [index, operand] of application.operands.entries()) {
-    const parameter = signature.parameters[index];
-    if (parameter === undefined) throw new TypeError(`Unqualified argument for ${application.key}.`);
-    const value = resolve_executable_operand(operand, read);
-    if (value === undefined) {
-      // Missing maintained inputs block the attempt. Only a written optional
-      // lexical read can use an optional slot without a present value.
-      if (!parameter.optional || operand.kind !== "lexical" || !operand.reference.optional) return undefined;
-      result.push(undefined);
-      continue;
-    }
-    if (!is_executable_data(parameter.type, value)) {
-      throw new TypeError(`Invalid argument ${parameter.name} for ${application.key} at offset ${operand.start}.`);
-    }
-    const exact = hson_data_from_value(value);
-    result.push(parameter.exactData ? exact : exact.materialize());
-  }
-  return result;
 }

@@ -10,8 +10,6 @@ import { is_declarative_data_value } from "../../../internal/declarative-data-qu
 import { is_executable_data } from "../../../internal/executable-signature.js";
 import { part_scalar_text, maintained_attribute_text } from "../../../internal/part-scalar.js";
 import { resolve_document_path } from "../../livemap/livemap.document.path.js";
-import { is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
-import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { query_index, query_path_value, query_pick } from "../../../internal/query-evaluation.js";
 import { HOSTED_MAX_DOCUMENT_UPDATE_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 
@@ -165,11 +163,11 @@ export function browserQueryResults(initialPlan, handlers, owner, bindScheduler)
   let answers = new Map(), packets = new Map(), inputs, placements, graph, canExecute = false;
   const literals = new Map(), lostPackets = new WeakSet(), linked = Object.create(null);
   const address = ({library, key}) => `${library}/${key}`;
-  let sites = [], bindings = new Map(), wireOperands = new Map();
+  let sites = [], bindings = new Map();
 
   function bindSites(layout) {
     if (plan === layout) return;
-    const next = [], active = new Map(), operands = new Map(), continuing = new Set();
+    const next = [], active = new Map(), continuing = new Set();
     for (const recipe of layout.sites) {
       const {fallback, fallbackInput, fallbackSource, name, signature} = recipe;
       const reads = new Map(), dependencies = new Set();
@@ -192,18 +190,15 @@ export function browserQueryResults(initialPlan, handlers, owner, bindScheduler)
       ], (_key, value) => reads.get(value) ?? value);
       const key = address(recipe), prior = bindings.get(key);
       const site = prior?.proof === proof && [...dependencies].every(source => continuing.has(source))
-        ? prior.site : {library: recipe.library, key: recipe.key, name, signature: signature ?? legacyBrowserQuerySignature(recipe.operands.length),
-          // The scheduler retains these read handles while the attachment updates their wire operands.
-          operands: recipe.operands.map(operand => typeof operand === "string" ? operand : Object.freeze({}))};
+        ? prior.site : {library: recipe.library, key: recipe.key, name, signature: signature ?? legacyBrowserQuerySignature(recipe.operands.length)};
       if (site === prior?.site) continuing.add(site);
       else linked[name] = signature ? handlers[name] : async function* (...args) {
         const result = await handlers[name](...args);
         if (typeof result === "string") yield result;
         else yield* result;
       };
-      site.operands.forEach((read, at) => {
-        if (typeof read !== "string") operands.set(read, recipe.operands[at]);
-      });
+      // A continuing site retains its scheduler lane as reviewed wire slots move.
+      site.operands = recipe.operands;
       active.set(key, {site, proof});
       next.push(site);
     }
@@ -213,7 +208,6 @@ export function browserQueryResults(initialPlan, handlers, owner, bindScheduler)
     literals.clear();
     plan = layout;
     bindings = active;
-    wireOperands = operands;
     const changed = sites.length !== next.length || next.some((site, index) => site !== sites[index]);
     sites = next;
     if (changed) graph?.reconcile(sites);
@@ -256,7 +250,7 @@ export function browserQueryResults(initialPlan, handlers, owner, bindScheduler)
   bindSites(initialPlan);
   function producers(operand) {
     const result = new Set();
-    visitBrowserQuerySources(wireOperands.get(operand), ([kind, index]) => {
+    visitBrowserQuerySources(operand, ([kind, index]) => {
       if (kind === "answer") result.add(sites[index]);
     });
     return [...result];
@@ -367,15 +361,15 @@ export function browserQueryResults(initialPlan, handlers, owner, bindScheduler)
     },
     schedule() {
       if (!bindScheduler || !canExecute || inputs === undefined || sites.length === 0) return;
-      graph ??= bindScheduler({sites}, linked, {
+      graph ??= bindScheduler(sites, linked, {
         ready: owner.ready, report: owner.report, producers,
-        select: operand => reading(wireOperands.get(operand)),
+        select: (site, index) => reading(site.operands[index]),
         publish(site, value, check, installed) {
           if (optional_ordered_projected_value_equal(answers.get(site), value)) { check(); installed(); return; }
           const accepted = available(new Map(answers).set(site, value), packets);
           install({answers: accepted, packets}, check, installed);
         },
-        fail() { /* The owner retains the last accepted answer. */ },
+        fail() { /* The proof expires, while the owner retains the accepted answer. */ },
       });
       graph.refresh();
     },
@@ -408,14 +402,8 @@ export function browserQueryResults(initialPlan, handlers, owner, bindScheduler)
               if (typeof baseline !== "string" || end > baseline.length) throw new Error("Unavailable Part presentation fallback.");
               return {rendered: baseline.slice(start, end)};
             }
-            let value = accepted.value;
-            for (const key of selection) {
-              if (value === undefined) break;
-              if (typeof key === "number" ? !Array.isArray(value) : !is_ordered_projected_object(value)) {
-                throw new TypeError("Invalid Part executable presentation path.");
-              }
-              value = ordered_projected_value_at(value, [key]);
-            }
+            const value = strict_maintained_path(accepted.value, selection, undefined,
+              () => new TypeError("Invalid Part executable presentation path."));
             if (value === undefined && !optional) throw new TypeError("Missing Part executable presentation value.");
             return {value};
           }, remaining);

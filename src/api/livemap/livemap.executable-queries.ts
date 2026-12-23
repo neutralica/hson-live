@@ -1,17 +1,19 @@
-import { executable_receiving, type ExecutableReceivingSite } from "../../internal/executable-receiving.js";
+import { executable_receiving } from "../../internal/executable-receiving.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { is_executable_data, type ExecutableDataType } from "../../internal/executable-signature.js";
 import { hson_data_value } from "../data/hson-data.js";
 import type { HsonNode } from "../../core/types.js";
 import { prepare_document_graph_operation } from "./livemap.document.mutation.js";
 import { prepare_maintained_text_operation, type MaintainedDocumentText } from "./livemap.document.maintained.js";
-import { project_bounded_data_path } from "./livemap.editor.js";
+import { project_executable_input } from "./livemap.editor.js";
 import { receiving_graph_step, type ReceivingGraphStep } from "./livemap.receiving-consequence.js";
 import { query_sources, type QueryPlan, type QueryReference, type QueryResults } from "./livemap.queries.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import type { ReadMaintainedValue, ReadPartEvent } from "./livemap.document.composition.js";
-import type { ExecutableReceivingAuthorization } from "./livemap.executable-receiving.js";
+import { bind_authored_executable } from "../../internal/executable-authored-binding.js";
+import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
+import type { ExecutableReceivingAuthorization, ExecutableReceivingSite } from "./livemap.executable-receiving.js";
 
 export type ExecutableQueryControl = Readonly<{ dispose(): void }>;
 
@@ -63,32 +65,30 @@ export function bind_executable_queries(initial: QueryResults, authorization: Ex
       }
     }
   }
-  const graph = executable_receiving(sites, (name, site) => {
-    const definition = authorization.resolve(name, site);
-    if (definition !== undefined && site.application.fallbackReference !== undefined) {
-      const {name, lifetime} = plans.get(site)!;
-      referenceFallbacks.set(name, {lifetime, type: definition.signature.result});
-    }
-    return definition;
-  }, {
+  function bindOperand(operand: ExecutableRead, site: ExecutableReceivingSite) {
+    const input = plans.get(site)!.plan.inputs.get(operand);
+    if (input === undefined) throw new Error("Unbound executable Query operand.");
+    const producers = dependencies(input);
+    const lifetime = input.kind === "query" ? initial.get(input.name)?.lifetime : undefined;
+    if (input.kind === "query" && lifetime === undefined) throw new Error(`Unresolved executable Query input ${input.name}.`);
+    return { producers, sample() {
+      const selected = input.kind === "query" ? installed().get(input.name) : undefined;
+      const source = input.kind === "data" ? root(input.library)
+        : selected?.lifetime === lifetime ? selected?.root : undefined;
+      const value = source === undefined ? undefined : project_executable_input(source, input.path,
+        () => new Error("Executable Query operand exceeds its projection limit."));
+      return { value, producers };
+    } };
+  }
+  const graph = executable_receiving(sites, {
     replacePending: true,
-    resolve(operand, site) {
-      const input = plans.get(site)!.plan.inputs.get(operand);
-      if (input === undefined) throw new Error("Unbound executable Query operand.");
-      const producers = dependencies(input);
-      const lifetime = input.kind === "query" ? initial.get(input.name)?.lifetime : undefined;
-      if (input.kind === "query" && lifetime === undefined) throw new Error(`Unresolved executable Query input ${input.name}.`);
-      return { producers, sample() {
-        const selected = input.kind === "query" ? installed().get(input.name) : undefined;
-        const source = input.kind === "data" ? root(input.library)
-          : selected?.lifetime === lifetime ? selected?.root : undefined;
-        let remaining = 1_000_000;
-        const value = source === undefined ? undefined : project_bounded_data_path(source, input.path, cost => {
-          remaining -= cost;
-          if (remaining < 0) throw new Error("Executable Query operand exceeds its projection limit.");
-        });
-        return { value, producers };
-      } };
+    admit(site) {
+      const definition = authorization.resolve(site.application.key, site);
+      if (definition !== undefined && site.application.fallbackReference !== undefined) {
+        const {name, lifetime} = plans.get(site)!;
+        referenceFallbacks.set(name, {lifetime, type: definition.signature.result});
+      }
+      return bind_authored_executable(site.application, definition, operand => bindOperand(operand, site));
     },
     publish(site, value, assertCurrent, accepted) {
       const {name, lifetime} = plans.get(site)!;

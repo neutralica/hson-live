@@ -3,7 +3,7 @@ import { assemble_hson_tokens } from "../api/transform/parsers/assemble-hson-tok
 import { reject_portable_quid_tokens } from "../api/transform/parsers/parse-hson-source.js";
 import { canonical_hson_data_from_node } from "../core/hson-data-canonical-codec.js";
 import type { OrderedProjectedValue } from "../core/ordered-projected-value.js";
-import { check_data_construction, construct_data, type DataConstruction } from "./data-construction.js";
+import { check_data_construction, type DataConstruction } from "./data-construction.js";
 
 type Range = Readonly<{ start: number; end: number }>;
 type ApplicationOperand = Range & (ExecutableRead | Readonly<{ kind: "value"; value: DataConstruction<ExecutableRead> }>);
@@ -46,10 +46,4 @@ export function lower_executable_application({ operands, fallback, ...site }: Ex
 export function executable_application_reads(application: ExecutableApplication): readonly ExecutableRead[] {
   return application.operands.flatMap(operand => operand.kind === "value"
     ? operand.value.slots.map(slot => slot.operand) : [operand]);
-}
-
-export function resolve_executable_operand(operand: ApplicationOperand,
-  read: (operand: ExecutableRead) => OrderedProjectedValue | undefined): OrderedProjectedValue | undefined {
-  if (operand.kind !== "value") return read(operand);
-  return operand.value.slots.length ? construct_data(operand.value, read) : operand.value.shape;
 }

@@ -29,6 +29,24 @@ export function ordered_projected_value_at(
   return current;
 }
 
+/** Traverse a qualified path while distinguishing absence from an incompatible carrier. */
+export function checked_projected_value_at<Invalid>(value: OrderedProjectedValue | undefined, path: OrderedProjectedPath,
+  invalid: (part: string | number) => Invalid, charge?: (work: number) => void): OrderedProjectedValue | Invalid | undefined {
+  for (const part of path) {
+    if (value === undefined) return;
+    if (typeof part === "number") {
+      if (!Array.isArray(value)) return invalid(part);
+      charge?.(1);
+      value = Number.isInteger(part) && part >= 0 && part < value.length ? value[part] : undefined;
+    } else {
+      if (!is_ordered_projected_object(value)) return invalid(part);
+      charge?.(1 + value.entries.length * (part.length + 1));
+      value = object_entry_value(value, part);
+    }
+  }
+  return value;
+}
+
 /** Set one resolved endpoint, retaining object position or appending a new key. */
 export function ordered_projected_value_set(
   root: OrderedProjectedValue,
