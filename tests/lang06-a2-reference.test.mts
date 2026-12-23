@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Hson, hsonLiveMap } from "../src/index.js";
+import { Hson, hsonLiveMap, hsonTransform } from "../src/index.js";
 import { scan_part_reference, whole_part_reference } from "../src/internal/part-placeholder.js";
 import { parse_authored_query } from "../src/internal/authored-queries.js";
 import { read_executable_application } from "../src/internal/executable-application.js";
@@ -46,6 +46,42 @@ test("quoted incoming shorthand is text, and an iterator cannot execute it", () 
   assert.match(map.doc.must("page").render(), /<p>%index<\/p>/);
   assert.throws(() => Hson.part`<section hson:part arr:rows=%rows <p for:item="^rows"/>/>`, /reference/i);
   assert.doesNotThrow(() => Hson.part`<section hson:part arr:rows=%rows <p for:item="^{rows}"/>/>`);
+});
+
+test("Part shorthand preserves normalized identities and survives producer and iterator reconstruction", () => {
+  const bare = '<ul hson:part arr:rows=%rows <li for:item=^rows "^{item}"/>/>';
+  const braced = '<ul hson:part arr:rows=%{rows} <li for:item=^{rows} "^{item}"/>/>';
+  const a = hsonTransform.fromHson(bare), b = hsonTransform.fromHson(braced);
+  assert.deepEqual(a.toNode(), b.toNode());
+  const source = Object.freeze(Object.assign([bare], {raw: Object.freeze([bare])}));
+  const produced = Hson.part(source);
+  const reconstructions = [produced.document, hsonTransform.fromNode(a.toNode()).toHson().noBreak().serialize(),
+    hsonTransform.fromJson(a.toJson().serialize()).toHson().noBreak().serialize()];
+  for (const document of reconstructions) {
+    const strings = Object.freeze(Object.assign([document], {raw: Object.freeze([document])}));
+    const map = hsonLiveMap.create({ui: {parts: {part: Hson.part(strings)}},
+      page: {document: '<hson-part lib:at=ui/part :rows:arr={«"one", "two"»}/>'}});
+    assert.match(map.doc.must("page").render(), /<li>one<\/li><li>two<\/li>/);
+  }
+  const literal = Hson.part`<p hson:part str:value="%rows" "^{value}"/>`;
+  assert.match(literal.document, /"%rows"/);
+});
+
+test("an inferred outgoing reference survives normalized node and JSON reconstruction", () => {
+  const bare = '<section hson:part str:title=%title <hson-part lib:at=child :value=^title/>/>';
+  const braced = '<section hson:part str:title=%{title} <hson-part lib:at=child :value=^{title}/>/>';
+  const source = hsonTransform.fromHson(bare);
+  assert.deepEqual(source.toNode(), hsonTransform.fromHson(braced).toNode());
+  for (const reconstructed of [hsonTransform.fromNode(source.toNode()), hsonTransform.fromJson(source.toJson().serialize())]) {
+    const output = reconstructed.toHson().noBreak().serialize();
+    const strings = Object.freeze(Object.assign([output], {raw: Object.freeze([output])}));
+    const parent = Hson.part(strings), child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
+    const map = hsonLiveMap.create({ui: {parts: {parent, child}},
+      page: {document: '<hson-part lib:at=ui/parent :title:str="Ready"/>'}});
+    assert.match(map.doc.must("page").render(), /<p>Ready<\/p>/);
+  }
+  const literal = hsonTransform.fromHson('<hson-part :value="^title"/>');
+  assert.match(hsonTransform.fromNode(literal.toNode()).toHson().noBreak().serialize(), /:value="\^title"/);
 });
 
 test("bare native attributes resolve references, while quoted structured text stays literal", () => {

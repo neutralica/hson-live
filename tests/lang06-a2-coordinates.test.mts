@@ -55,7 +55,7 @@ test("dynamic coordinates survive node and portable JSON reconstruction", () => 
     const original = hsonTransform.fromHson(authored);
     for (const reconstructed of [hsonTransform.fromNode(original.toNode()), hsonTransform.fromJson(original.toJson().serialize())]) {
       const source = reconstructed.toHson().noBreak().serialize();
-      assert.match(source, /lib:at=(?:\^target|components\/\^\{member\}|\^member)/, source);
+      assert.match(source, /lib:at=(?:\^(?:target|\{target\}|member|\{member\})|components\/\^\{member\})/, source);
       const strings = Object.freeze(Object.assign([source], {raw: Object.freeze([source])}));
       const map = hsonLiveMap.create({components: {parts: {subtitle, parent: Hson.part(strings)}},
         page: {document: '<hson-part lib:at=components/parent/>'}});

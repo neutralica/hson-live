@@ -1,5 +1,5 @@
 import { decode_header_value } from "../utils/hson-utils/decode-header-value.js";
-import { part_argument_name } from "../../../internal/part-placeholder.js";
+import { part_argument_name, part_reference_text, whole_part_reference } from "../../../internal/part-placeholder.js";
 import { decode_part_string_sigils, record_part_bare_operands, record_part_css_associations, record_part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { is_event_attachment_attribute, record_event_attachments } from "../../../core/authored-event-names.js";
 // Shared Hson token assembly; receiving-context attribute decoding is supplied by the caller.
@@ -178,7 +178,7 @@ export function assemble_hson_tokens(
         provenance?.bindScalar(node, token);
         return node;
     }
-    function readTag(): { node: HsonNode; closeKind: CloseKind; open: TokenOpen } {
+    function readTag(enclosingPart = false): { node: HsonNode; closeKind: CloseKind; open: TokenOpen } {
         // NOTE: _take() returning any is sketchy; narrow immediately.
         const tok = _take();
         if (!isTokenOpen(tok)) {
@@ -199,6 +199,14 @@ export function assemble_hson_tokens(
             const canonical = `^{${name.slice(1)}}`;
             attrs[canonical] = canonical;
             delete attrs[name];
+        }
+        const inPart = enclosingPart || Object.hasOwn(attrs, "hson:part");
+        if (inPart || open.tag.toLowerCase() === "hson-part") for (const attr of open.rawAttrs) {
+            if (attr.value?.quoted !== false || attr.value.direct === true || !/^[%^](?!\{)/.test(attr.value.text)) continue;
+            const reference = whole_part_reference(attr.value.text);
+            if (reference === undefined) continue;
+            const name = open.tag.toLowerCase() === "hson-part" && attr.name === "lib:at" ? "at" : attr.name;
+            if (typeof attrs[name] === "string") attrs[name] = part_reference_text(reference);
         }
         const node = CREATE_NODE({ $_tag: open.tag, $_meta: meta });
         const properties = new Map(open.rawAttrs.filter(attr => attr.partCss).map(({name, value}) =>
@@ -267,14 +275,14 @@ export function assemble_hson_tokens(
 
             //  nested array
             if (isTokenArrOpen(t)) {
-                kids.push(readArray());
+                kids.push(readArray(inPart));
                 sawNestedArray = true;
                 continue;
             }
 
             //  nested tag
             if (isTokenOpen(t)) {
-                const child = readTag();
+                const child = readTag(inPart);
                 kids.push(child.node);
                 if (!EVERY_VSN.includes(child.node.$_tag)) {
                     ordinaryChildClosers.push({
@@ -417,7 +425,7 @@ export function assemble_hson_tokens(
 
     /* parse an array starting at ARRAY_OPEN */
 
-    function readArray(): HsonNode {
+    function readArray(enclosingPart = false): HsonNode {
         const arrOpen = _take();
         if (!arrOpen || arrOpen.kind !== TOKEN_KIND.ARR_OPEN) {
             _throw_transform_err(`expected ARR_OPEN, got ${arrOpen?.kind ?? "eof"}`, "parse_tokens");
@@ -448,7 +456,7 @@ export function assemble_hson_tokens(
                 childNode = parsedLeaf(tt); // ← was: nodes.push(...); continue;
 
             } else if (t.kind === TOKEN_KIND.OPEN) {
-                const child = readTag();
+                const child = readTag(enclosingPart);
                 if (child.closeKind === CLOSE_KIND.elem) {
                     _throw_transform_err(
                         `_hson_arr cannot contain an element-mode value at ${child.open.pos.line}:${child.open.pos.col}; arrays cannot cross object/element structural modes`,
@@ -460,7 +468,7 @@ export function assemble_hson_tokens(
                 }
                 childNode = child.node;
             } else if (t.kind === TOKEN_KIND.ARR_OPEN) {
-                childNode = readArray();
+                childNode = readArray(enclosingPart);
             } else if (t.kind === TOKEN_KIND.INTERPOLATION_SLOT) {
                 _take();
                 const content = slotNodes(t);

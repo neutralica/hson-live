@@ -4,7 +4,7 @@ import type { HsonNode } from "../../core/types.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { PartDefinitionAnalysis } from "../part-definition.js";
 import type { PartLocalDeclaration, PartReferenceUse } from "../part-definition-validation.js";
-import { is_part_iterator_attribute, is_part_receiving_attribute, PART_DECLARATION, PART_OPTIONAL, scan_part_reference, type PartReference } from "../part-placeholder.js";
+import { is_part_iterator_attribute, is_part_receiving_attribute, PART_DECLARATION, PART_OPTIONAL, part_reference_text, scan_part_reference, type PartReference } from "../part-placeholder.js";
 import { HsonSourceProvenanceBuilder, type HsonSourceProvenance, type HsonSourceRange } from "../hson-source-provenance/hson-source-provenance.js";
 import { authored_outgoing_fields } from "./event-fields.js";
 import { maintained_source_use } from "./maintained-source.js";
@@ -182,8 +182,9 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
       const where = range(node, attribute, structural ? "name" : "value");
       let value = structural ? attribute : attribute === undefined ? node.$_content[0] : node.$_attrs?.[attribute];
       if (where === undefined || typeof value !== "string") return undefined;
-      const authored = structural ? scan_part_reference(source.slice(where.start, where.end), 0) : undefined;
-      const projected = authored !== undefined && authored.end === where.end - where.start ? authored : parsed;
+      const authored = scan_part_reference(source.slice(where.start, where.end), 0);
+      const projected = authored !== undefined && authored.end === where.end - where.start
+        && (structural || value === part_reference_text(authored)) ? authored : parsed;
       if (authored !== undefined && projected === authored) value = source.slice(where.start, where.end);
       if (!valueBoundaries.has(where)) valueBoundaries.set(where, part_value_boundaries(source, where, value));
       const boundaries = valueBoundaries.get(where);
