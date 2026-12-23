@@ -25,7 +25,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
   const memberSource = facts.batches.some(batch => batch.eligible && batch.libraries.some(library => library.family === "parts"
     && library.members.some(member => member.documents.includes(document))));
   const declaredPart = document.partDeclarations.some(declaration => declaration.root && declaration.issue === undefined);
-  const partHeader = memberSource || declaredPart;
+  const partHeader = memberSource || element.part && declaredPart;
   const lexicalPart = memberSource || declaredPart && document.lexicalScopes.length > 0;
   const bindingsAt = (position: number): readonly PartLocalSource[] => part_source_bindings_at(document.lexicalScopes, position) ?? document.receivingDeclarations;
   const visible = bindingsAt(offset);

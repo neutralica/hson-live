@@ -83,7 +83,7 @@ export type HsonGrammarCheckpoint = Readonly<{
   /** Authored data observed by the scanner; interpolation values remain unknown. */
   dataFacts?: readonly HsonEditorDataFact[];
   /** Scanner-owned header observation, including attributes after the cursor. */
-  element?: Readonly<{ tag: string; start: number; attributes: readonly RawAttr[]; contentTags: readonly string[] }>;
+  element?: Readonly<{ tag: string; start: number; attributes: readonly RawAttr[]; contentTags: readonly string[]; part: boolean }>;
   attribute?: string;
   /** Lexical observation only; consumers establish semantic Part placement. */
   parameter?: Readonly<{ complete: boolean; prefix: string; namespace: "incoming" | "local"; optional?: true; structural?: boolean; rawAttribute?: RawAttr }>;
@@ -2374,7 +2374,10 @@ export class HsonScanner {
     const enclosingPart = this.governedPart;
     const enclosingBlocked = this.blockedPartContent;
     let declaresPart = partHead;
-    if (this.editorCheckpoint !== undefined) this.editorElement = { tag, start: openPos.index, attributes: attrs, contentTags: [...previousElement?.contentTags ?? [], tag] };
+    if (this.editorCheckpoint !== undefined) this.editorElement = {
+      tag, start: openPos.index, attributes: attrs, contentTags: [...previousElement?.contentTags ?? [], tag],
+      part: previousElement?.part ?? partHead,
+    };
     const attrDeclarations = new Map<string, Position>();
     const shorthandDeclarations = new Map<string, RawAttr>();
     let quid: { value: string; start: Position; end: Position } | undefined;

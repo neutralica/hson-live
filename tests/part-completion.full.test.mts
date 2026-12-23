@@ -112,6 +112,10 @@ check("standalone Parts complete their grammar without inventing a Library owner
   assert.deepEqual(complete(imports + 'export const page = Hson.document`<p part:op|/>`;').labels, []);
   assert.deepEqual(complete(premise + '<hson:part:p <span nu|/>/>`;').labels, []);
   assert.deepEqual(complete(premise + '<hson:part:p <hson-part lib:at=child ti|/>/>`;').labels, []);
+  for (const sibling of ['<p part:op|/>', '<p nu|/>', '<main <span part:op|/>/>']) {
+    assert.deepEqual(complete(authored('<hson:part:p/> ' + sibling, '')).labels, []);
+  }
+  assert.deepEqual(complete(premise + '<hson:part:p/> <p part:op|`;').labels, []);
 });
 
 check("contextual argument completion follows each proven enclosing Parts Library", () => {
