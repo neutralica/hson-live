@@ -113,11 +113,14 @@ export async function run() {
   const padText = pad.document.getText();
   assert.match(padText, /<hson:query/);
   assert.ok(!padText.includes("import "));
-  const offset = padText.lastIndexOf("<hson:");
-  assert.ok(offset >= 0);
+  const probe = "\n<hson:qu>";
+  assert.ok(await pad.edit(edit => edit.insert(pad.document.positionAt(padText.length), probe)));
   const candidates = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider",
-    pad.document.uri, pad.document.positionAt(offset + 5));
-  assert.ok(candidates?.items.length, "Local Scratchpad declaration completion is available");
+    pad.document.uri, pad.document.positionAt(padText.length + probe.length - 1));
+  assert.ok(candidates?.items.some(item => item.label === "hson:query"), "Local Scratchpad declaration completion is available");
+  assert.ok(await pad.edit(edit => edit.delete(new vscode.Range(pad.document.positionAt(padText.length),
+    pad.document.positionAt(padText.length + probe.length)))));
+  assert.equal(pad.document.getText(), padText);
   if (restricted) {
     await noWorkspaceProcesses();
     const scratch = await vscode.window.showTextDocument(pad.document, { viewColumn: pad.viewColumn, preserveFocus: false, preview: false });
