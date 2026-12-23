@@ -352,6 +352,7 @@ export function read_part_definition_bindings(root: HsonNode, report?: (issue: P
       if ("initialization" in local) {
         const {initializer} = local.initialization;
         if ("literal" in initializer) { /* Literals introduce no dependency. */ }
+        else if ("lexicalFallback" in initializer) observe(initializer.lexicalFallback.reference, node, "value", undefined, attribute);
         else if ("interpolation" in initializer) {
           for (const reference of initializer.references) {
             if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);

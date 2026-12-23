@@ -236,6 +236,8 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       const value = initializer.initializer;
       if ("literal" in value) {
         proof = literal_presence(value.literal, path, initializer.location);
+      } else if ("lexicalFallback" in value) {
+        proof = UNKNOWN;
       } else if ("interpolation" in value) {
         proof = UNKNOWN;
       } else if ("namespace" in value) {

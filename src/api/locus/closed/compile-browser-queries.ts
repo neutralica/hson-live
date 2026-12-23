@@ -186,6 +186,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
         return typeof value === "object" && "assertion" in value && value.qualifier === operand.qualifier && value.optional === operand.optional ? value
           : {assertion: value, qualifier: operand.qualifier, ...(operand.optional ? {optional: true} : {})};
       }
+      case "fallback": return {or: [lower(operand.operand), emit_ordered_json(operand.value)]};
       case "interpolate": {
         let start = 0;
         const interpolate = operand.slots.flatMap(slot => {

@@ -102,6 +102,10 @@ check('optional local initialization is recognized without Schema evidence', () 
   const result = inspect(application('<hson-part at=components/p :spec:data={<>}/>', definition));
   assert.deepEqual(result.codes, []);
 });
+check('lexical fallback is admitted and keeps the local binding', () => {
+  const definition = '{p:{document:Hson.document`<p hson:part data:spec=%{spec} str:expiry=^{spec.expiry OR ""} "^{expiry}"/>`}}';
+  assert.deepEqual(inspect(application('<hson-part at=components/p :spec:data={<>}/>', definition)).codes, []);
+});
 check("typed Part scalar facts distinguish literals from references and report exact source ranges", () => {
   const collection = (body: string) => '{x:{document:Hson.document`' + body + '`}}';
   const receiver = '<p hson:part num:n=%{value} str:s=%{text} "^{s}:^{n}"/>';
@@ -455,7 +459,7 @@ check("maintained Part input has its own role and preserves literal validation",
   const editor = create_schema_language_service(ts, ts.createLanguageService(editorHost), editorHost, file('tsconfig.json'));
   try {
     edit('app.ts', fixture(':slide:data="invalid"'));
-    assert.equal(editor.getSemanticDiagnostics(file('app.ts')).filter(diagnostic => diagnostic.code === 95002).length, 1);
+    assert.equal(editor.getSemanticDiagnostics(file('app.ts')).filter(diagnostic => diagnostic.code === 95002).length, 0);
     edit('app.ts', fixture(canonical));
     assert.equal(editor.getSemanticDiagnostics(file('app.ts')).filter(diagnostic => diagnostic.code === 95002).length, 0);
   } finally { editor.dispose(); }

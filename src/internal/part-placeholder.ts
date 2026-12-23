@@ -251,6 +251,45 @@ export function whole_part_reference(value: string): PartReference | undefined {
   return match?.end === value.length ? match : undefined;
 }
 
+/** A bounded lexical selection with the established absence-fallback operand.
+ * Reference paths are read by the ordinary selector; fallback Data is read by
+ * the existing maintained-choice reader, never a second expression language. */
+export function scan_part_lexical_fallback(source: string, start = 0): Readonly<{
+  reference: PartReference; fallback: string | number | boolean | null; start: number; end: number;
+}> | undefined {
+  if (!source.startsWith("^{", start)) return undefined;
+  let quote = false, escaped = false, operator = -1;
+  const limit = Math.min(source.length, start + 8192);
+  for (let at = start + 2; at < limit; at++) {
+    const ch = source[at];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') quote = false;
+      continue;
+    }
+    if (ch === '"') { quote = true; continue; }
+    if (ch === "}") return undefined;
+    if (/[ \t\r\n]/.test(ch ?? "")) {
+      const tail = source.slice(at, limit).match(/^[ \t\r\n]+OR[ \t\r\n]+/);
+      if (tail !== null) { operator = at; break; }
+    }
+  }
+  if (operator < 0) return undefined;
+  const separator = source.slice(operator, limit).match(/^[ \t\r\n]+OR[ \t\r\n]+/)![0];
+  const head = source.slice(start, operator), reference = scan_part_reference(head + "}", 0);
+  if (reference?.namespace !== "local" || reference.end !== head.length + 1) return undefined;
+  const after = operator + separator.length, synthetic = "?{fallback OR " + source.slice(after, limit);
+  let choice: MaintainedChoice | undefined;
+  try { choice = read_maintained_choice(synthetic, 0); } catch { return undefined; }
+  const alternative = choice?.alternatives;
+  if (alternative?.length !== 1 || !("value" in alternative[0]!)) return undefined;
+  const fallback = alternative[0]!.value;
+  if (fallback !== null && typeof fallback !== "string" && typeof fallback !== "number" && typeof fallback !== "boolean") return undefined;
+  const end = after + choice!.end - "?{fallback OR ".length;
+  return {reference: {...reference, start, end: operator, optional: true}, fallback, start, end};
+}
+
 export function part_reference_text(reference: PartReference): string {
   return `${reference.namespace === "incoming" ? "%" : "^"}{${reference.reference}}`;
 }
@@ -300,11 +339,23 @@ export type PartLocalInitialization = Readonly<{
   name: string;
   kind: PartDataQualifier | PartScalarQualifier;
   initializer: MaintainedChoice | PartReference | ExecutableApplication | Readonly<{ literal: string | number | boolean }>
-    | Readonly<{ interpolation: string; references: readonly (PartReference | MaintainedChoice)[] }>;
+    | Readonly<{ interpolation: string; references: readonly (PartReference | MaintainedChoice)[] }>
+    | Readonly<{ lexicalFallback: NonNullable<ReturnType<typeof scan_part_lexical_fallback>> }>;
 }>;
 export type PartRootBinding = PartReceivingDeclaration | PartLocalInitialization;
 
 export function part_root_binding(raw: string, value: unknown, bare: boolean, literalSigils?: ReadonlySet<number>): PartRootBinding {
+  if (bare && typeof value === "string" && value.startsWith("^{")) {
+    const lexicalFallback = scan_part_lexical_fallback(value);
+    if (lexicalFallback !== undefined && lexicalFallback.end === value.length) {
+      const [prefix, name, extra] = raw.split(":"), kind = part_qualifier(prefix), fallback = lexicalFallback.fallback;
+      if (!is_part_scalar_qualifier(kind) || name === undefined || !is_part_parameter_name(name) || extra !== undefined
+        || (kind === "str" ? typeof fallback !== "string" : kind === "num" ? typeof fallback !== "number" || !Number.isFinite(fallback) : typeof fallback !== "boolean")) {
+        throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires a compatible fallback.`);
+      }
+      return {kind, name, initializer: {lexicalFallback}};
+    }
+  }
   if (bare && typeof value === "string" && (value.startsWith("?{") || value.startsWith("^{"))) {
     const [prefix, name, extra] = raw.split(":");
     const kind = part_qualifier(prefix);

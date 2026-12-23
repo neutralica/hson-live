@@ -5,6 +5,7 @@ import { scan_maintained_reference, scan_maintained_reference_head, type Authore
 import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, is_part_iterator_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, part_placeholder_matches, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { part_quoted_coordinate_issue } from "../../../internal/part-coordinates.js";
 import { reserved_part_attribute_issue } from "../../../internal/part-placeholder.js";
+import { scan_part_lexical_fallback } from "../../../internal/part-placeholder.js";
 import { admit_hson_number, HSON_NUMBER_LITERAL, read_bare_hson_scalar } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -164,6 +165,15 @@ function classifyAttributeOperand(source: string, start: number,
   { tag, name, framing = false, eventHeader = false, partExecutable = false, scalar, observation }:
   { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean; partExecutable?: boolean; scalar?: "num" | "bool"; observation?: ElementValueSource } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
+  if (source.startsWith("^{", start) && scan_part_reference(source, start) === undefined) {
+    const choice = scan_part_lexical_fallback(source, start);
+    if (choice !== undefined) {
+      const end = choice.end;
+      const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
+        || source.startsWith("//", end) || source[end] === '"' || source[end] === "<" || eventHeader && source[end] === ">";
+      if (boundary) return {kind: "reference", end};
+    }
+  }
   let maintained: ElementValueSource["maintained"];
   if (source[start] === "?") {
     if (tag === undefined || name !== undefined && is_part_maintained_operand(tag, name)) maintained = "receiving";

@@ -1560,6 +1560,28 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         /* browser-maintained:end */
         continue;
       }
+      if ("lexicalFallback" in initializer) {
+        const {reference, fallback} = initializer.lexicalFallback;
+        const binding = resolve_part_reference(reference, {...environment, locals: rootLocals});
+        if (binding.kind === "doc") throw new TypeError("Part fallback requires scalar Data.");
+        const value = binding.value === undefined ? fallback : binding.value;
+        let maintained: MaintainedPartValue | undefined;
+        if (binding.maintained !== undefined) {
+          const source = binding.maintained;
+          const operand = bound_part_value(binding.value, source);
+          if (operand === undefined) throw new TypeError("Unsupported maintained Part fallback operand.");
+          if (fallback === null) throw new TypeError("Part scalar fallback requires a compatible value.");
+          maintained = Object.assign((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => {
+            const current = source(read, occurrence);
+            return current === undefined ? fallback : current;
+          }, {bound: {kind: "fallback" as const, operand, value: fallback}});
+        }
+        rootLocals.set(local.name, asserted_part_binding(kind, value, maintained));
+        /* browser-maintained:start */
+        environment.localInputRoutes?.set(local.name, "opaque");
+        /* browser-maintained:end */
+        continue;
+      }
       if ("interpolation" in initializer) {
         const selected = initializer.references.map(reference => {
           if ("namespace" in reference) {
