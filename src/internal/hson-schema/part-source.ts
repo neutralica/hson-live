@@ -19,7 +19,7 @@ import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
 import { read_transform_error_details } from "../../core/errors.js";
 import { is_hson_bare_name_char } from "../../core/hson-name.js";
-import { part_coordinates } from "../part-coordinates.js";
+import { part_coordinates, part_quoted_coordinate_issue } from "../part-coordinates.js";
 import { analyze_part_definition, type PartDefinitionAnalysis } from "../part-definition.js";
 import { transform_part_parameter_strings, type PartEventAlternative, type PartEventEvidence, type PartMaintainedEventRead, type PartLocalDeclaration, type PartReferenceUse } from "../part-definition-validation.js";
 import type ts from "typescript";
@@ -163,6 +163,7 @@ export function part_source_coordinates(connector: PartConnectorSource, enclosin
   const libs = fields("lib"), ats = fields("at");
   if (libs.length > 1 || ats.length > 1 || libs.some(attr => attr.value === undefined) || ats.some(attr => attr.value === undefined)) return undefined;
   if (connector.attributes.some(attr => attr.name.startsWith("^{") || attr.name.startsWith("#{"))) return undefined;
+  if (ats[0]?.scalarIssue !== undefined) return {field: "at", issue: ats[0].scalarIssue};
   return part_coordinates(libs[0]?.value, ats[0]?.value, enclosingLibrary);
 }
 export type PartMaintainedEventSource = Readonly<{
@@ -1136,6 +1137,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               ? undefined : whole_maintained_choice(value, attr.value?.quoted === false);
             const structured = is_part_data_qualifier(kind) || kind === "doc";
             let scalarIssue: string | undefined, scalarLiteral: boolean | undefined;
+            if (attr.name === "at" && attr.value?.quoted === true && attr.value.direct !== true) {
+              scalarIssue = part_quoted_coordinate_issue(value, literalSigils);
+            }
             if (is_part_scalar_qualifier(kind) && attr.value?.direct !== true && maintainedReference === undefined) {
               try {
                 scalarLiteral = part_scalar_argument_operand(kind, value, literalSigils, attr.value?.quoted === true).kind === "literal";

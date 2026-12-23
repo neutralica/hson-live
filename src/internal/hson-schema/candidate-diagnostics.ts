@@ -452,7 +452,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
     }
     if (!isDefinition) for (const connector of document.connectors) for (const attribute of connector.attributes) {
-      if (attribute.scalarIssue !== undefined && attribute.valueLocation !== undefined) {
+      if (attribute.name !== "at" && attribute.scalarIssue !== undefined && attribute.valueLocation !== undefined) {
         report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", attribute.scalarIssue);
       }
     }

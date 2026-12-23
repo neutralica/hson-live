@@ -212,7 +212,8 @@ export function assemble_hson_tokens(
         if (!isVSN && Object.keys(attrs).length) {
             node.$_attrs = attrs;
             record_part_bare_operands(attrs, new Set(open.rawAttrs.filter(attr => attr.value?.quoted === false
-                && (attr.value.scalar || /^(?:[?^%]\{|\{)/.test(attr.value.text))).map(attr => attr.name)));
+                && (attr.value.scalar || /^(?:[?^%]\{|\{)/.test(attr.value.text)
+                    || open.tag.toLowerCase() === "hson-part" && (attr.name === "at" || attr.name === "lib"))).map(attr => attr.name)));
             for (const attr of open.rawAttrs) {
                 if (!attr.value?.quoted) continue;
                 const offsets = attr.value.literalSigils ?? (attr.value.direct && !attr.value.rawInterpolated

@@ -215,8 +215,8 @@ export async function parts_member_echo_cases() {
     const revision = parts.rev;
     assert.equal(projectedWrite(), Reflect.get(parts.at(["heading"]), "write")());
     assert.equal(localWrite(), Reflect.get(widgets.at(["heading"]), "write")());
-    assert.equal(projectedWrite(), Hson.document`<hson-part lib="components" at="heading"/>`);
-    assert.equal(localWrite(), Hson.document`<hson-part lib="widgets" at="heading"/>`);
+    assert.equal(projectedWrite(), Hson.document`<hson-part lib=components at=heading/>`);
+    assert.equal(localWrite(), Hson.document`<hson-part lib=widgets at=heading/>`);
     assert.equal(parts.rev, revision);
     assert.equal("write" in parts, false); assert.equal("write" in projected.at(["document"]), false);
     assert.equal(parts.source, "authority-projected"); assert.equal(widgets.source, "client-local");
@@ -235,7 +235,7 @@ export async function parts_member_echo_cases() {
     await until(() => parts.at(["expanded"]).snap() !== undefined);
     assert.deepEqual(changes, [heading]); stop();
     assert.deepEqual(projectedMust.snap(), heading); assert.deepEqual(localMust.snap(), heading);
-    assert.equal(projectedWrite(), Hson.document`<hson-part lib="components" at="heading"/>`);
+    assert.equal(projectedWrite(), Hson.document`<hson-part lib=components at=heading/>`);
     await session.update({ libraries: ["widgets"] });
     await until(() => echo.parts("components") === undefined);
     assert.throws(projectedWrite);
@@ -249,7 +249,7 @@ export async function parts_member_echo_cases() {
     assert.throws(projectedWrite);
     assert.throws(() => projectedObject.toObject(), /another map authority/);
     assert.equal(echo.parts.must("components").at(["heading"]).asObject()!.object.getKey("document"), heading.document);
-    assert.equal(Reflect.get(echo.parts.must("components").at(["heading"]), "write")(), Hson.document`<hson-part lib="components" at="heading"/>`);
+    assert.equal(Reflect.get(echo.parts.must("components").at(["heading"]), "write")(), Hson.document`<hson-part lib=components at=heading/>`);
     assert.deepEqual(Reflect.get(echo.parts.must("components"), "heading").snap(), heading);
     assert.throws(documentMust.snap); assert.throws(fragmentMust.hson);
     assert.throws(() => projected.snap()); assert.throws(projectedMust.snap); assert.throws(projectedMust.hson); assert.throws(() => Reflect.get(parts, "heading"));

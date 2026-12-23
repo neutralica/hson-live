@@ -42,7 +42,7 @@ The private structural traversal remains the construction mechanism. Native HTML
 `<template>` keeps its existing semantics.
 
 Select a Part with separate `lib="components" at="panel"` coordinates or qualified
-`at="components/panel"`. Qualified `at` requires exactly one slash and nonempty halves;
+`at=components/panel`. Qualified `at` requires exactly one slash and nonempty halves;
 it cannot be combined with `lib`. Nested unqualified connectors may omit `lib` to
 retain their enclosing collection. Separate coordinates support an empty member key.
 Static selectors may be unquoted; mixed literal/reference selectors such as

@@ -201,6 +201,7 @@ function emitAttrsAndMeta(
       && !/^[?^%]/.test(value);
     return part_bare_operand(node.$_attrs, key)
       && typeof value === "string" && (bareScalar || authored && (value.startsWith("?{")
+        || connector && (key === "at" || key === "lib")
         || local(key) && value.startsWith("^{")
         || is_part_maintained_attribute(node.$_tag, key) && (value.startsWith("^{") || value.startsWith("%{"))
         || argument !== undefined))

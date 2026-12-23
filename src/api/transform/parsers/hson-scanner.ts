@@ -3,6 +3,7 @@ import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { decode_header_value } from "../utils/hson-utils/decode-header-value.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, is_part_iterator_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, part_placeholder_matches, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { part_quoted_coordinate_issue } from "../../../internal/part-coordinates.js";
 import { admit_hson_number, HSON_NUMBER_LITERAL, read_bare_hson_scalar } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -3094,6 +3095,11 @@ class HsonScanner {
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true as const } : {}) }),
         ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
       if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.collector?.elementHeader === undefined) {
+        if (tag.toLowerCase() === "hson-part" && name === "at" && direct === undefined) {
+          const issue = part_quoted_coordinate_issue(decode_header_value(attr.value), literalSigils ?? decode_part_string_sigils(text));
+          if (issue !== undefined) this.fail(issue, valueStart, "HSON_PART_COORDINATES_INVALID",
+            [{ role: "value-end", pos: this.position() }]);
+        }
         if (kind === "num" || kind === "bool") {
           this.fail(scalarOperandMessage(kind), valueStart, "HSON_PART_ARGUMENT_INVALID",
             [{ role: "value-end", pos: this.position() }]);

@@ -42,6 +42,8 @@ export function write_part_invocation(library: string, member: string, input: re
   const bare = new Set<string>();
   attrs.lib = library;
   attrs.at = member;
+  bare.add("lib");
+  bare.add("at");
   if (input.length !== 0) {
     const record = input[0];
     if (typeof record !== "object" || record === null || Array.isArray(record)
