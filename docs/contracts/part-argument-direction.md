@@ -22,7 +22,7 @@ A connector supplies named arguments with `:parameter:type=value`.
 
 The leading colon marks outgoing direction. The header selects a receiving parameter and introduces no local in the caller. Numeric dot segments select array elements. Use a double-quoted dot segment for an exact key such as `^{slide."0"}`.
 
-Use `data` for any admitted Data, `obj` for an object, and `arr` for an array. Use `doc` for Document content. Authored structured literal attributes transport serialized source. Programmatic `.write({ incomingBlocks, incomingNav })` accepts the existing argument record. A JavaScript string supplied as Data stays a string. Use `Hson.data.fromSource()` for explicit source ingestion.
+Use `data` for any admitted Data, `obj` for an object, and `arr` for an array. Use `doc` for Document content. Use a braced HSON Data operand such as `:blocks:arr={«»}` or a bare reference such as `:blocks:arr=^{blocks}`. Quoted text supplies a string value, including when the text happens to contain serialized JSON. A Document or Part template can insert explicit HSON Data source as a whole braced operand with `:blocks:arr={${blocks.toHson()}}`. Programmatic `.write({ incomingBlocks, incomingNav })` accepts the existing argument record. A JavaScript string supplied as Data stays a string. Use `Hson.data.fromSource()` for explicit source ingestion.
 
 Bare `for:` and `per:` still establish iterators. `for:data=^{blocks}` assigns the array-item alias `data`. A named argument has its own direction marker, as in `:for:arr=^{blocks}`. Bare `lib` and `at` keep their connector coordinate roles. Ordinary attributes and receiving declarations retain their contextual meaning.
 

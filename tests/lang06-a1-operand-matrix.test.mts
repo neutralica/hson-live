@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Hson, hsonLiveMap } from "../src/index.js";
+import { Hson, hsonLiveMap, hsonTransform } from "../src/index.js";
 import { observe_element_header } from "../src/api/transform/parsers/tokenize-hson.js";
 import { authored_event_args, parse_named_document_event } from "../src/internal/authored-events.js";
 import { observe_authored_query, parse_authored_query } from "../src/internal/authored-queries.js";
+import { is_Node } from "../src/core/node-guards.js";
+import { part_bare_operand, part_literal_sigils } from "../src/internal/part-scalar-source.js";
 import { ordered_projected_array, ordered_projected_object } from "../src/core/ordered-projected-value.js";
 
 function authored<T>(tag: (strings: TemplateStringsArray) => T, source: string): T {
@@ -104,4 +106,25 @@ test("Schema constraints and native attributes keep their destination-specific a
   assert.doesNotThrow(() => Hson.document`<span at="ui/part" author:flag/>`);
   assert.throws(() => Hson.document`<span part: optional/>`, /metadata/);
   assert.doesNotThrow(() => Hson.part`<span hson:part str:unused="ok" part:optional/>`);
+});
+
+test("same-runtime source observations retain value-bound operand intent", () => {
+  const transform = hsonTransform.fromHson(String.raw`<hson-part at=ui/item :value:str="\u005e{old}"/>`);
+  const connector = transform.toNode().$_content[0];
+  assert.ok(is_Node(connector) && connector.$_attrs !== undefined);
+  assert.equal(part_bare_operand(connector.$_attrs, "at"), true);
+  assert.deepEqual([...part_literal_sigils(connector.$_attrs, ":value:str") ?? []], [0]);
+  connector.$_attrs.at = "ui/other";
+  connector.$_attrs[":value:str"] = "^{new}";
+  assert.equal(part_bare_operand(connector.$_attrs, "at"), false);
+  assert.equal(part_literal_sigils(connector.$_attrs, ":value:str"), undefined);
+  const wording = hsonTransform.fromHson(String.raw`<p "\u005e{old}"/>`).toNode().$_content[0];
+  assert.ok(is_Node(wording));
+  const content = wording.$_content[0];
+  assert.ok(is_Node(content));
+  const leaf = content.$_content[0];
+  assert.ok(is_Node(leaf));
+  assert.deepEqual([...part_literal_sigils(leaf, "") ?? []], [0]);
+  leaf.$_content[0] = "^{new}";
+  assert.equal(part_literal_sigils(leaf, ""), undefined);
 });

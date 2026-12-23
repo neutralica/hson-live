@@ -66,7 +66,7 @@ export function optional_subject_definitions(present: boolean): LiveMapInput {
   return { parts: { parts: { optional: styled_part(
     '<section hson:part data:d="%{payload}" <b @:label part:optional id="optional-label" "^{d.label}"/> <p id="optional-neighbor" class="neighbor"/>/>',
     { color: 'navy', '@:label': { color: 'red' }, '& > .neighbor': { color: 'green' } },
-  ) } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="optional" :payload:data="${payload}"/> <p id="optional-outside" class="neighbor"/>/>/>` } };
+  ) } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="optional" :payload:data={${payload}}/> <p id="optional-outside" class="neighbor"/>/>/>` } };
 }
 /** Browser scoping oracles use structured authoring; raw text has separate isolation oracles. */
 export function selector_definitions(): LiveMapInput {
@@ -106,7 +106,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
     }},page:{document:'<main <i/>/>'}});
     const p=page(map), initial=p.root(), target={kind:'path' as const,path:path([0,0,1,0,0,0])};
     const connector=(name:string,payload='<>')=>{
-      const node=hsonTransform.fromHson(`<hson-part lib="parts" at="${name}" :payload:data="${payload}"/>`).toNode().$_content[0];
+      const node=hsonTransform.fromHson(`<hson-part lib="parts" at="${name}" :payload:data={${payload}}/>`).toNode().$_content[0];
       if(!is_Node(node))throw Error('connector'); return node;
     };
     p.document.content.insert(target,1,connector('optional','<title 0>'));

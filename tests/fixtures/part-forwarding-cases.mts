@@ -19,14 +19,14 @@ export function forwarding_fixture({ shape = forwarding_shape, value = forwardin
   return 'import {Hson,hsonLiveMap as maps,type HsonDataValue} from "hson-live";\ndeclare const dynamic:any;\n'
     + 'const S=Hson.schema`<hson:schema:data <root ' + shape + '>>`;\nconst input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'
     + 'const A=Hson.document`' + intermediate + '`;\nconst B=Hson.document`' + body + '`;\n'
-    + 'const page=Hson.document`<hson-part at=components/A :incoming:data="${input.toHson()}"/>`;\n'
+    + 'const page=Hson.document`<hson-part at=components/A :incoming:data={${input.toHson()}}/>`;\n'
     + 'const map=maps.create({components:{parts:{A:{document:A},B:{document:B}}},page:{document:page}});';
 }
 
 /** Same immutable definitions and receiving interfaces, with detached TS roots. */
 export function write_fixture(options: Parameters<typeof forwarding_fixture>[0] = {}, calls = 'map.parts.components.A.write({incoming:input});'): string {
   return forwarding_fixture(options)
-    .replace('const page=Hson.document`<hson-part at=components/A :incoming:data="${input.toHson()}"/>`;\n', '')
+    .replace('const page=Hson.document`<hson-part at=components/A :incoming:data={${input.toHson()}}/>`;\n', '')
     .replace(',page:{document:page}', '') + '\n' + calls;
 }
 
@@ -37,10 +37,10 @@ export function run_forwarding_editor_cases(): void {
   const body = markedBody.replace('|', '');
   const directSource = forwarding_fixture({ forward: '^{outer.nested}', body })
     .replace('const page=', 'const T=Hson.schema`<hson:schema:data <root <\'nested\' <\'title\' <boolean> \'kind\' "heading">>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<nested <title true kind "heading">>`;const page=')
-    .replace('<hson-part at=components/A :incoming:data="${input.toHson()}"/>', '<main <hson-part at=components/A :incoming:data="${input.toHson()}"/> <hson-part at=components/A :incoming:data="${other.toHson()}"/>/>')
+    .replace('<hson-part at=components/A :incoming:data={${input.toHson()}}/>', '<main <hson-part at=components/A :incoming:data={${input.toHson()}}/> <hson-part at=components/A :incoming:data={${other.toHson()}}/>/>')
     .replace('B:{document:B}', 'B:{document:B},quote:{document:"<p hson:part/>"},heading:{document:"<h1 hson:part/>"}');
   try { for (const source of [directSource, directSource
-    .replace('<main <hson-part at=components/A :incoming:data="${input.toHson()}"/> <hson-part at=components/A :incoming:data="${other.toHson()}"/>/>', '<main/>')
+    .replace('<main <hson-part at=components/A :incoming:data={${input.toHson()}}/> <hson-part at=components/A :incoming:data={${other.toHson()}}/>/>', '<main/>')
     + '\nmap.parts.components.A.write({incoming:input});\nmap.parts.components.A.write({incoming:other});']) {
     writeFileSync(join(directory, 'package.json'), '{"type":"module"}'); writeFileSync(file, source);
     const program = ts.createProgram([file], { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ESNext,

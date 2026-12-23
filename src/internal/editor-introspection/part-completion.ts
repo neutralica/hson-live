@@ -1,5 +1,5 @@
 import { decode_part_string_sigils } from "../part-scalar-source.js";
-import { part_scalar_source_possible } from "../part-scalar.js";
+import { part_data_shape_matches, part_scalar_source_possible } from "../part-scalar.js";
 import { part_coordinates } from "../part-coordinates.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
@@ -120,10 +120,17 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
                 + ":\n" + contexts.map(caller => part_data_context_description(caller, selectors)).join("\n"));
             }
           }
-          const source = argument === undefined || !("dynamicValue" in argument || "value" in argument) ? undefined : part_serialized_argument(argument);
-          if (source === undefined) continue;
-          try { for (const path of data_paths(project_ordered_data(argument !== undefined && "quotedData" in argument && argument.quotedData ? source : admit_data_source(source), origin.path), declaration.name)) add(path, 0, false); }
-          catch { /* Invalid or dynamic inputs provide no shape evidence. */ }
+          if (argument === undefined || !("dynamicValue" in argument || "value" in argument)) continue;
+          const kind = part_argument_name(argument.name)?.kind;
+          if (!is_part_data_qualifier(kind)) continue;
+          const construction = argument.construction;
+          try {
+            const source = part_serialized_argument(argument);
+            const value = construction?.slots.length === 0 ? construction.shape
+              : source === undefined ? undefined : argument.quotedData ? source : admit_data_source(source);
+            if (value === undefined || !part_data_shape_matches(kind, value)) continue;
+            for (const path of data_paths(project_ordered_data(value, origin.path), declaration.name)) add(path, 0, false);
+          } catch { /* Invalid or dynamic inputs provide no shape evidence. */ }
         }
       }
       if (!checkpoint.parameter.structural) for (const parameter of document.parameterSpellings) for (const use of parameter.uses) {

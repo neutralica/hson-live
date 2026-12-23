@@ -1469,17 +1469,21 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   const value = select(binding.value);
   if (!is_part_data_qualifier(binding.kind)) return binding;
   if (reference.path.length === 0) return binding;
+  // An absent optional base is qualified absence. A missing child of a
+  // present base is still subject to the consuming position's contract.
+  const projected = {...binding, kind: "data" as const, value, optionalAbsence:
+    reference.optional || binding.optionalAbsence && (value !== undefined || binding.value === undefined) ? true as const : undefined};
   const maintained = binding.maintained;
   const bound: PartOperand | undefined = maintained?.bound === undefined ? undefined
     : {kind: "project", operand: maintained.bound, reference, optional: allowAbsent || reference.optional,
       ...(!allowAbsent && !reference.optional && binding.optionalAbsence ? {optionalBase: true as const} : {})};
   if (maintained?.partResult !== undefined && reference.path.length !== 0) {
     const partResult = {...maintained.partResult, path: [...maintained.partResult.path, ...reference.path]};
-    return {...binding, kind: "data", value, maintained: Object.assign((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => select(maintained(read, occurrence)), {partResult, bound})};
+    return {...projected, maintained: Object.assign((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => select(maintained(read, occurrence)), {partResult, bound})};
   }
   /* browser-maintained:start */
   if (binding.origin !== undefined && reference.path.length !== 0) {
-    return { ...binding, kind: "data", value, origin: { ...binding.origin, path: [...binding.origin.path, ...reference.path] } };
+    return { ...projected, origin: { ...binding.origin, path: [...binding.origin.path, ...reference.path] } };
   }
   if (maintained?.direct !== undefined && maintained.direct.reference.alternatives === undefined) {
     if (reference.path.length === 0) return binding;
@@ -1488,7 +1492,7 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
     const qualified = binding.kind === "data"
       || (binding.kind === "obj" ? typeof first === "string" : typeof first === "number");
     if (qualified) {
-      return { ...binding, kind: "data", value, maintained: Object.assign(
+      return { ...projected, maintained: Object.assign(
         (read: ReadMaintainedValue, occurrence?: ReadPartEvent) => select(maintained(read, occurrence)),
         { events: maintained.events, bound, direct: {
           reference: { ...direct.reference, path: [...direct.reference.path, ...reference.path] },
@@ -1498,7 +1502,7 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
     }
   }
   /* browser-maintained:end */
-  return { ...binding, kind: reference.path.length === 0 ? binding.kind : "data", value, ...(maintained === undefined ? {} : { maintained: Object.assign((read: ReadMaintainedValue, occurrence?: ReadPartEvent) =>
+  return { ...projected, ...(maintained === undefined ? {} : { maintained: Object.assign((read: ReadMaintainedValue, occurrence?: ReadPartEvent) =>
     select(maintained(read, occurrence)), {events: maintained.events, bound}) }) };
 }
 

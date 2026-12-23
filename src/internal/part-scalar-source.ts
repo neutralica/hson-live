@@ -3,7 +3,7 @@ import { scan_part_reference } from "./part-placeholder.js";
 
 /** Escaped sigils in :str operands are literal text. Keep source evidence
  * outside the graph so the decoded attribute remains an ordinary string. */
-const literals = new WeakMap<object, ReadonlyMap<string, ReadonlySet<number>>>();
+const literals = new WeakMap<object, ReadonlyMap<string, Readonly<{value: unknown; offsets: ReadonlySet<number>}>>>();
 const bareOperands = new WeakMap<object, ReadonlyMap<string, unknown>>();
 
 export function record_part_bare_operands(attrs: object, operands: ReadonlySet<string>): void {
@@ -16,14 +16,22 @@ export function part_bare_operand(attrs: object | undefined, name: string): bool
   return evidence?.has(name) === true && Object.is(evidence.get(name), Object.getOwnPropertyDescriptor(attrs, name)?.value);
 }
 
-export function part_literal_sigils(attrs: object | undefined, name: string): ReadonlySet<number> | undefined {
-  return attrs === undefined ? undefined : literals.get(attrs)?.get(name);
+function authored_operand_value(owner: object, name: string): unknown {
+  if (name !== "") return Object.getOwnPropertyDescriptor(owner, name)?.value;
+  const content: unknown = Object.getOwnPropertyDescriptor(owner, "$_content")?.value;
+  return Array.isArray(content) ? Object.getOwnPropertyDescriptor(content, "0")?.value : undefined;
 }
 
-export function record_part_literal_sigils(attrs: object, name: string, offsets: ReadonlySet<number>): void {
-  const fields = new Map(literals.get(attrs));
-  fields.set(name, offsets);
-  literals.set(attrs, fields);
+export function part_literal_sigils(owner: object | undefined, name: string): ReadonlySet<number> | undefined {
+  if (owner === undefined) return;
+  const evidence = literals.get(owner)?.get(name);
+  return evidence !== undefined && Object.is(evidence.value, authored_operand_value(owner, name)) ? evidence.offsets : undefined;
+}
+
+export function record_part_literal_sigils(owner: object, name: string, offsets: ReadonlySet<number>): void {
+  const fields = new Map(literals.get(owner));
+  fields.set(name, {value: authored_operand_value(owner, name), offsets});
+  literals.set(owner, fields);
 }
 
 type AuthoredCustomProperty = Readonly<{ value: string; bare: boolean; literalSigils: ReadonlySet<number> }>;

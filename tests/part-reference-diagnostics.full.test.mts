@@ -427,7 +427,7 @@ check("existing editor candidate publication refreshes on unsaved upstream edits
 check("structured arguments normalize bindings, diagnose conflicts and keep literal placeholders opaque", () => {
   const definition = '{ x: {document:Hson.document`<p hson:part data:slide="%{slide}" "^{slide.title}"/>`} }';
   const invoke = (attrs: string) => application('<hson-part lib="components" at="x" ' + attrs + '/>', definition);
-  assert.deepEqual(inspect(invoke(':slide:data="<title \\\"%{literal}\\\">"')).codes, []);
+  assert.deepEqual(inspect(invoke(':slide:data={<title "%{literal}">}')).codes, []);
   assert.deepEqual(inspect(invoke('')).codes, ['HSON_PART_ARGUMENT_MISSING']);
   for (const attrs of [':slide:str="x" :slide:data="null"', ':slide:data="null" :slide:str="x"']) {
     assert.ok(inspect(invoke(attrs)).codes.includes('HSON_PART_ARGUMENT_CONFLICT'));
@@ -438,7 +438,7 @@ check("structured arguments normalize bindings, diagnose conflicts and keep lite
   const bad = '{ x: {document:Hson.document`<p hson:part data:slide="%{slide}" "^{slide.-1}"/>`} }';
   assert.ok(inspect(application('<hson-part lib="components" at="x" :slide:data="null"/>', bad)).codes.includes('HSON_PART_REFERENCE_INVALID'));
   const forwarding = '{ x: {document:Hson.document`<p hson:part data:slide="%{slide}" <hson-part at="child" :payload:data=^{slide.details}/>/>`}, child:{document:Hson.document`<b hson:part data:payload="%{payload}" "^{payload.title}"/>`} }';
-  assert.deepEqual(inspect(application('<hson-part lib="components" at="x" :slide:data="<details <title \\\"ok\\\">>"/>', forwarding)).codes, []);
+  assert.deepEqual(inspect(application('<hson-part lib="components" at="x" :slide:data={<details <title "ok">>}/>', forwarding)).codes, []);
 });
 check("maintained Part input has its own role and preserves literal validation", () => {
   const fixture = (attrs: string, receiving = 'data:local=%{slide} "^{local.title}"', data = '{ title: "active" }') =>
@@ -454,7 +454,7 @@ check("maintained Part input has its own role and preserves literal validation",
   assert.equal(operand.dynamicValue, true);
   assert.equal(operand.maintainedReference?.member, 'activeSlide');
   assert.deepEqual(inspect(fixture(canonical, undefined, 'dynamic')).codes, [], 'unknown maintained source must remain opaque');
-  assert.deepEqual(inspect(fixture(':slide:data="<>"')).codes, ['HSON_PRESENCE_REQUIRED']);
+  assert.deepEqual(inspect(fixture(':slide:data={<>}')).codes, ['HSON_PRESENCE_REQUIRED']);
   for (const literal of [':slide:data="invalid"', ':slide:data="?{presentation/activeSlide}"']) {
     assert.ok(!inspect(fixture(literal)).codes.includes('HSON_PART_DATA_INVALID'));
   }
@@ -491,7 +491,7 @@ check("structured receiving interfaces diagnose local errors and retain dynamic 
   const collection = (body: string) => '{x:{document:Hson.document`' + body + '`}}';
   const valid = '<p hson:part data:slide="%{payload}" "^{slide.title}"/>';
   const invocation = (attrs: string) => '<hson-part lib="components" at="x" ' + attrs + '/>';
-  assert.deepEqual(inspect(application(invocation(':payload:data="<title 0>"'), collection(valid))).codes, []);
+  assert.deepEqual(inspect(application(invocation(':payload:data={<title 0>}'), collection(valid))).codes, []);
   assert.ok(inspect(application(invocation('payload="scalar"'), collection(valid))).codes.includes('HSON_PART_ARGUMENT_INVALID'));
   assert.ok(inspect(application(invocation(':payload:data="null" :slide:str="conflict"'), collection(valid))).codes.includes('HSON_PART_ARGUMENT_UNKNOWN'));
   assert.ok(inspect(application(invocation(':payload:obj="<>"'), collection('<p hson:part "%{payload}"/>'))).codes.includes('HSON_PART_ARGUMENT_INVALID'));
@@ -506,7 +506,7 @@ check("structured receiving interfaces diagnose local errors and retain dynamic 
   assert.deepEqual(dynamic.codes, []);
   assert.deepEqual(inspect(application(invocation(':payload:data="null"'), collection('<p hson:part data:slide="${dynamic}" "%{slide.title}"/>'))).codes, []);
   const nested = '{x:{document:Hson.document`<p hson:part data:local="%{payload}" <hson-part at="y" :data:data=^{local}/>/>`},y:{document:Hson.document`<b hson:part data:data="%{data}" "^{data.title}"/>`}}';
-  assert.deepEqual(inspect(application(invocation(':payload:data="<title 0>"'), nested)).codes, []);
+  assert.deepEqual(inspect(application(invocation(':payload:data={<title 0>}'), nested)).codes, []);
 });
 check("Hson Data argument diagnostics agree with composition without inventing Schema evidence", () => {
   const body = '<ul hson:part data:items="%{incoming}" <li per:key:value="^{items}" "^{key}"/>/>';
@@ -531,9 +531,9 @@ check("Hson Data argument diagnostics agree with composition without inventing S
 });
 check("optional diagnostics validate flags and preserve omitted forwarding uncertainty", () => {
   const definition = '{x:{document:Hson.document`<section hson:part part:optional data:d="%{payload}" <p part:optional "^{d.title}"/> <hson-part part:optional at="leaf" :payload:data=^{d.child}/>/>`},leaf:{document:Hson.document`<b hson:part part:optional data:d="%{payload}" "^{d.value}"/>`}}';
-  const invocation = '<hson-part lib="components" at="x" :payload:data="<>"/>';
+  const invocation = '<hson-part lib="components" at="x" :payload:data={<>}/>';
   assert.deepEqual(inspect(application(invocation, definition)).codes, []);
-  assert.deepEqual(inspect(application(invocation.replace(':payload:data="<>"', ':payload:data="${dynamic}"'), definition)).codes, []);
+  assert.deepEqual(inspect(application(invocation.replace(':payload:data={<>}', ':payload:data="${dynamic}"'), definition)).codes, []);
   for (const body of ['<p hson:part part:optional="false"/>', '<p hson:part <b part:optional=""/>/>']) {
     const result = inspect(application('', '{x:{document:Hson.document`' + body + '`}}'));
     assert.ok(result.codes.includes('HSON_PART_OPTIONAL_INVALID'));
@@ -542,15 +542,15 @@ check("optional diagnostics validate flags and preserve omitted forwarding uncer
   assert.ok(inspect(application('<p part:optional/>')).codes.includes('HSON_PART_OPTIONAL_INVALID'));
   const unknown = definition.replace('^{d.title}', '%{unknown.title}');
   assert.ok(inspect(application(invocation, unknown)).codes.includes('HSON_PART_REFERENCE_INVALID'));
-  assert.ok(inspect(application(invocation.replace(':payload:data="<>"', ''), definition)).codes.includes('HSON_PART_ARGUMENT_MISSING'));
+  assert.ok(inspect(application(invocation.replace(':payload:data={<>}', ''), definition)).codes.includes('HSON_PART_ARGUMENT_MISSING'));
   const empty = '{x:{document:Hson.document`<p hson:part part:optional data:d="%{payload}"/>`}}';
   assert.deepEqual(inspect(application(invocation, empty)).codes, []);
-  assert.deepEqual(inspect(application(invocation.replace(':payload:data="<>"', ''), empty)).codes, []);
+  assert.deepEqual(inspect(application(invocation.replace(':payload:data={<>}', ''), empty)).codes, []);
 });
 check("Document bindings diagnose representation, namespace and required optional inputs", () => {
   const definition = (body: string) => '{x:{document:Hson.document`' + body + '`}}';
   const body = '<main hson:part doc:c="%{control}" data:d="%{payload}" "^{d.label}" <hson-part ^{c}/>/>';
-  const invocation = '<hson-part lib="components" at="x" :control:doc="<b/>" :payload:data="<label 0>"/>';
+  const invocation = '<hson-part lib="components" at="x" :control:doc="<b/>" :payload:data={<label 0>}/>';
   assert.deepEqual(inspect(application(invocation, definition(body))).codes, []);
   assert.ok(inspect(application(invocation.replace('control:doc', 'control:data'), definition(body))).codes.includes('HSON_PART_ARGUMENT_INVALID'));
   assert.ok(inspect(application(invocation.replace('<b/>', 'broken'), definition(body))).codes.includes('HSON_PART_DOCUMENT_INVALID'));
@@ -779,17 +779,19 @@ check("object iterator diagnostics share syntax validation and exact lexical ran
 check("collection source diagnostics belong to proven invocations, never a universal Part Schema", () => {
   const body = '<ul hson:part data:items="%{items}" <li per:key:value="^{items}" "^{key}"/>/>';
   const definition = '{ list: { document: Hson.document`' + body + '` } }';
-  const literal = (data: string) => application('<hson-part lib="components" at="list" :items:data="' + data + '"/>', definition);
+  const literal = (data: string) => application('<hson-part lib="components" at="list" :items:data={' + data + '}/>', definition);
   for (const data of ['«»', 'null', 'false', '2']) {
     const result = inspect(literal(data));
-    assert.deepEqual(result.codes, ['HSON_PART_REFERENCE_INVALID']); assert.deepEqual(result.slices, ['"' + data + '"']);
+    assert.deepEqual(result.codes, ['HSON_PART_REFERENCE_INVALID']); assert.deepEqual(result.slices, ['{' + data + '}']);
     assert.match(result.diagnostics[0]!.message, /requires object Data for this invocation/);
   }
   assert.deepEqual(inspect(literal('<>')).codes, []);
   const annotated = (shape: string, input = '${records.toHson()}', definitionBody = body) => imports
     + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<hson:schema:data <def:Input ' + shape + ' root ^{Input}>>`;'
     + 'declare const records: HsonDataValue<typeof Records>; const loc=maps.create({components:{parts:{list:{document:Hson.document`' + definitionBody + '`}}},'
-    + 'page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="' + input + '"/>`}});';
+    + 'page:{document:Hson.document`<hson-part lib="components" at="list" :items:data=' + (input === '${dynamic}' ? '"' + input + '"' : '{' + input + '}') + '/>`}});';
+  const quotedCarrier = inspect(annotated('<number>').replace(':items:data={${records.toHson()}}', ':items:data="${records.toHson()}"'));
+  assert.ok(quotedCarrier.facts.documents.every(document => document.connectors.every(connector => connector.attributes.every(attribute => attribute.dataSchema === undefined))), 'quoted serialized Data is a string, not Schema evidence');
   for (const shape of ['<number>', '<array <string>>']) {
     const result = inspect(annotated(shape));
     assert.ok(result.facts.documents.some(document => document.connectors.some(connector => connector.attributes.some(attribute => attribute.dataSchema !== undefined))));
@@ -813,11 +815,11 @@ check("nested iterator value diagnostics require enclosing execution across for 
       const body = `<ul hson:part${unrelated} data:items="%{items}" data:other="%{other}" <li ${outerDirective}="^{items}" <b ${innerDirective}="^{other}" "^{${shadow ? 'alias' : 'value'}}"/>/>/>`;
       const definition = '{list:{document:Hson.document`' + body + '`}}';
       for (const items of [empty, nonempty]) for (const other of [correct, '2']) {
-        const invocation = `<hson-part lib="components" at="list" :items:data="${items}" :other:data="${other}"/>`;
+        const invocation = `<hson-part lib="components" at="list" :items:data={${items}} :other:data={${other}}/>`;
         const result = inspect(application(invocation, definition));
         const invalid = items === nonempty && other === '2';
         assert.deepEqual(result.codes, invalid && !unrelated ? ['HSON_PART_REFERENCE_INVALID'] : [], `${outer}/${inner}: ${items}, ${other}, shadow=${shadow}${unrelated}`);
-        if (invalid && !unrelated) assert.deepEqual(result.slices, ['"2"']);
+        if (invalid && !unrelated) assert.deepEqual(result.slices, ['{2}']);
         const source = result.facts.documents.find(document => document.iteratorDeclarations.length === 2)!;
         if (unrelated) assert.equal(source.parameterCompleteness, 'unknown', 'quoted definition slots retain existing interface uncertainty');
         assert.deepEqual(source.iteratorDeclarations.map(iterator => iterator.enclosingIterators?.length), [0, 1]);
@@ -832,10 +834,10 @@ check("nested iterator value diagnostics require enclosing execution across for 
         }
       }
       // A value interpolation in the outer input cannot prove nested execution.
-      assert.deepEqual(inspect(application('<hson-part lib="components" at="list" :items:data="${dynamic}" :other:data="2"/>', definition)).codes, []);
+      assert.deepEqual(inspect(application('<hson-part lib="components" at="list" :items:data="${dynamic}" :other:data={2}/>', definition)).codes, []);
     }
     const body = `<ul hson:part data:items="%{items}" data:other="%{other}" <li ${outer}:item="^{items}" <b ${inner}:value="^{other}"/>/>/>`;
-    const invocation = `<main title="${'${dynamic}'}" <hson-part lib="components" at="list" :items:data="${nonempty}" :other:data="2"/>/>`;
+    const invocation = `<main title="${'${dynamic}'}" <hson-part lib="components" at="list" :items:data={${nonempty}} :other:data={2}/>/>`;
     assert.deepEqual(inspect(application(invocation, '{list:{document:Hson.document`' + body + '`}}')).codes, ['HSON_PART_REFERENCE_INVALID'], 'unrelated receiving interpolation does not hide a proven invocation error');
   }
 });
@@ -843,7 +845,7 @@ check("nested iterator structural diagnostics survive skipped execution", () => 
   for (const outer of ['for:item', 'per:key:item']) for (const inner of ['for:value', 'per:name:value']) {
     const empty = outer.startsWith('for:') ? '«»' : '<>';
     const body = `<ul hson:part class="${'${dynamic}'}" data:items="%{items}" data:other="%{other}" <li ${outer}="^{items}" <b ${inner}="^{other}" "^{value}"/>/>/>`;
-    const invocation = `<hson-part lib="components" at="list" :items:data="${empty}" :other:data="2"/>`;
+    const invocation = `<hson-part lib="components" at="list" :items:data={${empty}} :other:data={2}/>`;
     for (const invalid of [body.replace(inner, inner + ':extra:invalid'), body.replace('^{other}', '^{unknown}'),
       body.replace('"^{value}"', '"^{missing}"'), body.replace(`${inner}=`, `for:duplicate="^{other}" ${inner}=`)]) {
       const result = inspect(application(invocation, '{list:{document:Hson.document`' + invalid + '`}}'));
@@ -861,12 +863,12 @@ check("nested collection projections preserve source-before-shadow and conservat
     const correct = inner === 'for' ? '«»' : '<>';
     const data = (value: string) => outer === 'for' ? `«${value}»` : `<first ${value}>`;
     for (const value of [correct, '2']) {
-      const result = inspect(application(`<hson-part lib="components" at="list" :items:data="${data(value)}"/>`, definition));
+      const result = inspect(application(`<hson-part lib="components" at="list" :items:data={${data(value)}}/>`, definition));
       assert.deepEqual(result.codes, value === '2' ? ['HSON_PART_REFERENCE_INVALID'] : [], `${outer}/${inner} shadowed collection`);
     }
     const shape = outer === 'for' ? '<array <number>>' : "<'first' optional <number>>";
     const annotated = imports + 'import type { HsonDataValue } from "hson-live"; const Items=Hson.schema`<hson:schema:data <def:Input ' + shape + ' root ^{Input}>>`;'
-      + 'declare const items: HsonDataValue<typeof Items>; const loc=maps.create({components:{parts:' + definition + '},page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="${items.toHson()}"/>`}});';
+      + 'declare const items: HsonDataValue<typeof Items>; const loc=maps.create({components:{parts:' + definition + '},page:{document:Hson.document`<hson-part lib="components" at="list" :items:data={${items.toHson()}}/>`}});';
     assert.deepEqual(inspect(annotated).codes, [], 'Schema collection elements do not establish outer execution');
   }
 });
@@ -877,19 +879,19 @@ check("independent inner Schemas require literal outer execution and deeper corr
     for (const nonempty of [false, true]) {
       const items = outer.startsWith('for:') ? nonempty ? '«0»' : '«»' : nonempty ? '<first 0>' : '<>';
       const result = inspect(prefix + 'const loc=maps.create({components:{parts:{list:{document:Hson.document`' + body
-        + '`}}},page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="' + items + '" :other:data="${other.toHson()}"/>`}});');
+        + '`}}},page:{document:Hson.document`<hson-part lib="components" at="list" :items:data={' + items + '} :other:data={${other.toHson()}}/>`}});');
       assert.deepEqual(result.codes, nonempty ? ['HSON_PART_REFERENCE_INVALID'] : []);
       if (nonempty) assert.deepEqual(result.slices, [':other:data']);
     }
   }
   const body = '<ul hson:part data:items="%{items}" <li for:item="^{items}" <b for:unused="^{item.children}" <i per:key="^{item.other}" "^{key}"/>/>/>/>';
-  const invocation = '<hson-part lib="components" at="list" :items:data="«<children «» other 2>,<children «0» other <>>»"/>';
+  const invocation = '<hson-part lib="components" at="list" :items:data={«<children «» other 2>,<children «0» other <>>»}/>';
   const result = inspect(application(invocation, '{list:{document:Hson.document`' + body + '`}}'));
   assert.deepEqual(result.codes, [], 'a different element cannot establish execution for a skipped source');
   assert.doesNotThrow(() => hsonLiveMap.create({components:{parts:{list:{document:body}}},page:{document:invocation}}));
   const boundedBody = body.replace('for:unused="^{item.children}"', 'for:child="^{item.children}" <em for:unused="^{child.children}"').replace('/>/>/>/>', '/>/>/>/>/>');
   const children = Array.from({length: 512}, () => '<children «0»>').join(',');
-  const boundedInvocation = `<hson-part lib="components" at="list" :items:data="«<children «${children}» other <>>,<children «<children «»>» other 2>»"/>`;
+  const boundedInvocation = `<hson-part lib="components" at="list" :items:data={«<children «${children}» other <>>,<children «<children «»>» other 2>»}/>`;
   const bounded = inspect(application(boundedInvocation, '{list:{document:Hson.document`' + boundedBody + '`}}'));
   assert.deepEqual(bounded.codes, [], 'truncated projections cannot prove all execution contexts');
   assert.doesNotThrow(() => hsonLiveMap.create({components:{parts:{list:{document:boundedBody}}},page:{document:boundedInvocation}}));
@@ -988,12 +990,12 @@ check("conditional Data beneath empty and nested iterators does not invent missi
   for (const child of ['<i for:row="^{rows}" "^{model.title}"/>',
     '<i for:row="^{rows}" <b per:key:value="^{model}" "^{value}"/>/>']) {
     const definition = '{x:{document:Hson.document`<main hson:part part:optional data:rows="%{rows}" data:model="%{payload}" ' + child + '/>`}}';
-    const result = inspect(application('<hson-part at=components/x :rows:data="«»"/>', definition));
+    const result = inspect(application('<hson-part at=components/x :rows:data={«»}/>', definition));
     assert.deepEqual(result.codes, []);
     const source = result.facts.documents.find(document => document.signature?.parameters.has('payload'))!;
     assert.equal(source.signature!.requiredness.get('payload'), 'conditional');
-    assert.deepEqual(inspect(application('<hson-part at=components/x :rows:data="«0»"/>', definition)).codes, [], 'composition determines executed conditional reads');
-    const required = inspect(application('<hson-part at=components/x :rows:data="«»"/>', definition.replace(' part:optional', '')));
+    assert.deepEqual(inspect(application('<hson-part at=components/x :rows:data={«0»}/>', definition)).codes, [], 'composition determines executed conditional reads');
+    const required = inspect(application('<hson-part at=components/x :rows:data={«»}/>', definition.replace(' part:optional', '')));
     assert.deepEqual(required.codes, ['HSON_PART_ARGUMENT_MISSING']);
     assert.match(required.diagnostics[0]!.message, /payload/);
   }
@@ -1307,19 +1309,19 @@ check("Part Event fields follow receiving absence at the definition and at concr
     inspect(fixture("local", members, ':a:str="ok" ' + operand, supplied, 'data:model=%{model?}'));
   const strict = ':extra:str="Label: ^{model.label}"';
   assert.deepEqual(data(closed + " 'extra' <string>", strict, '').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
-  assert.deepEqual(data(closed, strict, ' :model:data="<>"').codes.filter(code => code.startsWith('HSON_EVENT_ARGUMENT')), []);
+  assert.deepEqual(data(closed, strict, ' :model:data={<>}').codes.filter(code => code.startsWith('HSON_EVENT_ARGUMENT')), []);
   const optional = ':extra:data=^{model.label?}';
-  assert.deepEqual(data(closed + " 'extra' <null>", optional, ' :model:data="<>"').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
-  assert.deepEqual(data(closed + " 'extra' <null>", optional, ' :model:data="<label null>"').codes, []);
-  assert.deepEqual(data(closed, optional, ' :model:data="<label null>"').slices, [optional.replace(":extra:data=", "data:extra=")]);
-  const nil = data(withOptionalNumber, optional, ' :model:data="<label null>"');
+  assert.deepEqual(data(closed + " 'extra' <null>", optional, ' :model:data={<>}').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
+  assert.deepEqual(data(closed + " 'extra' <null>", optional, ' :model:data={<label null>}').codes, []);
+  assert.deepEqual(data(closed, optional, ' :model:data={<label null>}').slices, [optional.replace(":extra:data=", "data:extra=")]);
+  const nil = data(withOptionalNumber, optional, ' :model:data={<label null>}');
   assert.deepEqual(nil.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   assert.deepEqual(nil.slices, [optional.replace(":extra:data=", "data:extra=")]);
   assert.match(nil.diagnostics[0]?.message ?? "", /expected number; received null/);
-  assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="<>"').codes, []);
-  assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="<label 7>"').codes, []);
-  assert.deepEqual(data(closed + " 'extra' optional <oneof [<number>, <null>]>", optional, ' :model:data="<label null>"').codes, []);
-  assert.deepEqual(data(closed + " 'extra' optional 8", optional, ' :model:data="<label 7>"').slices, [optional.replace(":extra:data=", "data:extra=")]);
+  assert.deepEqual(data(withOptionalNumber, optional, ' :model:data={<>}').codes, []);
+  assert.deepEqual(data(withOptionalNumber, optional, ' :model:data={<label 7>}').codes, []);
+  assert.deepEqual(data(closed + " 'extra' optional <oneof [<number>, <null>]>", optional, ' :model:data={<label null>}').codes, []);
+  assert.deepEqual(data(closed + " 'extra' optional 8", optional, ' :model:data={<label 7>}').slices, [optional.replace(":extra:data=", "data:extra=")]);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="${dynamic}"').codes, []);
   assert.deepEqual(inspect(fixture("local", withOptionalNumber, ':a:num=12 ' + optional,
     ' :model:data="${dynamic}"', 'data:model=%{model?}')).slices, ['num:a=12']);
@@ -2213,7 +2215,7 @@ check('input and change Event diagnostics preserve target paths and native argum
 });
 
 check('known incoming requirements survive opaque event values and opaque sibling Parts', () => {
-  const caller = '<hson-part at=components/card :bogus:str="extra" :bogusData:obj="<>"';
+  const caller = '<hson-part at=components/card :bogus:str="extra" :bogusData:obj={<>}';
   const missing = ['HSON_PART_ARGUMENT_MISSING', caller];
   const unexpected = ['HSON_PART_ARGUMENT_UNKNOWN', ':bogus:str'];
   const unexpectedData = ['HSON_PART_ARGUMENT_UNKNOWN', ':bogusData:obj'];
@@ -2452,7 +2454,7 @@ function schemaApplication(reference: string, shape = "<'title' <string>>", valu
     + 'const input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`; const map=maps.create({components:{parts:{card:{document:Hson.document`'
     + (body ?? '<p hson:part data:record="' + receiving + '" "' + reference + '"/>')
     + '`' + (events === undefined ? '' : ',events:' + events)
-    + '}}},page:{document:Hson.document`<hson-part at=components/card' + (supplied ? ' :incoming:data="${input.toHson()}"' : '') + '/>`}});';
+    + '}}},page:{document:Hson.document`<hson-part at=components/card' + (supplied ? ' :incoming:data={${input.toHson()}}' : '') + '/>`}});';
 }
 const memberErrors = (result: ReturnType<typeof inspect>) => result.diagnostics.filter(diagnostic => diagnostic.code === 'HSON_PART_DATA_MEMBER_INVALID');
 check('event inputs reuse validated path proof and identify nested and repeated attachments', () => {
@@ -2461,7 +2463,7 @@ check('event inputs reuse validated path proof and identify nested and repeated 
     '{go:' + eventDeclaration(reference) + '}');
   const missing = '^{record.missing}';
   const source = eventSchema(missing);
-  const invocation = '<hson-part at=components/card :incoming:data="${input.toHson()}"/>';
+  const invocation = '<hson-part at=components/card :incoming:data={${input.toHson()}}/>';
   const repeated = inspect(source.replace(invocation, `<section ${invocation} ${invocation}/>`));
   const flags = [...repeated.text.matchAll(/event:go/g)].map(match => match.index);
   const calls = [...repeated.text.matchAll(/components\/card/g)].map(match => match.index);
@@ -2565,7 +2567,7 @@ check('optional incoming absence propagates while explicitly supplied values ret
 check('two distinct caller Schemas produce an error only for the proven failing invocation', () => {
   const source = schemaApplication('^{record.typo}')
     .replace('const map=', 'const Other=Hson.schema`<hson:schema:data <root <\'typo\' <string>>>>`; const other:HsonDataValue<typeof Other>=Hson.data.parse`<typo "valid">`; const map=')
-    .replace('<hson-part at=components/card :incoming:data="${input.toHson()}"/>', '<main <hson-part at=components/card :incoming:data="${input.toHson()}"/> <hson-part at=components/card :incoming:data="${other.toHson()}"/>/>');
+    .replace('<hson-part at=components/card :incoming:data={${input.toHson()}}/>', '<main <hson-part at=components/card :incoming:data={${input.toHson()}}/> <hson-part at=components/card :incoming:data={${other.toHson()}}/>/>');
   const result = inspect(source), errors = memberErrors(result);
   assert.equal(errors.length, 1); assert.equal(errors[0]!.start, result.text.indexOf('components/card'));
   assert.equal(result.text.slice(errors[0]!.start, errors[0]!.end), 'components/card');
@@ -2687,7 +2689,7 @@ check('C1 forwarding never extends direct member diagnostics or borrows guarante
   }
   const direct = inspect(forwarding_fixture({ body: '<p hson:part data:record="%{payload}" "^{record.typo}"/>' })
     .replace('<section hson:part data:outer="%{incoming}"', '<section hson:part data:outer="%{incoming}" "^{outer.typo}"'));
-  assert.equal(memberErrors(direct).length, 1); assert.deepEqual(direct.slices.filter(slice => slice === '"components/A"'), ['"components/A"']);
+  assert.equal(memberErrors(direct).length, 1); assert.deepEqual(direct.slices.filter(slice => slice === 'components/A'), ['components/A']);
 });
 
 

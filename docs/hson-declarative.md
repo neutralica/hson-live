@@ -227,6 +227,8 @@ The external parameter `title` becomes the local `heading`. The other names happ
 
 A Part can consume explicitly qualified arguments through existing unqualified placeholders. For example, `<hson-part at=ui/card :caption:str="Hello"/>` works with `<p hson:part "%{caption}"/>`. The caller's qualifier is checked before the existing scalar receiving contract. Objects, arrays and Documents still require an appropriate declaration. `.write(...)` takes the existing JavaScript argument record and emits marked invocation arguments.
 
+Typed locals accept values of their declared kind. For example, `str:title=""`, `num:count=-0`, and `bool:enabled=false` preserve the authored scalar. `str:title=^{slide.title}` requires a string value. `str:title="Title: ^{slide.title}"` formats a scalar as text. In a Part, `str:expiry=^{spec.expiry?}` preserves qualified absence through the binding and `str:expiry=^{spec.expiry OR ""}` supplies the empty string only for absence. A required consumer still checks presence. Invalid traversal and incompatible present values fail.
+
 ### 6.1 Structured content
 
 `data` and `doc` remain distinct. Data supports member traversal and typed forwarding. Document bindings supply structural content; they are not automatically converted into Data or interpolated as generic strings.
@@ -732,7 +734,7 @@ Place a reference in a complete HSON Data value position inside braces. The surr
 >
 ```
 
-The same braced construction can supply a structured argument to a Part connector, or combine incoming scalar values and Part locals in an attached Event. This connector assumes `slide` is an earlier Part Data local.
+A braced literal can initialize a typed Data local in a Part, Event, or declared Query. The same braced construction can supply a structured argument to a Part connector, or combine incoming scalar values and Part locals in an attached Event. This connector assumes `slide` is an earlier Part Data local.
 
 ```hson
 <hson-part at=deck/card :card:obj={<id ^{slide.id} tags «"featured", ^{slide.tag}»>}/>

@@ -884,7 +884,7 @@ check('C1 multiple forwarding edges accumulate paths and qualified transitions c
   const source = forwarding_fixture({ shape: "<'nested' <'deep' <'title' <number>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
     body: '<section hson:part data:record="%{payload}" <hson-part at="C" :final:data=^{record.deep}/>/>' })
     .replace('const page=', 'const C=Hson.document`<p hson:part data:leaf="%{final}" "^{leaf.title}"/>`;const page=')
-    .replace('at="B"', 'at="other/B"')
+    .replace('at="B"', 'at=other/B')
     .replace('A:{document:A},B:{document:B}', 'A:{document:A}')
     .replace('},page:{document:page}', '},other:{parts:{B:{document:B},C:{document:C}}},page:{document:page}');
   const test = evidenceProject('c1-multiple-edges', { 'index.ts': source });
@@ -898,15 +898,15 @@ check('C1 multiple forwarding edges accumulate paths and qualified transitions c
 check('C1 shared connectors retain independent roots, argument correlations and batch Library authority', () => {
   const source = forwarding_fixture().replace('const page=',
     'const T=Hson.schema`<hson:schema:data <root <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
-    .replace('<hson-part at=components/A :incoming:data="${input.toHson()}"/>',
-      '<main <hson-part at=components/A :incoming:data="${input.toHson()}"/> <hson-part at=components/A :incoming:data="${other.toHson()}"/>/>');
+    .replace('<hson-part at=components/A :incoming:data={${input.toHson()}}/>',
+      '<main <hson-part at=components/A :incoming:data={${input.toHson()}}/> <hson-part at=components/A :incoming:data={${other.toHson()}}/>/>');
   const test = evidenceProject('c1-independent', { 'index.ts': source });
   const contexts = part_data_contexts(test.facts, test.document('B'), 'payload');
   assert.equal(contexts.length, 2); assert.equal(contexts[0]!.connector, contexts[1]!.connector);
   assert.notEqual(contexts[0]!.root, contexts[1]!.root); assert.notEqual(contexts[0]!.parent, contexts[1]!.parent);
   assert.notEqual(contexts[0]!.evidence, contexts[1]!.evidence);
   assert.deepEqual(contexts.map(context => schema_projection_description(part_data_projection(context.evidence!, ['title']))), ['string (required)', 'boolean (required)']);
-  const sameSource = source + '\nconst next=maps.create({other:{parts:{A:{document:A},B:{document:B}}},page:{document:Hson.document`<hson-part at="other/A" :incoming:data="${input.toHson()}"/>`}});';
+  const sameSource = source + '\nconst next=maps.create({other:{parts:{A:{document:A},B:{document:B}}},page:{document:Hson.document`<hson-part at=other/A :incoming:data={${input.toHson()}}/>`}});';
   const batches = evidenceProject('c1-batches', { 'index.ts': sameSource });
   const children = part_data_contexts(batches.facts, batches.document('B'), 'payload');
   assert.equal(children.length, 3); assert.equal(children[0]!.definition, children[2]!.definition);
@@ -915,7 +915,7 @@ check('C1 shared connectors retain independent roots, argument correlations and 
   const correlated = evidenceProject('c1-correlations', { 'index.ts': forwarding_fixture({
     intermediate: '<section hson:part data:outer="%{incoming}" data:second="%{extra}" <hson-part at="B" :payload:data=^{second}/>/>'
   }).replace('const page=', 'const T=Hson.schema`<hson:schema:data <root <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
-    .replace(':incoming:data="${input.toHson()}"', ':incoming:data="${input.toHson()}" :extra:data="${other.toHson()}"') });
+    .replace(':incoming:data={${input.toHson()}}', ':incoming:data={${input.toHson()}} :extra:data={${other.toHson()}}') });
   const child = part_data_contexts(correlated.facts, correlated.document('B'), 'payload');
   assert.equal(child.length, 1, 'one frame per invocation, not per receiving argument');
   assert.match(schema_projection_description(part_data_projection(child[0]!.evidence!, ['title'])), /boolean/);
@@ -935,7 +935,7 @@ check('C1 existing iterator origins preserve array/object selectors, shadowing a
   }
   for (const [index, source] of [
     forwarding_fixture({ forward: '^{outer.nested?}' }).replace('%{incoming}', '%{incoming?}'),
-    forwarding_fixture().replace(' :incoming:data="${input.toHson()}"', '').replace('%{incoming}', '%{incoming?}'),
+    forwarding_fixture().replace(' :incoming:data={${input.toHson()}}', '').replace('%{incoming}', '%{incoming?}'),
     forwarding_fixture().replace('${input.toHson()}', '${dynamic}'),
     forwarding_fixture({ forward: '%{incoming}' }),
   ].entries()) {
