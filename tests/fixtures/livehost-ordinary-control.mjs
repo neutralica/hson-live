@@ -163,9 +163,12 @@ try {
     const retained = descriptors(explicit.now({ html: "home" }).libs);
     const local = retained.find(entry => entry.kind === "browser" && entry.key === "PREVIEW_PRINT");
     assert.ok(local);
-    assert.equal(local.listener.preventDefault, true);
-    assert.equal(local.listener.stopImmediatePropagation, true);
-    assert.equal(local.args.detail, "preview-argument");
+    assert.equal(local.listener.event, "click");
+    assert.equal(local.listener.target, "element");
+    assert.deepEqual(local.eventArgs, [
+      ["@effect", "once"], ["@effect", "preventDefault"], ["@effect", "stopImmediateProp"],
+      ["@bind", ["arg_0", "data", { detail: "preview-argument" }]], ["@apply", ["arg_0"]],
+    ]);
   } finally { explicit.revoke(); }
   assert.equal(outside.authority.logicalMapId, selected.authority.logicalMapId);
   assert.notEqual(outside.authority.incarnationId, selected.authority.incarnationId);

@@ -206,7 +206,7 @@ test("unchanged maintained attributes leave native text and once-registration co
     assert.equal(specimen.checks(), 1);
   }));
 
-test("ordinary scalar destinations share the Document budget and reject oversized results atomically", {timeout: 60_000}, () =>
+test("ordinary scalar destinations reject oversized results atomically", {timeout: 60_000}, () =>
   withGraphics(async (specimen, host, {command, evaluate, until}) => {
     await command("Page.navigate", {url: new URL("/budget", host.httpUrl).href});
     await until('globalThis.__p14?.phase === "ready"', "budget receiver ready");
@@ -234,26 +234,26 @@ test("ordinary scalar destinations share the Document budget and reject oversize
     await specimen.update({caption: "changed"});
     await verify(unicode, "changed", true);
 
-    for (const [count, message] of [[5, "UTF-8 byte limit"], [6, "Document material budget"]]) {
+    for (const count of [5, 6]) {
       const errors = await evaluate("__p14.errors.length");
       await evaluate("samples.length = 0");
       await sample(count);
-      await until(`__p14.errors.slice(${errors}).some(error => error.includes(${JSON.stringify(message)}))`, "oversized sample rejected");
+      await until(`__p14.errors.slice(${errors}).some(error => error.includes(${JSON.stringify("UTF-8 byte limit")}))`, "oversized sample rejected");
       await verify("ready", "changed");
       assert.deepEqual(await evaluate("samples"), [[5, 19, 19]], "only the established fallback reached the browser");
       await sample(3);
       await verify("x".repeat(65537), "changed", true);
     }
     await command("Page.navigate", {url: new URL("/fallback", host.httpUrl).href});
-    await until('location.pathname === "/fallback" && globalThis.__p14?.phase === "ready"', "large fallback route linked");
+    await until('location.pathname === "/fallback" && globalThis.__p14?.phase === "ready"', "fallback route linked");
     const consistent = `(() => {
       const target = document.querySelector("#fallback"), value = target.textContent;
       return target.dataset.bare === value && target.dataset.quoted === "prefix " + value + " suffix";
     })()`;
     assert.equal(await evaluate(consistent), true);
-    assert.equal(await evaluate('document.querySelector("#fallback").textContent === "q".repeat(540000)'), true);
+    assert.equal(await evaluate('document.querySelector("#fallback").textContent === "q".repeat(60000)'), true);
     await evaluate('document.querySelector("#fallback").dispatchEvent(new MouseEvent("click", {detail:3}))');
-    await until('document.querySelector("#fallback").textContent === "x".repeat(65537)', "local result replaces the large fallback");
+    await until('document.querySelector("#fallback").textContent === "x".repeat(65537)', "local result replaces the fallback");
     assert.equal(await evaluate(consistent), true);
   }));
 
@@ -517,3 +517,15 @@ test("GFX02 R9 hosted withdrawal follows the authored style through qualified si
     assert.deepEqual(await evaluate('leftProbes.map(node => node.style.color)'), ["green", "blue", "purple"]);
     assert.equal(await evaluate('leftProbes.every((node, index) => node === document.querySelectorAll(".property-probe")[index])'), true);
   }));
+
+test("oversized hosted Query input is rejected during provisioning", async () => {
+  const specimen = await create({includeOversizedFallback: true});
+  try {
+    await assert.rejects(
+      provision_local_app_browser_actions({host: "127.0.0.1", port: 0, applications: [specimen.application]}, entry, process.cwd()),
+      /Hosted Query inputs exceed the Data disclosure budget/,
+    );
+  } finally {
+    await specimen.application.dispose();
+  }
+});

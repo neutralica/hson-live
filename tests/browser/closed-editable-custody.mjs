@@ -116,12 +116,21 @@ async function run(closed, operation) {
         const [attached] = locus.session.debug().sessions.filter(session => session.state === "attached");
         const session = locus.session.get(attached.sessionId);
         assert.ok(session);
-        const change = await session.update({ libraries: [] });
-        assert.equal(change.changed, true);
-        assert.equal(change.authorityRev, predecessor);
-        assert.match(page.hson(), /id="draft"/);
-        await until("__p14.phase === 'withdrawn' && __p14.metrics.admittedPeers === 0", "closed withdrawal and release");
-        await untilAuthority(() => locus.activity.snapshot().retainedSessionCount === 0, "withdrawal terminated the Session");
+        const lifecycle = [];
+        const unobserve = locus.session.onChange(event => lifecycle.push(event));
+        try {
+          const change = await session.update({ libraries: [] });
+          assert.equal(change.changed, true);
+          assert.equal(change.authorityRev, predecessor);
+          assert.match(page.hson(), /id="draft"/);
+          await until("__p14.phase === 'withdrawn' && __p14.metrics.admittedPeers === 0", "closed withdrawal and release");
+          await untilAuthority(() => locus.activity.snapshot().retainedSessionCount === 0, "withdrawal terminated the Session");
+          assert.deepEqual(lifecycle.map(event => [
+            event.kind, event.reason, event.session?.sessionId, event.session?.activeConnectionEpoch,
+          ]), [["revoked", "goodbye", attached.sessionId, attached.activeConnectionEpoch]]);
+        } finally {
+          unobserve();
+        }
         await evaluate(`document.dispatchEvent(new Event(${JSON.stringify(eventType)})); true`);
       } else {
         if (operation === "recover") {
