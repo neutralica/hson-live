@@ -1,0 +1,606 @@
+{
+  "format": 1,
+  "exact": {
+    "commit": "ac206d35df4d4880a53c099991c1ff952d447890",
+    "tree": "607c87a68c657caca34f541447f6907a62f4f5bf",
+    "ordinaryReceipt": "attempt-IhQ6n3"
+  },
+  "comparison": {
+    "commit": "76193385a295acb4e069d06ef1f2ce21810ad065",
+    "tree": "6f28e0ea72fa711cc80e894645d995ef7cb7fc7f",
+    "results": [
+      {
+        "witness": "Maintained Deck",
+        "passed": 17,
+        "failed": 1
+      },
+      {
+        "witness": "Complete iterator",
+        "passed": 36,
+        "failed": 1
+      },
+      {
+        "witness": "Native occurrence Data",
+        "passed": 0,
+        "failed": 1
+      },
+      {
+        "witness": "Parts-members raw graph",
+        "passed": 0,
+        "failed": 1
+      },
+      {
+        "witness": "Tagged template",
+        "passed": 22,
+        "failed": 2,
+        "includesEnclosingFailure": true
+      },
+      {
+        "witness": "Canonical native interactions",
+        "passed": 0,
+        "failed": 1
+      },
+      {
+        "witness": "Structural editing",
+        "passed": 121,
+        "failed": 0
+      },
+      {
+        "witness": "Built editor files",
+        "passed": 12,
+        "failed": 0
+      },
+      {
+        "witness": "Build Schema fixtures and check:tests",
+        "exit": 0
+      }
+    ]
+  },
+  "toolchain": {
+    "node": "22.20.0",
+    "npm": "11.7.0",
+    "typescript": "5.9.3",
+    "platform": "darwin-arm64"
+  },
+  "officialExtended": {
+    "command": "npm run check:extended",
+    "result": "failed",
+    "exit": 1,
+    "passed": [
+      "build",
+      "build:editor",
+      "build:editor-tests"
+    ],
+    "stoppedAt": "check:entrypoints",
+    "stageExit": 2,
+    "diagnostic": "tests/entrypoints/public/public-entrypoints.ts(655,1): error TS2578: Unused '@ts-expect-error' directive.",
+    "laterStagesUnreached": 20
+  },
+  "independentlyExecutedTail": [
+    {
+      "index": 0,
+      "label": "library representation, identity, authority and compiler watch",
+      "command": "node scripts/run-node-tests.mjs --files tests/certified-authored-hson-corpus.full.test.mts tests/binary-hson.full.test.mts tests/binary-hson-rejection.full.test.mts tests/hson-node-quid-ingress.full.test.mts tests/livemap-scoped-composition.test.mts tests/livemap-query-obligations.test.mts tests/livemap-executable-queries.test.mts tests/hson-authored-queries.test.mts tests/livemap-maintained-part-text.test.mts tests/livemap-selective-composition.test.mts tests/livemap-maintained-data.test.mjs tests/livemap-occurrence-data.test.mjs tests/livemap-query-data.test.mjs tests/livemap-maintained-deck.test.mts tests/hson-queries-deck-restore.test.mts tests/livemap-document-operation-identity-effects.full.test.mts tests/livemap-passive-observation.test.mts tests/livemap-complete-iterator.test.mts tests/livemap-receiving-data.test.mts tests/locus-action-receipts.test.mts tests/locus-action-clock-failure.test.mts tests/locus-hosted-multi-library-recovery-fencing.test.mts tests/echo-scoped-replay.test.mts tests/livehost-document-delivery.test.mts tests/hson-schema-compiler-watch.dist.test.mts",
+      "expectedFiles": 25,
+      "passed": false,
+      "durationMs": 161801,
+      "code": 1,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "failed",
+          "files": 25,
+          "passed": 23
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "label": "scripts/run-browser-realization-parser-closure.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript scripts/run-browser-realization-parser-closure.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 818,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "label": "scripts/run-livemap-occurrence-data-browser.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript scripts/run-livemap-occurrence-data-browser.mjs",
+      "expectedFiles": 1,
+      "passed": false,
+      "durationMs": 1434,
+      "code": 1,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "failed",
+          "files": 1,
+          "passed": 0
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "label": "scripts/run-document-css-reconciliation-browser.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript scripts/run-document-css-reconciliation-browser.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 1005,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "label": "scripts/run-livetree-form-properties-browser.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript scripts/run-livetree-form-properties-browser.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 657,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "label": "scripts/run-hosted-continuation-browser.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file typescript scripts/run-hosted-continuation-browser.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 4839,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "label": "scripts/run-queries-deck-browser.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file typescript scripts/run-queries-deck-browser.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 1529,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "label": "tests/browser-local-hosted-release.dist.test.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/browser-local-hosted-release.dist.test.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 4547,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "label": "tests/bl06-authored-writing.dist.test.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/bl06-authored-writing.dist.test.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 2657,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "label": "tests/bl07-maintained-execution.dist.test.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/bl07-maintained-execution.dist.test.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 2786,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "label": "tests/bl08-part-results.dist.test.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/bl08-part-results.dist.test.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 6151,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "label": "tests/bl-part-standing.dist.test.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/bl-part-standing.dist.test.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 4825,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "label": "tests/ordinary-part-execution.dist.test.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/ordinary-part-execution.dist.test.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 19169,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "label": "tests/bl-visitor-regions.dist.test.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/bl-visitor-regions.dist.test.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 6319,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "label": "scripts/run-native-placement-browser.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file typescript scripts/run-native-placement-browser.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 24531,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "label": "tests/echo-http-completion.acceptance.mts",
+      "command": "node scripts/run-node-tests.mjs --host-file typescript tests/echo-http-completion.acceptance.mts",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 761,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "label": "tests/echo-http2.acceptance.mts",
+      "command": "node scripts/run-node-tests.mjs --host-file typescript tests/echo-http2.acceptance.mts",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 663,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "label": "tests/schema-editor-tsserver.acceptance.mjs",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript tests/schema-editor-tsserver.acceptance.mjs",
+      "expectedFiles": 1,
+      "passed": true,
+      "durationMs": 33794,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 1,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "label": "editor Node source",
+      "command": "node scripts/run-node-tests.mjs --editor source",
+      "expectedFiles": 9,
+      "passed": false,
+      "durationMs": 12725,
+      "code": 1,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "failed",
+          "files": 9,
+          "passed": 8
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "label": "editor local host",
+      "command": "node scripts/run-node-tests.mjs --editor local-host",
+      "expectedFiles": 2,
+      "passed": true,
+      "durationMs": 48332,
+      "code": 0,
+      "signal": null,
+      "leftover": false,
+      "messages": [
+        {
+          "status": "passed",
+          "files": 2,
+          "passed": 2
+        }
+      ]
+    }
+  ],
+  "extraNativeSsrSubjects": {
+    "index": 20,
+    "label": "native Document, Part CSS and SSR subjects",
+    "command": "node scripts/run-node-tests.mjs --host-file typescript scripts/run-document-ssr-subjects-browser.mjs",
+    "expectedFiles": 1,
+    "passed": true,
+    "durationMs": 2736,
+    "code": 0,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "passed",
+        "files": 1,
+        "passed": 1
+      }
+    ]
+  },
+  "focused": [
+    "PASS tests/lang00-a.test.mts (13 native results)",
+    "PASS tests/lang01-a.test.mts (10 native results)",
+    "PASS tests/lang01-b.test.mts (12 native results)",
+    "PASS tests/lang02-a.test.mts (8 native results)",
+    "PASS tests/lang03-a.test.mts (4 native results)",
+    "PASS tests/lang05.test.mts (5 native results)",
+    "PASS tests/lang06-a1-coordinates.test.mts (1 native results)",
+    "PASS tests/lang06-a1-fallback.test.mts (3 native results)",
+    "PASS tests/lang06-a1-literals.test.mts (2 native results)",
+    "PASS tests/lang06-a1-operand-matrix.test.mts (5 native results)",
+    "PASS tests/lang06-a1-optional.test.mts (4 native results)",
+    "PASS tests/lang06-a1-query-literals.test.mts (1 native results)",
+    "PASS tests/lang06-a1-structured.test.mts (1 native results)",
+    "PASS tests/lang06-a1-vocabulary.test.mts (1 native results)",
+    "PASS tests/lang06-a2-coordinates.test.mts (6 native results)",
+    "PASS tests/lang06-a2-outgoing.test.mts (8 native results)",
+    "PASS tests/lang06-a2-reference.test.mts (12 native results)",
+    "PASS tests/lang06-a1-browser-optional.test.mjs (1 native results)",
+    "PASS tests/lang06-a1-execution-currency.test.mjs (1 native results)",
+    "PASS tests/hson-schema-production.full.test.mts (42 native results)",
+    "PASS tests/hson-schema-cutover.dist.test.mts (13 native results)",
+    "FAILED tests/hson-tagged-template.full.test.mts {",
+    "PASS tests/hson-data.full.test.mts (1 native results)",
+    "PASS tests/ev02-portable-outcomes.test.mts (13 native results)",
+    "PASS tests/livemap-document-composition.test.mts (110 native results)",
+    "PASS tests/part-css-evidence.test.mts (1 native results)",
+    "PASS tests/structured-part-css.test.mts (1 native results)"
+  ],
+  "libraryTailResults": [
+    "PASS tests/certified-authored-hson-corpus.full.test.mts (5 native results)",
+    "PASS tests/binary-hson.full.test.mts (31 native results)",
+    "PASS tests/binary-hson-rejection.full.test.mts (26 native results)",
+    "PASS tests/hson-node-quid-ingress.full.test.mts (24 native results)",
+    "PASS tests/livemap-scoped-composition.test.mts (73 native results)",
+    "PASS tests/livemap-query-obligations.test.mts (11 native results)",
+    "PASS tests/livemap-executable-queries.test.mts (3 native results)",
+    "PASS tests/hson-authored-queries.test.mts (11 native results)",
+    "PASS tests/livemap-maintained-part-text.test.mts (13 native results)",
+    "PASS tests/livemap-selective-composition.test.mts (12 native results)",
+    "PASS tests/livemap-maintained-data.test.mjs (10 native results)",
+    "PASS tests/livemap-occurrence-data.test.mjs (6 native results)",
+    "PASS tests/livemap-query-data.test.mjs (6 native results)",
+    "FAILED tests/livemap-maintained-deck.test.mts {",
+    "PASS tests/hson-queries-deck-restore.test.mts (17 native results)",
+    "PASS tests/livemap-document-operation-identity-effects.full.test.mts (23 native results)",
+    "PASS tests/livemap-passive-observation.test.mts (5 native results)",
+    "FAILED tests/livemap-complete-iterator.test.mts {",
+    "PASS tests/livemap-receiving-data.test.mts (15 native results)",
+    "PASS tests/locus-action-receipts.test.mts (10 native results)",
+    "PASS tests/locus-action-clock-failure.test.mts (5 native results)",
+    "PASS tests/locus-hosted-multi-library-recovery-fencing.test.mts (7 native results)",
+    "PASS tests/echo-scoped-replay.test.mts (38 native results)",
+    "PASS tests/livehost-document-delivery.test.mts (15 native results)",
+    "PASS tests/hson-schema-compiler-watch.dist.test.mts (30 native results)"
+  ],
+  "editorNodeResults": [
+    "PASS .test-dist/development-actions.test.cjs (1 native results)",
+    "PASS .test-dist/event-diagnostic-policy.test.cjs (5 native results)",
+    "PASS .test-dist/part-event-information.test.cjs (3 native results)",
+    "PASS .test-dist/scratchpads.test.cjs (1 native results)",
+    "PASS .test-dist/settings.test.cjs (31 native results)",
+    "PASS .test-dist/static-event-cache.test.cjs (1 native results)",
+    "PASS .test-dist/status-ui.test.cjs (12 native results)",
+    "FAILED .test-dist/structural-editing.test.cjs {",
+    "PASS .test-dist/workspace-diagnostics.test.cjs (1 native results)"
+  ],
+  "builtEditorResults": [
+    "PASS .test-dist/appearance.built.test.cjs (2 native results)",
+    "PASS .test-dist/baseline.built.test.cjs (1 native results)",
+    "PASS .test-dist/bindings.built.test.cjs (1 native results)",
+    "PASS .test-dist/delimiter-depth.built.test.cjs (1 native results)",
+    "FAILED .test-dist/ed01-constructs.built.test.cjs {",
+    "PASS .test-dist/ed10-d1-foregrounds.built.test.cjs (5 native results)",
+    "FAILED .test-dist/ed10-d2-appearance.built.test.cjs {",
+    "PASS .test-dist/ed10-d3-foregrounds.built.test.cjs (3 native results)",
+    "FAILED .test-dist/house.built.test.cjs {",
+    "PASS .test-dist/native-semantic-tokens.built.test.cjs (1 native results)",
+    "FAILED .test-dist/source-revision.built.test.cjs {",
+    "PASS tests/themes.built.test.mjs (1 native results)"
+  ],
+  "supplementary": {
+    "compilerAndEditorView": [
+      "PASS tests/hson-schema-analyzer.dist-slow.test.mts (27 native results)",
+      "PASS tests/schema-editor-view.dist.test.mts (46 native results)"
+    ],
+    "packedCompiler": {
+      "exit": 0,
+      "declaredChecks": 28
+    },
+    "nonPublicEntrypoints": {
+      "count": 7,
+      "exit": 0
+    },
+    "partsMembers": {
+      "exit": 1,
+      "diagnostic": "Invalid Part path ^{d.title} in \"parts/optional\" at [0]."
+    },
+    "schemaFixtures": {
+      "exit": 0
+    },
+    "supplementalTypes": {
+      "exit": 2,
+      "diagnostics": [
+        "tests/browser-maintained-query.test.mts(173,57): TS2345",
+        "tests/part-optional-parameters.full.test.mts(123,15): TS2322",
+        "tests/part-optional-parameters.full.test.mts(205,66): TS2322",
+        "tests/part-optional-parameters.full.test.mts(257,64): TS2322"
+      ]
+    },
+    "canonicalNative": {
+      "exit": 1,
+      "diagnostic": "Invalid Part path ^{slide.note?} in \"parts/control\" at [0,0,0]."
+    },
+    "applications": {
+      "canon": {
+        "counts": {
+          "prep": 109,
+          "import": 223,
+          "cocktail": 51
+        },
+        "records": 383,
+        "negative": 3,
+        "portable": 6317,
+        "definitionDigest": "91783aa7fbe3c3e579505e23f797a2191eaff955df91028efffe3223d612b15a"
+      },
+      "deck": {
+        "slides": 18,
+        "blocks": 72,
+        "negative": 5,
+        "portable": 1155,
+        "definitionDigest": "883b4ca8d8b5258e2512c8e8497ae9ec97136a8d07167989764416b6c51a10d7"
+      }
+    },
+    "authoredWorksheet": {
+      "blocks": 269,
+      "groups": 9,
+      "verdictLedgerControlsPassed": 13
+    },
+    "historicalRows": 435,
+    "finalLedgerDispositions": {
+      "closed": 99,
+      "open": 25,
+      "deferred": 6
+    },
+    "ledgerControlsPassed": 7
+  }
+}

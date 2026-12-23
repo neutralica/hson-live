@@ -215,6 +215,26 @@
       "id": "LANG05-production",
       "commit": "0aa9c8e86296fda1a62192654c5a827080d25edc",
       "tree": "878bfa77ace5396ffc2efd801e2025634c4dddf2"
+    },
+    {
+      "id": "LANG-F-pre-LANG05",
+      "commit": "76193385a295acb4e069d06ef1f2ce21810ad065",
+      "tree": "6f28e0ea72fa711cc80e894645d995ef7cb7fc7f"
+    },
+    {
+      "id": "LANG-F-integrated",
+      "commit": "ac206d35df4d4880a53c099991c1ff952d447890",
+      "tree": "607c87a68c657caca34f541447f6907a62f4f5bf"
+    },
+    {
+      "id": "LANG-F1-production",
+      "commit": "ab58916af00cea8384004dfd996c453abc40d3f5",
+      "tree": "1e0ff4ea66c48f6900e1989b5d5145f5c3478ea9"
+    },
+    {
+      "id": "LANG-F1-fixture-successor",
+      "commit": "d40c3570327454c5a72b9b8b6587a96f19ba0174",
+      "tree": "684ba842eb06fe82887b548ae772333df3f9cb82"
     }
   ],
   "failFastPlans": [
@@ -4139,6 +4159,319 @@
       "covers": [
         "ordinary.gate"
       ]
+    },
+    {
+      "id": "LANG-F.ordinary",
+      "cut": "LANG-F-integrated",
+      "scope": "ordinary",
+      "kind": "ordinary receipt",
+      "result": "passed",
+      "command": "npm run check:certify -- ac206d35df4d4880a53c099991c1ff952d447890",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#identity-and-execution",
+      "detail": "Reused exact integrated receipt attempt-IhQ6n3. All 13 commands passed and the matching checkout was verified and removed.",
+      "covers": [
+        "ordinary.gate"
+      ],
+      "archiveSha256": "5538733e149fa0902fb44f58f89cf14a213b025260117bfa08c6d010095a2f10"
+    },
+    {
+      "id": "LANG-F.extended",
+      "cut": "LANG-F-integrated",
+      "scope": "extended",
+      "kind": "extended gate",
+      "result": "failed",
+      "command": "npm run check:extended",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#identity-and-execution",
+      "detail": "Root, editor and editor test bundles passed. Public TypeScript entrypoint exited 2 at TS2578. All official tail stages remained unreached.",
+      "covers": [
+        "extended.gate"
+      ]
+    },
+    {
+      "id": "LANG-F.entrypoints",
+      "cut": "LANG-F-integrated",
+      "scope": "tooling",
+      "kind": "witness",
+      "result": "failed",
+      "command": "npm run check:entrypoints",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#extended-public-entrypoint-and-tagged-template-expectations",
+      "detail": "Public entrypoint line 655 reports TS2578 after LANG05 admitted whole-template Event substitution. Runtime and Hson diagnostics still reject a partial Event slot.",
+      "covers": [
+        "tooling.entrypoints"
+      ]
+    },
+    {
+      "id": "LANG-F.whole-declaration-editor",
+      "cut": "LANG-F-integrated",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "failed",
+      "command": "node --import=tsx --input-type=module < documented LANG-F whole-declaration probe",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#supported-whole-declaration-interpolation-receives-false-editor-errors",
+      "detail": "Whole Event and Query slots preserve source through runtime admission and get HSON_TAGGED_TEMPLATE_REQUIRED in editor diagnostics. Whole Part and Document controls have no such diagnostics.",
+      "covers": [
+        "langf.whole-declaration-editor"
+      ]
+    },
+    {
+      "id": "LANG-F.pre-LANG05-occurrences",
+      "cut": "LANG-F-pre-LANG05",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "failed",
+      "command": "node scripts/run-node-tests.mjs --files tests/livemap-maintained-deck.test.mts tests/livemap-complete-iterator.test.mts; node scripts/run-node-tests.mjs --host-file javascript scripts/run-livemap-occurrence-data-browser.mjs",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#maintained-occurrence-continuity-on-supported-paths",
+      "detail": "Compound transparent origins lose a continuing row lifetime, equal-valued outer movement omits the move-content operation, and the iterated native display correspondence fails.",
+      "covers": [
+        "langf.occurrence-continuity"
+      ]
+    },
+    {
+      "id": "LANG-F.occurrences",
+      "cut": "LANG-F-integrated",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "failed",
+      "command": "node scripts/run-node-tests.mjs --files tests/livemap-maintained-deck.test.mts tests/livemap-complete-iterator.test.mts; node scripts/run-node-tests.mjs --host-file javascript scripts/run-livemap-occurrence-data-browser.mjs",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#maintained-occurrence-continuity-on-supported-paths",
+      "detail": "Compound transparent origins lose a continuing row lifetime, equal-valued outer movement omits the move-content operation, and the iterated native display correspondence fails.",
+      "covers": [
+        "langf.occurrence-continuity"
+      ]
+    },
+    {
+      "id": "LANG-F.pre-LANG05-structural-editing",
+      "cut": "LANG-F-pre-LANG05",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node scripts/run-node-tests.mjs --host-file javascript editors/vscode-hson/.test-dist/structural-editing.test.cjs",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#structural-editing-fixture-correspondence",
+      "detail": "The matching pre-LANG05 built structural editing file passed all 121 native checks.",
+      "covers": [
+        "langf.part-structural-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F.structural-editing",
+      "cut": "LANG-F-integrated",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "failed",
+      "command": "npm run test:editor-node",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#structural-editing-fixture-correspondence",
+      "detail": "Eight of nine files passed. Structural editing passed 117/121 with four failures at legacy or partially migrated Part fixtures.",
+      "covers": [
+        "langf.part-structural-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F.pre-LANG05-supplemental-fixtures",
+      "cut": "LANG-F-pre-LANG05",
+      "scope": "supplemental",
+      "kind": "witness",
+      "result": "failed",
+      "command": "node scripts/run-node-tests.mjs --files tests/hson-tagged-template.full.test.mts; node scripts/run-node-tests.mjs --host-file javascript scripts/run-canonical-interactions-browser.mjs",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#supplemental-structured-carriers",
+      "detail": "Tagged-template aggregate retains the former blanket diagnostic expectation. Native canonical interaction aggregate stops later than Programme B at the quoted typed Data pointer fixture.",
+      "covers": [
+        "langf.supplemental-authored-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F.supplemental-fixtures",
+      "cut": "LANG-F-integrated",
+      "scope": "supplemental",
+      "kind": "witness",
+      "result": "failed",
+      "command": "node scripts/run-node-tests.mjs --files tests/hson-tagged-template.full.test.mts; node scripts/run-node-tests.mjs --host-file javascript scripts/run-canonical-interactions-browser.mjs",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#supplemental-structured-carriers",
+      "detail": "Tagged-template aggregate retains the former blanket diagnostic expectation. Native canonical interaction aggregate stops later than Programme B at the quoted typed Data pointer fixture.",
+      "covers": [
+        "langf.supplemental-authored-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F.supplemental-types",
+      "cut": "LANG-F-integrated",
+      "scope": "supplemental",
+      "kind": "witness",
+      "result": "failed",
+      "command": "npm run build:schema-fixtures; npm run check:tests",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#supplemental-types",
+      "detail": "Schema fixture builds passed. TypeScript returned TS2345 at browser-maintained-query:173 and TS2322 at part-optional-parameters:123, 205 and 257.",
+      "covers": [
+        "types.supplemental"
+      ]
+    },
+    {
+      "id": "LANG-F.built-editor",
+      "cut": "LANG-F-integrated",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "failed",
+      "command": "npm run test:editor-node-built",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#built-editor-fixture-correspondence",
+      "detail": "Four of twelve built editor test files failed, including seven cases in the source revision file. The remaining eight files passed.",
+      "covers": [
+        "langf.part-structural-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F.pre-LANG05-supplemental-types",
+      "cut": "LANG-F-pre-LANG05",
+      "scope": "supplemental",
+      "kind": "witness",
+      "result": "passed",
+      "command": "npm run build:schema-fixtures; npm run check:tests",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#supplemental-types",
+      "detail": "Both locked schema fixture builds and the exact pre-LANG05 supplemental TypeScript project passed.",
+      "covers": [
+        "types.supplemental"
+      ]
+    },
+    {
+      "id": "LANG-F.pre-LANG05-built-editor",
+      "cut": "LANG-F-pre-LANG05",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "npm run test:editor-node-built",
+      "reference": "project-records/LANG-F/QUALIFICATION.md#built-editor-fixture-correspondence",
+      "detail": "The exact pre-LANG05 build passed all 12 selected built editor suites.",
+      "covers": [
+        "langf.part-structural-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F1.ordinary-cleanup-attempt",
+      "cut": "LANG-F1-fixture-successor",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "failed",
+      "command": "npm run check",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "The adapter fixture build had a positive TAP result. Process-group cleanup stopped the initial working-tree attempt at Darwin kill EPERM.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG-F1.ordinary",
+      "cut": "LANG-F1-fixture-successor",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "All four working-tree groups and required witnesses passed on the exact final fixture successor.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG-F1.extended",
+      "cut": "LANG-F1-production",
+      "scope": "extended",
+      "kind": "extended gate",
+      "result": "failed",
+      "command": "npm run check:extended",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "All four preparation commands passed. The library stage reported 23 of 25 files, with the two inherited maintained-occurrence failures. The official browser and editor tail was unreached and was executed separately.",
+      "covers": [
+        "extended.gate"
+      ]
+    },
+    {
+      "id": "LANG-F1.entrypoints",
+      "cut": "LANG-F1-production",
+      "scope": "tooling",
+      "kind": "witness",
+      "result": "passed",
+      "command": "npm run check:entrypoints",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "All eight projects passed. The public type fixture establishes assignability of the whole Event result and retains the Hson diagnostic assertion for a partial slot.",
+      "covers": [
+        "tooling.entrypoints"
+      ]
+    },
+    {
+      "id": "LANG-F1.supplemental-types",
+      "cut": "LANG-F1-fixture-successor",
+      "scope": "supplemental",
+      "kind": "witness",
+      "result": "passed",
+      "command": "npm run build:schema-fixtures && npm run check:tests",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "All four prior CSS shape test call-site failures have supported unstyled-source fixtures and the complete supplemental project typechecks.",
+      "covers": [
+        "types.supplemental"
+      ]
+    },
+    {
+      "id": "LANG-F1.whole-declaration-editor",
+      "cut": "LANG-F1-production",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx --test tests/lang05.test.mts",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "Independent exact candidate replay passed all six tracked checks and direct runtime/editor controls. The editor accepts whole Event and Query slots and retains exact diagnostics for rejected framing.",
+      "covers": [
+        "langf.whole-declaration-editor"
+      ]
+    },
+    {
+      "id": "LANG-F1.occurrence-continuity",
+      "cut": "LANG-F1-production",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "failed",
+      "command": "npm run check:extended; node scripts/run-node-tests.mjs --host-file javascript scripts/run-livemap-occurrence-data-browser.mjs",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "Both inherited source witnesses and the independently executed native display witness reproduce. Prior matched baseline outcomes and RC / LiveMap ownership are retained.",
+      "covers": [
+        "langf.occurrence-continuity"
+      ]
+    },
+    {
+      "id": "LANG-F1.part-structural-fixtures",
+      "cut": "LANG-F1-production",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "npm run test:editor-node && npm run test:editor-node-built",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "All nine editor source files and twelve built editor files passed. Structural editing reached 121/121 and built source revision reached 29/29.",
+      "covers": [
+        "langf.part-structural-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F1.supplemental-authored-fixtures",
+      "cut": "LANG-F1-production",
+      "scope": "supplemental",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node scripts/run-node-tests.mjs --files tests/hson-tagged-template.full.test.mts; node scripts/run-node-tests.mjs --host-file javascript scripts/run-canonical-interactions-browser.mjs",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "The tagged-template file and complete canonical native Event aggregate reached positive terminals with the supported framing and structured Data fixtures.",
+      "covers": [
+        "langf.supplemental-authored-fixtures"
+      ]
+    },
+    {
+      "id": "LANG-F1.optional-part-fixtures",
+      "cut": "LANG-F1-fixture-successor",
+      "scope": "supplemental",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node scripts/run-node-tests.mjs --files tests/part-optional-parameters.full.test.mts",
+      "reference": "project-records/LANG-F1/REPORT.md#qualification-and-ledger",
+      "detail": "The fixture successor restores valid authored structured operands and the adopted literal initializer. It passed 22 Node and 22 Worker groups.",
+      "covers": [
+        "langf.supplemental-authored-fixtures"
+      ]
     }
   ],
   "obligations": [
@@ -4172,7 +4505,10 @@
         "LANG01-B.ordinary-cleanup-attempt",
         "LANG01-B.ordinary-successor",
         "LANG01-B.ordinary-final",
-        "LANG05.ordinary"
+        "LANG05.ordinary",
+        "LANG-F.ordinary",
+        "LANG-F1.ordinary-cleanup-attempt",
+        "LANG-F1.ordinary"
       ],
       "disposition": "closed",
       "rationale": "Ordinary scope covers only the four groups and required witnesses.",
@@ -5137,10 +5473,13 @@
         "reference": "audit-reports/qual01-i-2026-12-20/SUPPLEMENTAL.md"
       },
       "executions": [
-        "B.types.supplemental"
+        "B.types.supplemental",
+        "LANG-F.pre-LANG05-supplemental-types",
+        "LANG-F.supplemental-types",
+        "LANG-F1.supplemental-types"
       ],
       "disposition": "closed",
-      "rationale": "Fixture outputs built and supplemental tsc exited 0.",
+      "rationale": "Fixture outputs built and supplemental tsc exited 0. LANG-F exact main supplemental typecheck reports four callers passing the new authored CssMap carrier to composition helpers typed for portable Document CSS. LANG05 and qualification owners retain fixture and contract adjudication.",
       "qual01iRows": [
         "check-tests-exact",
         "types"
@@ -6487,10 +6826,12 @@
         "F2.extended-custody",
         "F2.extended-exact",
         "TK05-R1.extended",
-        "ECO01-A.extended"
+        "ECO01-A.extended",
+        "LANG-F.extended",
+        "LANG-F1.extended"
       ],
-      "disposition": "closed",
-      "rationale": "The final F2 technical cut completed the full committed extended plan. Earlier incomplete plans and ARCH02/TK obligations retain their existing outcomes.",
+      "disposition": "open",
+      "rationale": "The final F2 technical cut completed the full committed extended plan. Earlier incomplete plans and ARCH02/TK obligations retain their existing outcomes. LANG-F exact main replay stops at the public entrypoint check. Independent tail observations retain their own scope and include continuing-occurrence and editor failures.",
       "qual01iRows": [
         "extended-quiet",
         "extended-concurrent-01",
@@ -6552,10 +6893,12 @@
         "reference": "audit-reports/qual01-i-2026-12-20/REPORT.md"
       },
       "executions": [
-        "I.entrypoints-clean"
+        "I.entrypoints-clean",
+        "LANG-F.entrypoints",
+        "LANG-F1.entrypoints"
       ],
       "disposition": "closed",
-      "rationale": "Clean I replay completed following an investigation shell setup failure.",
+      "rationale": "Clean I replay completed following an investigation shell setup failure. LANG-F exact main public entrypoints report the obsolete substitution-free Event TypeScript negative assertion. The seven other entrypoint projects passed individually.",
       "qual01iRows": [
         "entrypoints",
         "entrypoints-clean"
@@ -7094,6 +7437,92 @@
       "disposition": "closed",
       "classification": "economy",
       "rationale": "The production capability and resource limits apply with the established ceilings."
+    },
+    {
+      "id": "langf.whole-declaration-editor",
+      "description": "Whole Event and Query declaration slot editor correspondence",
+      "contract": "project-records/LANG05/REPORT.md",
+      "owner": "LANG / ED10",
+      "severity": "medium",
+      "scope": "editor-headless",
+      "first": {
+        "cut": "LANG-F-integrated",
+        "reference": "project-records/LANG-F/QUALIFICATION.md#supported-whole-declaration-interpolation-receives-false-editor-errors"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG-F.whole-declaration-editor",
+        "LANG-F1.whole-declaration-editor"
+      ],
+      "disposition": "closed",
+      "classification": "supported defect",
+      "rationale": "Built runtime accepts complete Event and Query declarations in whole template slots. The production-backed editor reports a blanket substitution-free requirement. Preserve valid whole positions and the partial-slot refusals."
+    },
+    {
+      "id": "langf.occurrence-continuity",
+      "description": "Maintained occurrence and native peer continuity across current authored Parts",
+      "contract": "docs/contracts/part-array-iteration.md",
+      "owner": "RC / LiveMap",
+      "severity": "high",
+      "scope": "runtime",
+      "first": {
+        "cut": "LANG-F-pre-LANG05",
+        "reference": "project-records/LANG-F/QUALIFICATION.md#maintained-occurrence-continuity-on-supported-paths"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG-F.pre-LANG05-occurrences",
+        "LANG-F.occurrences",
+        "LANG-F1.occurrence-continuity"
+      ],
+      "disposition": "open",
+      "classification": "supported defect",
+      "rationale": "The two source identity/move assertions and the one-owner native display assertion fail on exact main and integrated LANG01-B. The failure predates LANG05. Retain the positive ECO06 extended terminal and the bounded supported-path failures."
+    },
+    {
+      "id": "langf.part-structural-fixtures",
+      "description": "Structural editor fixtures at the first-class Part cutover",
+      "contract": "project-records/LANG05/REPORT.md",
+      "owner": "LANG / ED10",
+      "severity": "medium",
+      "scope": "editor-headless",
+      "first": {
+        "cut": "LANG-F-pre-LANG05",
+        "reference": "project-records/LANG-F/QUALIFICATION.md#structural-editing-fixture-correspondence"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG-F.pre-LANG05-structural-editing",
+        "LANG-F.pre-LANG05-built-editor",
+        "LANG-F.structural-editing",
+        "LANG-F.built-editor",
+        "LANG-F1.part-structural-fixtures"
+      ],
+      "disposition": "closed",
+      "classification": "qualification",
+      "rationale": "Three retained fixtures reach legacy Part root cases and a fourth extracts the formatted source with the retired Part head. Keep historical recovery evidence and validate corresponding cases at the supported head. The expanded built editor replay also has ten failures at legacy or partially migrated source occurrence, color and range assertions."
+    },
+    {
+      "id": "langf.supplemental-authored-fixtures",
+      "description": "Supplemental authored template and native Event fixtures after the language cutover",
+      "contract": "docs/hson-declarative.md",
+      "owner": "QUAL / LANG",
+      "severity": "medium",
+      "scope": "supplemental",
+      "first": {
+        "cut": "LANG-F-pre-LANG05",
+        "reference": "project-records/LANG-F/QUALIFICATION.md#supplemental-structured-carriers"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG-F.pre-LANG05-supplemental-fixtures",
+        "LANG-F.supplemental-fixtures",
+        "LANG-F1.supplemental-authored-fixtures",
+        "LANG-F1.optional-part-fixtures"
+      ],
+      "disposition": "closed",
+      "classification": "qualification",
+      "rationale": "The obsolete tagged Schema diagnostic assumption and the quoted structured native pointer operand reproduce on LANG01-B. Keep negative source-boundary coverage and qualify the supplemental fixtures under adopted authoring contracts."
     }
   ]
 }
