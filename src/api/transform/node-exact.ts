@@ -1,6 +1,6 @@
 import { is_Node } from '../../core/node-guards.js';
 import type { HsonNode } from '../../core/types.js';
-import { capture_exact_hson_graph as capture, capture_parsed_hson_graph, qualify_exact_hson_graph as qualify } from '../../internal/exact-node-qualification.js';
+import { capture_exact_hson_graph as capture, capture_parsed_hson_graph, copy_hson_operand_graph, qualify_exact_hson_graph as qualify } from '../../internal/exact-node-qualification.js';
 
 // Private Transform snapshots; contextual runtime qualification has no public bypass.
 const snapshots = new WeakSet<object>();
@@ -43,7 +43,7 @@ export function own_transform_source(node: HsonNode, parsedHson = false): HsonNo
 
 /** Independent mutable observation of graph values, without authored flag evidence. */
 export function copy_transform_node(node: HsonNode): HsonNode {
-  return capture(node, 'Transform.toNode', false);
+  return copy_hson_operand_graph(node, 'Transform.toNode');
 }
 
 export function is_transform_snapshot(value: unknown): value is HsonNode {

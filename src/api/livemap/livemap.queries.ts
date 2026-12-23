@@ -1,3 +1,5 @@
+import { is_projected_scalar } from "../../core/exact-scalar.js";
+import { interpolate_part_string } from "../../internal/part-scalar.js";
 import { event_packet_path_issue } from "../../internal/event-packet-path.js";
 import type { DocumentOccurrenceField } from "../../internal/document-occurrences.js";
 import { query_index, query_path_value, query_pick } from "../../internal/query-evaluation.js";
@@ -8,7 +10,7 @@ import { is_ordered_projected_object, ordered_projected_value_equal, type Ordere
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import type { HsonNode } from "../../core/types.js";
-import { parse_authored_query, query_iterator_slot, query_pick_index_operand, type AuthoredQuery, type AuthoredQueryLocal, type AuthoredQueryOperand, type QueryLexicalReference, type QueryResult as AuthoredQueryResult } from "../../internal/authored-queries.js";
+import { parse_authored_query, query_iterator_slot, query_pick_index_operand, type AuthoredQuery, type AuthoredQueryLocal, type AuthoredQueryOperand, type AuthoredQueryRead, type QueryInterpolation, type QueryLexicalReference, type QueryResult as AuthoredQueryResult } from "../../internal/authored-queries.js";
 import { is_maintained_definition_name, type AuthoredPathPart, type AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LivePath, LivePathPart } from "../../types/livemap.types.js";
 import { hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
@@ -26,8 +28,9 @@ export type QueryReference = Readonly<{ path: QueryPath } & (
 )>;
 
 type QueryAlternative = QueryReference | Readonly<{value: OrderedProjectedValue}>;
-type QueryOperand = QueryLexicalReference | Readonly<{kind: "literal"; value: string | number | boolean}> | Readonly<{ kind: "source"; reference: QueryReference;
-  alternatives?: readonly QueryAlternative[] }>;
+type QueryRead = QueryLexicalReference | Readonly<{kind: "source"; reference: QueryReference;
+  alternatives?: readonly QueryAlternative[]}>;
+type QueryOperand = QueryRead | QueryInterpolation<QueryRead> | Readonly<{kind: "literal"; value: OrderedProjectedValue}>;
 type DeclaredQueryPlan = Readonly<{
   kind: "declaration";
   locals: readonly AuthoredQueryLocal<QueryOperand>[];
@@ -117,10 +120,13 @@ export function establish_authored_queries(members: readonly AuthoredQueryMember
           : fallback === undefined ? {} : {fallback: {value: fallback}}),
       } };
     }
-    const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind !== "source" ? operand
+    const bindRead = (operand: AuthoredQueryRead): QueryRead => operand.kind === "local" ? operand
       : { kind: "source", reference: bind_query_reference(operand.reference, resolveData),
         ...(operand.reference.alternatives === undefined ? {} : {alternatives: operand.reference.alternatives
           .map(alternative => "value" in alternative ? alternative : bind_query_reference(alternative, resolveData))}) };
+    const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind === "literal" ? operand
+      : operand.kind === "interpolation" ? {...operand, slots: operand.slots.map(slot => ({...slot, operand: bindRead(slot.operand)}))}
+      : bindRead(operand);
     const locals = declaration.locals.map(local => ({ ...local, operand: bind(local.operand) }));
     const result = declaration.result.kind === "pick" ? declaration.result
       : { kind: "value" as const, operand: bind(declaration.result.operand) };
@@ -163,10 +169,14 @@ function own_plan(plan: QueryPlan): QueryPlan {
     case "declaration": {
       const own_local = (operand: QueryLexicalReference): QueryLexicalReference =>
         Object.freeze({ kind: "local", name: operand.name, path: Object.freeze([...operand.path]) });
-      const own_operand = (operand: QueryOperand): QueryOperand => operand.kind === "literal" ? Object.freeze({...operand}) : operand.kind === "local" ? own_local(operand)
+      const own_read = (operand: QueryRead): QueryRead => operand.kind === "local" ? own_local(operand)
         : Object.freeze({ kind: "source", reference: own_reference(operand.reference),
           ...(operand.alternatives === undefined ? {} : {alternatives: Object.freeze(operand.alternatives
             .map(alternative => "value" in alternative ? Object.freeze({value: alternative.value}) : own_reference(alternative)))}) });
+      const own_operand = (operand: QueryOperand): QueryOperand => operand.kind === "literal" ? Object.freeze({...operand})
+        : operand.kind === "interpolation" ? Object.freeze({...operand,
+          slots: Object.freeze(operand.slots.map(slot => Object.freeze({...slot, operand: own_read(slot.operand)})))})
+        : own_read(operand);
       const locals = Object.freeze(plan.locals.map(local => Object.freeze({ ...local, operand: own_operand(local.operand) })));
       const own_predicate = (operand: PredicateOperand): PredicateOperand => operand.kind === "scalar"
         ? Object.freeze({ ...operand })
@@ -186,7 +196,8 @@ export function query_sources(plan: QueryPlan): readonly QueryReference[] {
   if (plan.kind === "executable") return [...plan.inputs.values(), ...(plan.fallback === undefined || "value" in plan.fallback ? [] : [plan.fallback])];
   const operands = plan.locals.map(local => local.operand);
   if (plan.result.kind === "value") operands.push(plan.result.operand);
-  return operands.flatMap(operand => operand.kind === "source" ? [
+  return operands.flatMap(operand => operand.kind === "interpolation" ? operand.slots.map(slot => slot.operand) : [operand])
+    .flatMap(operand => operand.kind === "source" ? [
     operand.reference, ...(operand.alternatives ?? []).filter((alternative): alternative is QueryReference => !("value" in alternative)),
   ] : []);
 }
@@ -209,6 +220,14 @@ function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
   };
   const operand = (input: QueryOperand): OrderedProjectedValue => {
     if (input.kind === "literal") return input.value;
+    if (input.kind === "interpolation") {
+      let charged = 0;
+      return interpolate_part_string(input.text, input.slots, slot => {
+        const value = operand(slot.operand);
+        if (!is_projected_scalar(value)) throw new TypeError("Query interpolation requires scalar Data.");
+        return value;
+      }, length => { charge(length - charged); charged = length; })!;
+    }
     if (input.kind === "local") return lexical(input);
     let value = read(input.reference, undefined, input.alternatives !== undefined);
     for (const alternative of input.alternatives ?? []) {
@@ -474,7 +493,7 @@ function lexical_query_reference(plan: DeclaredQueryPlan, initial: QueryOperand)
     if (local === undefined) return;
     operand = local.operand;
   }
-  if (operand.kind === "literal") return;
+  if (operand.kind !== "source") return;
   if (operand.alternatives !== undefined) return;
   return { ...operand.reference, path: [...operand.reference.path, ...suffix] };
 }

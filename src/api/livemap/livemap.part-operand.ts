@@ -16,8 +16,12 @@ export type PartEventSite = {
   path?: LiveMapDocumentPath;
 };
 
+import type { PartExecutionDeclaration, PartResult } from "./livemap.document.composition.js";
+
 export type PartOperand = Readonly<
-  | {kind: "literal"; value: OrderedProjectedValue}
+  | {kind: "result"; result: PartResult; baseline?: PartOperand}
+  | {kind: "absent"}
+  | {kind: "literal"; value: OrderedProjectedValue; captured?: true}
   | {kind: "choice"; choice: MaintainedChoice; events?: ReadonlyMap<AuthoredReference, PartEventSite>}
   | {kind: "project"; operand: PartOperand; reference: PartReference; optional: boolean; optionalBase?: true}
   | {kind: "qualify"; operand: PartOperand; qualifier: DeclarativeDataQualifier; optional?: true}
@@ -27,9 +31,15 @@ export type PartOperand = Readonly<
 >;
 
 export function visit_part_operand_sources(operand: PartOperand,
-  visit: (source: AuthoredReference, site: PartEventSite | undefined) => void): void {
+  visit: (source: AuthoredReference, site: PartEventSite | undefined) => void,
+  result?: (declaration: PartExecutionDeclaration) => void): void {
   switch (operand.kind) {
-    case "literal": break;
+    case "literal":
+    case "absent": break;
+    case "result":
+      result?.(operand.result.declaration);
+      if (operand.baseline !== undefined) visit_part_operand_sources(operand.baseline, visit, result);
+      break;
     case "choice":
       for (const choice of [operand.choice, ...operand.choice.alternatives ?? []]) {
         if (!("value" in choice)) visit(choice, operand.events?.get(choice));
@@ -38,21 +48,34 @@ export function visit_part_operand_sources(operand: PartOperand,
     case "qualify":
     case "fallback":
     case "project":
-      visit_part_operand_sources(operand.operand, visit);
+      visit_part_operand_sources(operand.operand, visit, result);
       break;
     case "interpolate":
     case "construct":
       for (const slot of operand.kind === "interpolate" ? operand.slots : operand.construction.slots) {
-        visit_part_operand_sources(slot.operand, visit);
+        visit_part_operand_sources(slot.operand, visit, result);
       }
   }
 }
 
 /** Shape evidence. Concrete occurrence identity is separately qualified by the ordered source coordinates. */
-export function part_operand_evidence(operand: PartOperand): unknown {
-  const evidence = part_operand_evidence;
+export function part_operand_results(operand: PartOperand): readonly PartExecutionDeclaration[] {
+  const results = new Set<PartExecutionDeclaration>();
+  visit_part_operand_sources(operand, () => {}, result => results.add(result));
+  return [...results];
+}
+
+export function part_operand_evidence(operand: PartOperand, coordinate?: (declaration: PartExecutionDeclaration) => unknown,
+  capture?: (value: OrderedProjectedValue) => unknown, includeBaseline = true): unknown {
+  const evidence = (child: PartOperand) => part_operand_evidence(child, coordinate, capture, includeBaseline);
   switch (operand.kind) {
-    case "literal": return ["literal", emit_ordered_json(operand.value)];
+    case "absent": return ["absent"];
+    case "result": {
+      const {declaration, path, qualifier} = operand.result;
+      return ["result", coordinate?.(declaration) ?? [declaration.part, declaration.local], path, qualifier,
+        !includeBaseline || operand.baseline === undefined ? null : evidence(operand.baseline)];
+    }
+    case "literal": return operand.captured && capture !== undefined ? capture(operand.value) : ["literal", emit_ordered_json(operand.value)];
     case "choice": return ["choice", maintained_choice_address(operand.choice),
       ...[...operand.events?.values() ?? []].map(site => [site.authoredPart, site.attachment])];
     case "project": return ["project", operand.reference.path, operand.optional, evidence(operand.operand), ...(operand.optionalBase ? ["optional-base"] : [])];

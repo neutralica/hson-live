@@ -326,7 +326,9 @@ export function browserQueryResults(initialPlan, handlers, owner, bindScheduler)
 
   return {
     producersReady(producers) { return producers.every(source => graph?.current(source) === true); },
-    select(operand) { return reading(operand); },
+    select(operand, presentation) {
+      return presentation === undefined ? reading(operand) : reading(operand, presentation.answers, presentation.packets, true);
+    },
     sourceLost(provenance) {
       return provenance.some(token => lostPackets.has(token));
     },

@@ -21,7 +21,7 @@ export const panel = Hson.part`<main hson:part
   <button id="preview-trigger" event:preview={<hson:event on:click {local:PREVIEW()}>} "Preview"/>
   <div id="preview" <p "Preview waiting"/>/>
 />`;
-export const decoration = Hson.part`<output hson:part str:caption=?{local:FORMAT(?{item «title»}) OR "Waiting"} "^{caption}"/>`;
+export const decoration = Hson.part`<output hson:part str:caption=?{local:FORMAT(?{item «title»}) OR "Waiting"} str:selected=^{caption OR "Fallback"} str:display="Result ^{selected}" title=^{display} "^{display}"/>`;
 export const headline = {...Hson.part`<h3 hson:part .headline
   title="?{item «title»}" --alpha=?{item «score» OR 0} --marker="score-?{item «score» OR 0}"
   "?{item «title»} · ?{item «score» OR 0}"

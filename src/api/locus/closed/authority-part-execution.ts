@@ -23,8 +23,12 @@ export function trackHostedPartExecutions(plan: BrowserLocalPlan, owner: object,
       || reviewed.text.some(([path, selection, literals], i) => {
         const authoredText = authored.text[i]!;
         return !document_path_equal(authoredText.path, validate_document_path(path))
-          || JSON.stringify(selection) !== JSON.stringify(authoredText.result.path)
-          || JSON.stringify(literals) !== JSON.stringify(authoredText.literals);
+          || (authoredText.operand !== undefined
+            ? selection.length !== 0 || literals === undefined || !("operand" in literals)
+              || literals.attribute !== authoredText.attribute || literals.scalar !== authoredText.attributeScalar
+              || literals.optional !== authoredText.optionalAttribute || literals.authoredStyle !== authoredText.authoredStyle
+            : JSON.stringify(selection) !== JSON.stringify(authoredText.result?.path)
+              || JSON.stringify(literals) !== JSON.stringify(authoredText.literals));
       })) {
       throw new Error("Reviewed execution does not match its authored Part occurrence.");
     }

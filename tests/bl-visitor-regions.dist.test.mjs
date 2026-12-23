@@ -198,8 +198,9 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       ])`), [["0.2", "score-0"], ["0.37", "score-17"], ["0.2", "score-0"]]);
       await browser.until('visitorJobs.length === 4', "fresh input and a new occurrence each establish one attempt");
       await browser.evaluate('visitorJobs[0].finish("Obsolete"); visitorJobs[1].finish("Second accepted")');
-      await browser.until('original[1].querySelector("output").textContent === "Second accepted"', "pending result follows the same visitor occurrence");
-      assert.equal(await browser.evaluate('original[0].querySelector("output").textContent'), "Waiting");
+      await browser.until('original[1].querySelector("output").textContent === "Result Second accepted"', "pending result follows the same visitor occurrence");
+      assert.equal(await browser.evaluate('original[0].querySelector("output").textContent'), "Result Waiting");
+      assert.equal(await browser.evaluate('original[1].querySelector("output").title'), "Result Second accepted");
       await browser.evaluate('original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 31}))');
       assert.deepEqual(await browser.evaluate("picks"), [12]);
       assert.deepEqual(await (await fetch(host.httpUrl + "/revision")).json(), {rev: 0});
@@ -227,7 +228,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('document.querySelectorAll("#rows article").length === 2 && visitorJobs.filter(job => job.title === "Renamed").length === 2',
         "reinserted key establishes a fresh occurrence");
       assert.deepEqual(await browser.evaluate('[...document.querySelectorAll("#rows article output")].map(output => output.textContent)'),
-        ["Second accepted", "Waiting"]);
+        ["Result Second accepted", "Result Waiting"]);
       await browser.evaluate('document.querySelectorAll("#rows article")[1].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 43}))');
       assert.deepEqual(await browser.evaluate("picks"), [12, 43]);
       await browser.evaluate('document.querySelectorAll("#rows li")[2].dispatchEvent(new MouseEvent("click", {clientX: 99}))');
@@ -238,7 +239,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true})); visitorJobs.at(-1).finish("Recovered visitor result")');
       assert.equal(await browser.evaluate('document.querySelector("#rows").children.length'), 0);
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}))');
-      await browser.until('__p14.phase === "ready" && document.querySelectorAll("#rows article")[1]?.querySelector("output").textContent === "Recovered visitor result"',
+      await browser.until('__p14.phase === "ready" && document.querySelectorAll("#rows article")[1]?.querySelector("output").textContent === "Result Recovered visitor result"',
         "the qualified visitor occurrence publishes its buffered result after recovery");
       assert.equal(await browser.evaluate('visitorJobs.length'), jobs);
       await browser.evaluate('document.querySelectorAll("#rows li")[2].dispatchEvent(new MouseEvent("click", {clientX: 101}))');
@@ -292,7 +293,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('document.querySelectorAll("#rows article").length === 2 && globalThis.visitorJobs?.length === 2',
         "trusted scoped alias opens the moved empty holder after a process restart");
       assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
-      assert.equal(await browser.evaluate('document.querySelector("#rows article output").textContent'), "Waiting");
+      assert.equal(await browser.evaluate('document.querySelector("#rows article output").textContent'), "Result Waiting");
       await browser.evaluate('document.dispatchEvent(new KeyboardEvent("keyup", {key: "m"}))');
       await browser.until('globalThis.hostedOutcomes?.length === 1', "restored named Event has independent authorization");
     });

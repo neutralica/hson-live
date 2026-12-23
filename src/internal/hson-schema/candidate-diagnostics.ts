@@ -76,7 +76,9 @@ function event_reference_evidence(definition: PartDocumentSource | undefined, us
   if (incoming === undefined || use.withinOptionalStructure || use.iterators.length > 0) return "opaque";
   const supplied = connector.attributes.find(attribute => part_argument_name(attribute.name)?.name === incoming);
   if (supplied === undefined) return optionalRoot && requiredness === "optional" ? "absent" : "opaque";
-  if (supplied.dynamicValue || supplied.value === undefined || supplied.scalarIssue !== undefined) return "opaque";
+  if (supplied.scalarIssue !== undefined) return "opaque";
+  const staticConstruction = supplied.construction?.slots.length === 0 ? supplied.construction.shape : undefined;
+  if (staticConstruction === undefined && (supplied.dynamicValue || supplied.value === undefined)) return "opaque";
   const kind = definition.signature?.parameters.get(incoming);
   if (kind === "scalar" || kind === "str" || kind === "num") {
     const qualifier = kind === "num" ? "num" : "str";
@@ -85,8 +87,10 @@ function event_reference_evidence(definition: PartDocumentSource | undefined, us
   }
   if (!is_part_data_qualifier(kind)) return "opaque";
   let value: OrderedProjectedValue | undefined;
-  try { value = admit_data_source(supplied.value); }
+  try { value = staticConstruction !== undefined ? staticConstruction : (supplied.value === undefined ? undefined
+    : supplied.quotedData ? supplied.value : admit_data_source(supplied.value)); }
   catch { return "opaque"; }
+  if (!part_data_shape_matches(kind, value) || value === undefined) return "opaque";
   for (const selector of reference.path) {
     if (typeof selector === "number" ? !Array.isArray(value) : !is_ordered_projected_object(value)) return "opaque";
     value = ordered_projected_value_at(value, [selector]);

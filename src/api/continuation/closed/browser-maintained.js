@@ -110,7 +110,7 @@ export function browserMaintained(program, metrics, graph, partText, document, v
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
       if (!fallbackOnly && partText !== undefined) {
-        appendScalarPresentation(ops, prior.doc.root, state.doc.root, partText(pendingPart, state.doc.root));
+        appendScalarPresentation(ops, prior.doc.root, state.doc.root, partText(pendingPart, state.doc.root, material));
       }
       const scalarCount = ops.length;
       for (const site of documents) {

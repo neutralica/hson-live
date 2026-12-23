@@ -9,19 +9,30 @@ const inline = Hson.part`<output hson:part
     ?{move «x»}
     ?{move «y»}
   ) OR 0}
-  <span "Distance: ^{distance}"/>
-  <hson-part @:copy at=ui/readout :value:num=^{distance}/>
+  num:forwarded=^{distance OR 9}
+  str:readout="Distance: ^{distance}"
+  <span "^{readout}"/>
+  <hson-part @:copy at=ui/readout :value:num=^{forwarded}/>
   <small "?{move «x» OR 0}"/>
 />`;
 const separate = {
   document: `<output hson:part event:move
     num:distance=?{local:DISTANCE(?{move «x»} ?{move «y»}) OR 0}
-    <span "Distance: ^{distance}"/>
-    <hson-part @:copy at=ui/readout :value:num=^{distance}/>
+    num:forwarded=^{distance OR 9}
+    str:readout="Distance: ^{distance}"
+    <span "^{readout}"/>
+    <hson-part @:copy at=ui/readout :value:num=^{forwarded}/>
   />`,
   events: { move: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>` },
 };
-const literal = Hson.part`<output hson:part num:distance=?{local:DISTANCE(3 4) OR 0} "^{distance}"/>`;
+const literal = Hson.part`<output hson:part
+  num:distance=?{local:DISTANCE(3 4) OR 1}
+  num:forwarded=^{distance OR 9}
+  str:message="Result ^{distance}"
+  num:downstream=?{local:DISTANCE(^{forwarded} 12) OR 0}
+  <span title="^{message}" "^{message}: ^{downstream}"/>
+  <small "?{view/label}"/>
+/>`;
 const fallback = Hson.part`<output hson:part "?{view/distance OR 0}"/>`;
 const mixed = Hson.part`<output hson:part
   <strong "?{view/mixedDistance OR 0}"/>
@@ -47,6 +58,7 @@ export async function create() {
     hidden: {json: {value: 0}},
     settings: {access: "shared", json: {height: 12}},
     view: {queries: {
+      label: Hson.query`<hson:query num:height=?{settings «height»} str:label="Height ^{height}" ^{label}>`,
       distance: Hson.query`<hson:query ?{local:DISTANCE(?{fallbackPage/move «x»} ?{fallbackPage/move «y»}) OR ?{fallbackPage/backup «x»}}>`,
       mixedDistance: Hson.query`<hson:query ?{local:DISTANCE(?{mixedPage/move «x»} ?{mixedPage/move «y»}) OR 0}>`,
       mixedDependent: Hson.query`<hson:query ?{local:DISTANCE(?{view/mixedDistance} 0) OR 0}>`,

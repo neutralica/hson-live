@@ -34,7 +34,8 @@ function requirement(use: PartBindingReference, frame: PartDataInvocation, initi
   if (use.conditional || use.withinOptionalStructure || use.iterators.length !== 0 || use.context === "receiving") return;
   if (initializer !== undefined) {
     const expression = initializer.initializer;
-    if ("namespace" in expression) return {message: "The Part local initializer requires a present value.", target: initializer.location};
+    if ("namespace" in expression) return expression.optional ? undefined
+      : {message: "The Part local initializer requires a present value.", target: initializer.location};
     if (!("operands" in expression) || frame.batch.actionOwner === undefined) return;
     const actions = project_action_declarations(facts, frame.batch.actionOwner, "local:" + expression.key);
     const action = actions.length === 1 ? actions[0] : undefined;

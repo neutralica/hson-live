@@ -56,6 +56,7 @@ export type MaintainedDocumentCoordinates = Readonly<{
       owner: string;
       path: LiveMapDocumentPath;
     }>[];
+    resultExpression?: import("./livemap.part-operand.js").PartOperand;
     executionEvents?: ReadonlyMap<import("./livemap.document.composition.js").PartEventSite, Readonly<{id: string; proof: string}>>;
     inspectReferences?: (visit: (reference: import("../../internal/maintained-reference.js").AuthoredReference) => void) => void;
     optionalLeaf?: true;

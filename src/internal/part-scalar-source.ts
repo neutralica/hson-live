@@ -4,14 +4,16 @@ import { scan_part_reference } from "./part-placeholder.js";
 /** Escaped sigils in :str operands are literal text. Keep source evidence
  * outside the graph so the decoded attribute remains an ordinary string. */
 const literals = new WeakMap<object, ReadonlyMap<string, ReadonlySet<number>>>();
-const bareOperands = new WeakMap<object, ReadonlySet<string>>();
+const bareOperands = new WeakMap<object, ReadonlyMap<string, unknown>>();
 
 export function record_part_bare_operands(attrs: object, operands: ReadonlySet<string>): void {
-  if (operands.size !== 0) bareOperands.set(attrs, operands);
+  if (operands.size !== 0) bareOperands.set(attrs, new Map([...operands].map(name => [name, Object.getOwnPropertyDescriptor(attrs, name)?.value])));
 }
 
 export function part_bare_operand(attrs: object | undefined, name: string): boolean {
-  return attrs !== undefined && bareOperands.get(attrs)?.has(name) === true;
+  if (attrs === undefined) return false;
+  const evidence = bareOperands.get(attrs);
+  return evidence?.has(name) === true && Object.is(evidence.get(name), Object.getOwnPropertyDescriptor(attrs, name)?.value);
 }
 
 export function part_literal_sigils(attrs: object | undefined, name: string): ReadonlySet<number> | undefined {
@@ -38,6 +40,10 @@ export function record_part_css_associations(node: object, properties: ReadonlyM
 export function copy_part_literal_sigils(source: object, target: object): void {
   const properties = cssAssociations.get(source);
   if (properties !== undefined) cssAssociations.set(target, properties);
+  copy_part_operand_source(source, target);
+}
+
+export function copy_part_operand_source(source: object, target: object): void {
   const fields = literals.get(source);
   if (fields !== undefined) literals.set(target, fields);
   const bare = bareOperands.get(source);

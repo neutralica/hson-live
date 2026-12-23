@@ -12,6 +12,7 @@ import { document_stylesheet } from "../../../internal/css/portable-document-sty
 import { compare_document_paths, document_path_is_prefix } from "../../livemap/livemap.document.path.js";
 import { unpackTerm } from "../../livemap/closed/document-term.js";
 import { admitEventCut } from "../../livemap/closed/events-core.js";
+import { appendScalarPresentation } from "./browser-presentation-document.js";
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
 import { hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
 
@@ -282,17 +283,9 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
       if (row.branch.parts === undefined) continue;
       const root = rowPath(region.path, index);
       parts.push({id: row.id, item: row.item, path: root, parts: row.branch.parts, captures: row.branch.captures});
-      for (const {path, value} of partText(row.id, pendingPart)) {
-        const coordinate = [...root, ...path];
-        const leaf = at(prepared.root, coordinate);
-        const replacement = value ?? at(row.branch.node, path)?.$_content[0];
-        if (leaf?.$_tag !== STR_TAG || typeof replacement !== "string") {
-          throw new TypeError("Visitor Part executable no longer owns its text consequence.");
-        }
-        if (leaf.$_content[0] !== replacement) {
-          changedParts.push(graph({op: "replace-content", target: target(coordinate), index: 0, replacement}));
-        }
-      }
+      const changes = [];
+      appendScalarPresentation(changes, at(prepared.root, root), row.branch.node, partText(row.id, pendingPart, material, row.item));
+      for (const op of changes) changedParts.push(graph({...op, target: target([...root, ...op.target.path])}));
     }
     if (parts.reduce((total, row) => total + row.parts.length, 0) > 256) {
       throw new RangeError("Visitor composition exceeds the executable occurrence limit.");

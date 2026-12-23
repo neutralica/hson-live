@@ -102,11 +102,11 @@ export function provisionBrowserLocal(plan, handlers, standingPlan, capabilities
       },
     }, bindScheduler);
     const readPresentation = query !== undefined || plan.graph?.parts !== undefined
-      ? (pending, root) => [...query?.text(pending?.lane === undefined ? pending : undefined, root,
-        index => part?.read(index, pending)) ?? [], ...part?.textResults(pending) ?? []] : undefined;
+      ? (pending, root, material) => [...query?.text(pending?.lane === undefined ? pending : undefined, root,
+        index => part?.read(index, pending)) ?? [], ...part?.textResults(pending, material) ?? []] : undefined;
     const maintained = scalar !== undefined ? scalar(metrics, readPresentation)
       : maintain?.(plan.maintained, metrics, plan.graph, readPresentation, plan.document,
-        (id, pending) => part?.visitorText(id, pending) ?? [], bindVisitor, draftEdit);
+        (id, pending, material, item) => part?.visitorText(id, pending, material, item) ?? [], bindVisitor, draftEdit);
     let active, localRevision = 0;
     let accepting = false, queryExecutionGranted = false, queryInformationGranted = false;
     const executor = bindActions?.(definitions, plan.extraction);
@@ -116,8 +116,11 @@ export function provisionBrowserLocal(plan, handlers, standingPlan, capabilities
       part = bindParts(plan.graph?.parts ?? [], handlers, {
       ready: () => publicationReady() && (!ordinaryParts || queryExecutionGranted), report,
       sourceLost: ordinaryParts ? query.sourceLost : maintained.sourceLost,
-      select(operand, type) {
+      select(operand, type, presentation) {
+        if (presentation?.material !== undefined) return presentation.material.select(operand, type);
         if (ordinaryParts) {
+          if (presentation !== undefined) return query.select(operand, presentation.pending?.lane === undefined
+            ? presentation.pending ?? {} : {});
           const sample = query.select(operand);
           return sample.producers.length && !query.producersReady(sample.producers) ? {producers: [], pending: true}
             : {...sample, producers: []};

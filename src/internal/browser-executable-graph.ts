@@ -238,7 +238,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   const branches = (regions: readonly (BrowserVisitorRegion | BrowserNestedVisitorRegion)[]): VisitorBranch[] =>
     regions.flatMap(region => region.branches.flatMap(branch => [branch, ...branches(branch.regions ?? [])]));
   for (const site of [...graph.parts ?? [], ...branches(graph.regions ?? []).flatMap(branch => branch.parts ?? [])]) {
-    for (const operand of partSources(site.operands)) linkedDependencies(operand);
+    for (const operand of partSources(site)) linkedDependencies(operand);
   }
   function qualifyRole(role: MaintainedRole) {
     check(Array.isArray(role) && role.length === 3 && Array.isArray(role[0]) && role[0].length <= 64
@@ -348,9 +348,20 @@ type Accepted = Readonly<{ value?: OrderedProjectedValue; provenance: readonly o
 type Projected = OrderedProjectedValue | undefined | typeof invalidBrowserQueryValue;
 const absent: Selection = { producers: [] };
 
-function partSources(operands: readonly BrowserPartOperand[]): readonly Operand[] {
-  return operands.flatMap(operand => operand[0] === "source" ? [operand[1]]
-    : operand[0] === "construct" ? partSources(operand[2].map(([, nested]) => nested)) : []);
+function partSources(site: BrowserPartExecution): readonly Operand[] {
+  const sources: Operand[] = [];
+  function visit(operand: BrowserPartOperand) {
+    switch (operand[0]) {
+      case "source": sources.push(operand[1]); break;
+      case "result": if (operand[3] !== undefined) visit(operand[3]); break;
+      case "project": case "qualify": case "fallback": visit(operand[1]); break;
+      case "interpolate": for (const part of operand[1]) if (typeof part !== "string") visit(part); break;
+      case "construct": for (const [, nested] of operand[2]) visit(nested); break;
+    }
+  }
+  for (const operand of site.operands) visit(operand);
+  for (const [, , text] of site.text) if (text !== undefined && "operand" in text) visit(text.operand);
+  return sources;
 }
 
 /** Resolve ordered visitor Data and the provenance of the selected OR branches. */
@@ -409,7 +420,7 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
   const branches = (regions: readonly (BrowserVisitorRegion | BrowserNestedVisitorRegion)[]): VisitorBranch[] =>
     regions.flatMap(region => region.branches.flatMap(branch => [branch, ...branches(branch.regions ?? [])]));
   for (const site of [...graph.parts ?? [], ...branches(graph.regions ?? []).flatMap(branch => branch.parts ?? [])]) {
-    for (const operand of partSources(site.operands)) prepare(operand);
+    for (const operand of partSources(site)) prepare(operand);
   }
   return {
     producers(operand: Operand) {

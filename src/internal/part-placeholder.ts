@@ -1,7 +1,9 @@
+import { read_part_data_construction } from "./data-construction-source.js";
+import type { OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { is_css_custom_property } from "../core/css-custom-property.js";
 import { hson_lexical_cursor, starts_executable_application, tokenize_maintained_choices } from "../api/transform/parsers/hson-scanner.js";
 import { read_executable_application, type ExecutableApplication } from "./executable-application.js";
-import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
+import { DECLARATIVE_DATA_QUALIFIERS, is_declarative_data_value } from "./declarative-data-qualifier.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
 import { is_public_attr_name } from "../core/public-attrs.js";
 import type { HsonNode } from "../core/types.js";
@@ -342,7 +344,7 @@ export function part_receiving_declaration(raw: string, value: unknown): PartRec
 export type PartLocalInitialization = Readonly<{
   name: string;
   kind: PartDataQualifier | PartScalarQualifier;
-  initializer: MaintainedChoice | PartReference | ExecutableApplication | Readonly<{ literal: string | number | boolean }>
+  initializer: MaintainedChoice | PartReference | ExecutableApplication | Readonly<{ literal: OrderedProjectedValue }>
     | Readonly<{ interpolation: string; references: readonly (PartReference | MaintainedChoice)[] }>
     | Readonly<{ lexicalFallback: NonNullable<ReturnType<typeof scan_part_lexical_fallback>> }>;
 }>;
@@ -376,6 +378,14 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean, li
   }
   const [prefix, name, extra] = raw.split(":");
   const kind = part_qualifier(prefix);
+  if (is_part_data_qualifier(kind) && name !== undefined && is_part_parameter_name(name) && extra === undefined
+    && bare && typeof value === "string" && value.startsWith("{")) {
+    const construction = read_part_data_construction(value, bare)!;
+    if (construction.slots.length !== 0 || !is_declarative_data_value(kind, construction.shape)) {
+      throw new TypeError(`A Part ${kind} initializer requires compatible literal Data or a whole reference.`);
+    }
+    return {kind, name, initializer: {literal: construction.shape}};
+  }
   if (is_part_scalar_qualifier(kind) && name !== undefined && is_part_parameter_name(name) && extra === undefined
     && typeof value === "string" && !(whole_part_reference(value)?.namespace === "incoming" && !literalSigils?.has(0))) {
     if (kind === "str" && !bare) {

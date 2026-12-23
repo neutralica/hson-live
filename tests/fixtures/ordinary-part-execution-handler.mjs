@@ -5,6 +5,6 @@ export function DISTANCE(x, y) {
     return 5;
   }
   return new Promise((resolve, reject) => jobs.push({x, y,
-    finish: () => resolve(Math.hypot(x, y)), fail: () => reject(new Error("Distance failed")),
+    finish: (value = Math.hypot(x, y)) => resolve(value), fail: () => reject(new Error("Distance failed")),
   }));
 }

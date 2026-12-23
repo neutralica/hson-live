@@ -2,11 +2,12 @@ import type { DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
 
 export type MaintainedRole = readonly [path: readonly number[], tag: string, id: string];
 export type ResidualReference = readonly [slot: number, path: readonly (string | number)[]];
+export type ResidualInitializer = ResidualReference | Readonly<{interpolate: readonly (string | ResidualReference)[]}>;
 export type ResidualPredicate = number | string | ResidualReference;
 export type BrowserMaintainedEvaluation = readonly [
   inputs: readonly (readonly [MaintainedRole, boolean])[],
   queries: readonly (readonly [
-    locals: readonly (readonly [DeclarativeDataQualifier, ResidualReference])[],
+    locals: readonly (readonly [DeclarativeDataQualifier, ResidualInitializer])[],
     result: readonly ["value", ResidualReference] | readonly ["pick", ResidualReference, ResidualPredicate, ResidualPredicate]
       | readonly ["index", ResidualReference, ResidualReference]
       | readonly ["choose", readonly ResidualReference[]]

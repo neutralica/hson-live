@@ -85,7 +85,7 @@ test("Ordinary Local App maintains independent Part computations", { timeout: 60
         await read(17, 10);
         await move(0, 9, 12);
         await jobs(6);
-        await evaluate("meterJobs[5].fail()");
+        await evaluate(page === "inline" ? 'meterJobs[5].finish("wrong kind")' : "meterJobs[5].fail()");
         await read(0, 10);
         assert.equal(await evaluate("firstText === document.querySelector('output span').firstChild"), true);
         assert.equal(await evaluate("__p14.metrics.registeredEvents"), 2);
@@ -143,8 +143,15 @@ test("Ordinary Local App maintains independent Part computations", { timeout: 60
         }
       }
       await command("Page.navigate", {url: host.httpUrl + "/literal"});
-      await until("location.pathname === '/literal' && globalThis.meterJobs?.length === 2", "literal initializers run automatically");
-      assert.deepEqual(await evaluate("[...document.querySelectorAll('output')].map(row => row.textContent)"), ["5", "5"]);
+      await until("location.pathname === '/literal' && globalThis.meterJobs?.length === 4", "literal initializers and derived Action inputs execute");
+      assert.deepEqual(await evaluate("meterJobs.map(({x, y}) => [x, y]).sort()"), [[3, 4], [3, 4], [5, 12], [5, 12]]);
+      await evaluate("meterJobs.filter(job => job.x === 5).forEach(job => job.finish())");
+      await until("[...document.querySelectorAll('output')].every(row => row.firstElementChild.textContent === 'Result 5: 13' && row.firstElementChild.title === 'Result 5')", "derived presentation follows both current executable results");
+
+      assert.deepEqual(await evaluate("[...document.querySelectorAll('output small')].map(node => node.textContent)"), ["Height 12", "Height 12"]);
+      await specimen.setData("settings", "height", -0);
+      await until("[...document.querySelectorAll('output small')].every(node => node.textContent === 'Height -0')", "declared Query interpolation updates its published text");
+      await specimen.setData("settings", "height", 12);
 
       await command("Page.navigate", {url: host.httpUrl + "/fallback"});
       await until("location.pathname === '/fallback' && globalThis.__p14?.phase === 'ready'", "named executable Query ready");

@@ -10,7 +10,7 @@ import { maintained_choice_address, whole_maintained_choice, type MaintainedChoi
 import { query_iterator_slot, type AuthoredQueryOperand } from "../../../internal/authored-queries.js";
 import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { browserMaintainedProgram } from "../../../internal/browser-maintained-program.js";
-import type { BrowserMaintainedProgram, MaintainedRole, ResidualReference, ResidualPredicate } from "../../../internal/browser-maintained-program.types.js";
+import type { BrowserMaintainedProgram, MaintainedRole, ResidualReference, ResidualPredicate, ResidualInitializer } from "../../../internal/browser-maintained-program.types.js";
 
 type Establishment = Readonly<{
   local: string;
@@ -171,7 +171,8 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     const dependencies = definition.locals.map(local => local.operand);
     if (definition.result.kind === "value") dependencies.push(definition.result.operand);
     const resolved = new Map<AuthoredQueryOperand, ResidualReference>();
-    for (const operand of dependencies) {
+    for (const operand of dependencies.flatMap(operand =>
+      operand.kind === "interpolation" ? operand.slots.map(slot => slot.operand) : [operand])) {
       if (operand.kind === "source") resolved.set(operand, select(operand.reference));
       else if (operand.kind === "literal") {
         const index = sources + queries.length;
@@ -183,14 +184,25 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     const alternative = fallback === undefined ? null : source(fallback);
     const locals = new Map<string, number>();
     const base = sources + queries.length;
-    const operand = (read: AuthoredQueryOperand): ResidualReference => {
+    const operand = (read: Exclude<AuthoredQueryOperand, {kind: "interpolation"}>): ResidualReference => {
       if (read.kind === "source" || read.kind === "literal") return resolved.get(read)!;
       const index = locals.get(read.name);
       if (index === undefined) throw new Error("Unresolved browser-local Query lexical slot.");
       return [base + index, read.path];
     };
     const initializers = definition.locals.map(local => {
-      const value = operand(local.operand);
+      const {operand: input} = local;
+      let value: ResidualInitializer;
+      if (input.kind === "interpolation") {
+        let from = 0;
+        const fragments: (string | ResidualReference)[] = [];
+        for (const slot of input.slots) {
+          fragments.push(input.text.slice(from, slot.start), operand(slot.operand));
+          from = slot.end;
+        }
+        fragments.push(input.text.slice(from));
+        value = {interpolate: fragments};
+      } else value = operand(input);
       locals.set(local.name, locals.size);
       return [local.type, value] as const;
     });
@@ -204,8 +216,10 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
       if (index === undefined) throw new Error("Unresolved browser-local Query predicate.");
       return path.length === 0 ? index : [index, path];
     };
-    queries.push([initializers, result.kind === "value" ? ["value", operand(result.operand)]
-      : ["pick", operand(result.source), predicate(result.left), predicate(result.right)], alternative]);
+    const selected = result.kind === "value" ? result.operand : result.source;
+    if (selected.kind === "interpolation") throw new TypeError("Browser-local Query interpolation requires a typed initializer.");
+    queries.push([initializers, result.kind === "value" ? ["value", operand(selected)]
+      : ["pick", operand(selected), predicate(result.left), predicate(result.right)], alternative]);
     slots.set(name, base - sources);
     active.delete(name);
     return base - sources;

@@ -203,7 +203,7 @@ function emitAttrsAndMeta(
     return part_bare_operand(node.$_attrs, key)
       && typeof value === "string" && (bareScalar || authored && (value.startsWith("?{")
         || connector && (key === "at" || key === "lib")
-        || local(key) && value.startsWith("^{")
+        || local(key) && (value.startsWith("^{") || /^(?:data|obj|arr):/.test(key) && value.startsWith("{"))
         || is_part_maintained_attribute(node.$_tag, key) && (value.startsWith("^{") || value.startsWith("%{"))
         || argument !== undefined))
       ? `${key}=${value}` : serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key));

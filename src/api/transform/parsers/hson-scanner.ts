@@ -1,3 +1,4 @@
+import { parse_canonical_hson_data, serialize_canonical_hson_data } from "../../../core/hson-data-canonical-codec.js";
 import { decode_hson_quoted_source } from "../../../internal/hson-quoted-source.js";
 import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { decode_header_value } from "../utils/hson-utils/decode-header-value.js";
@@ -128,6 +129,10 @@ export function hson_interpolation_roles(source: string, mode: HsonEditorMode, s
   // stay unknown: truncating source or slots could change their grammar.
   try { scanner.scan(undefined, qualifyElementProperties); } catch { /* A later syntax error does not erase earlier proven roles. */ }
   return roles;
+}
+
+export function tokenize_braced_data_operand(source: string, start: number) {
+  return new HsonScanner(source, 0).scanDataOperand(start);
 }
 
 /** Preserve raw authored source and private substitution boundaries. */
@@ -2146,19 +2151,47 @@ class HsonScanner {
     }
   }
 
+  public scanDataOperand(start: number) {
+    while (this.index < start) this.consume();
+    return {...this.scanBracedDataConstruction(), end: this.index};
+  }
+
   public scanStandaloneDataConstruction() {
     const result = this.scanBracedDataConstruction();
     if (!this.atEnd()) this.fail("Unexpected input after braced Data.");
     return result;
   }
 
-  private scanBracedDataConstruction() {
+  private scanBracedDataConstruction(allowTemplateValue = false) {
     const first = this.tokens.length;
     const start = this.index;
     const slots: DataConstructionSlot[] = [];
     this.consumeExpected("{");
     this.skipTrivia();
     this.observeValueSite("}");
+    const templateSlot = allowTemplateValue ? this.slotHere() : undefined;
+    if (templateSlot !== undefined) {
+      const position = this.position();
+      this.nextSlot += 1;
+      this.skipTrivia();
+      if (this.slotHere() !== undefined || this.peek() !== "}") {
+        this.fail("A template substitution must supply the whole braced Data operand.", position, "HSON_INTERPOLATION_POSITION_INVALID");
+      }
+      this.consumeExpected("}");
+      this.editorSlot?.(templateSlot.substitution, "data-value");
+      const candidate = this.substitutions[templateSlot.substitution];
+      // Source observers supply empty placeholders and know the real substitution boundary.
+      if (candidate === "" && (this.editorSlot !== undefined || this.editorCheckpoint !== undefined || this.collector !== undefined)) {
+        return {tokens: [], slots, template: "{null}"};
+      }
+      try {
+        if (typeof candidate !== "string" || candidate.length === 0) throw new TypeError("Provide canonical Hson Data source.");
+        const data = parse_canonical_hson_data(candidate);
+        return {tokens: [], slots, template: "{" + serialize_canonical_hson_data(data, {noBreak: true}) + "}"};
+      } catch {
+        this.fail("A braced template operand requires one canonical Hson Data value.", position, "HSON_INTERPOLATION_CANDIDATE_INVALID");
+      }
+    }
     const previousSlots = this.constructionSlots, previousPath = this.constructionBasePath;
     this.constructionSlots = slots;
     this.constructionBasePath = this.editorPath.length;
@@ -2398,7 +2431,8 @@ class HsonScanner {
       }
       this.governedPart = enclosingPart || declaresPart;
       if (!declaresPart) for (const attr of attrs) {
-        if (attr.value?.scalar !== undefined && is_part_receiving_attribute(tag, attr.name)) {
+        if ((attr.value?.scalar !== undefined || attr.value?.quoted === false && attr.value.text.startsWith("{"))
+          && is_part_receiving_attribute(tag, attr.name)) {
           this.fail("Literal attribute values require double quotes.", attr.start, "HSON_ATTRIBUTE_QUOTES_REQUIRED");
         }
       }
@@ -2637,7 +2671,7 @@ class HsonScanner {
             ? enclosingPart || declaresPart || this.headerProbe || tag.toLowerCase() === "hson-part"
               ? true : openPos.index
             : false;
-          const attr = this.scanAttributeValue(tag, name, namePos, item, presentation);
+          const attr = this.scanAttributeValue(tag, name, namePos, item, presentation, declaresPart || potentialPart);
           if (item?.value !== undefined) {
             item.value.end = this.index;
             item.value.text = attr.value?.text;
@@ -2959,7 +2993,7 @@ class HsonScanner {
   }
 
   private scanAttributeValue(tag: string, name: string, start: Position, item: ElementHeaderItem | undefined,
-    presentation: boolean | number): RawAttr {
+    presentation: boolean | number, possiblePartRoot: boolean): RawAttr {
     this.consumeExpected("=");
     const gapStart = this.index;
     this.skipTrivia();
@@ -3065,25 +3099,27 @@ class HsonScanner {
       return attr;
     }
 
-    if (!startsWithSlot && this.peek() === "{" && tag.toLowerCase() === "hson-part"
-      && is_part_data_qualifier(part_argument_name(name)?.kind)) {
+    if (!startsWithSlot && this.peek() === "{" && (tag.toLowerCase() === "hson-part"
+      ? is_part_data_qualifier(part_argument_name(name)?.kind)
+      : possiblePartRoot && /^(?:data|obj|arr):/.test(name))) {
       if (value !== undefined) value.form = "structured";
       const valueStart = this.position();
       if (value !== undefined) value.delimiters = [];
       this.dataDelimiters = value?.delimiters;
       if (value !== undefined) this.dataValueSites = value.valueSites = [];
       const pair = this.openDataDelimiter();
+      let template: string | undefined;
       try {
         // A reader-reached empty scaffold still has an exact brace owner.
         const inner = this.nextNonTrivia(valueStart.index + 1);
         if (pair !== undefined && inner < literalLimit && this.source[inner] === "}") pair.close = inner;
-        this.scanBracedDataConstruction();
+        template = this.scanBracedDataConstruction(tag.toLowerCase() === "hson-part").template;
         if (pair !== undefined) pair.close = this.index - 1;
       } finally {
         this.dataDelimiters = undefined;
         this.dataValueSites = undefined;
       }
-      const attr: RawAttr = { name, value: { text: this.source.slice(valueStart.index, this.index), quoted: false }, start, end: this.previousPosition() };
+      const attr: RawAttr = { name, value: { text: template ?? this.source.slice(valueStart.index, this.index), quoted: false }, start, end: this.previousPosition() };
       this.collector?.recordAttribute(attr, {
         coverage: { start: start.index, end: this.index },
         name: { start: start.index, end: start.index + name.length },

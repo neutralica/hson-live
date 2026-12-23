@@ -1,4 +1,5 @@
-import { visit_part_operand_sources, type PartEventSite, type PartOperand } from "../../livemap/livemap.part-operand.js";
+import { validate_document_path } from "../../livemap/livemap.document.path.js";
+import { part_operand_results, visit_part_operand_sources, type PartEventSite, type PartOperand } from "../../livemap/livemap.part-operand.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
 import { part_execution_evidence } from "../../livemap/livemap.part-execution-evidence.js";
 import type { PartExecutionDeclaration, PartExecutionSite } from "../../livemap/livemap.document.composition.js";
@@ -113,6 +114,14 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     else {
       function lower(operand: Extract<QueryPlan, {kind: "declaration"}>["locals"][number]["operand"]): BrowserQueryOperand {
         if (operand.kind === "literal") return emit_ordered_json(operand.value);
+        if (operand.kind === "interpolation") {
+          let from = 0;
+          return {interpolate: [...operand.slots.flatMap(slot => {
+            const fragments = [operand.text.slice(from, slot.start), {operand: lower(slot.operand)}];
+            from = slot.end;
+            return fragments;
+          }), operand.text.slice(from)]};
+        }
         if (operand.kind === "local") return at(locals.get(operand.name)!, operand.path, true);
         return choice(read(operand.reference), operand.alternatives, alternate => "value" in alternate
           ? emit_ordered_json(alternate.value) : read(alternate));
@@ -171,6 +180,11 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
   function boundOperand(operand: PartOperand, event: (site: PartEventSite) => {id: string; proof: string} | undefined): BrowserQueryOperand {
     const lower = (child: PartOperand) => boundOperand(child, event);
     switch (operand.kind) {
+      case "absent": return {absent: true};
+      case "result":
+        // A disclosure-only layout can display the authored baseline. The
+        // executable layout reads the occurrence-owned answer in its lane.
+        return operand.baseline === undefined ? {absent: true} : lower(operand.baseline);
       case "literal": return emit_ordered_json(operand.value);
       case "choice": return resolveChoice(operand.choice, source => {
         const site = operand.events?.get(source);
@@ -217,12 +231,29 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
       if (declarations.has(declaration)) return true;
       const owner = owners.find(row => row.declaration === declaration);
       if (owner === undefined) return false;
-      for (const input of declaration.reads.values()) if (input.kind === "result" && !add(input.result.declaration, owners)) return false;
+      for (const input of declaration.reads.values()) {
+        const dependencies = input.kind === "result" ? [input.result.declaration]
+          : input.kind === "bound" ? part_operand_results(input.operand) : [];
+        for (const dependency of dependencies) if (!add(dependency, owners)) return false;
+      }
       declarationSlots.set(declaration, declarations.size);
       declarations.set(declaration, {owner: owner.owner, site: {owner: owner.path, declaration, text: []}});
       return true;
     }
     if (execute) for (const recipe of coordinates ?? []) {
+      if (recipe.resultExpression !== undefined) {
+        const dependencies = part_operand_results(recipe.resultExpression);
+        const owners = recipe.executionOwners ?? [];
+        for (const dependency of dependencies) if (!add(dependency, owners)) {
+          throw new TypeError("Hosted scalar presentation lacks its Part executable owner.");
+        }
+        const target = dependencies.reduce((latest, dependency) =>
+          declarationSlots.get(latest)! > declarationSlots.get(dependency)! ? latest : dependency);
+        const row = declarations.get(target)!;
+        row.site = {...row.site, text: [...row.site.text, {path: validate_document_path(recipe.path), operand: recipe.resultExpression,
+          attribute: recipe.attribute, attributeScalar: recipe.attributeScalar, optionalAttribute: recipe.optionalAttribute, authoredStyle: recipe.authoredStyle}]};
+        continue;
+      }
       for (const fragment of recipe.presentation ?? []) {
         if (typeof fragment !== "string" && "result" in fragment && !add(fragment.result.declaration, recipe.executionOwners ?? [])) {
           throw new TypeError("Hosted scalar presentation lacks its Part executable owner.");
@@ -243,13 +274,14 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
       const base = eventOperand(evidence);
       return source.path.length ? {at: base, path: source.path, strict: "optional"} : base;
     }), false, operand => boundOperand(operand, site => eventEvidence.get(site)));
-    const openings = part_execution_evidence(inventory.map(site => ({...site, text: []})), true).map(({proof, captured}, index): BrowserPartOpening => {
+    const openings = part_execution_evidence(inventory, true).map(({proof, captured}, index): BrowserPartOpening => {
       const {owner, site} = concrete[index]!;
       return [site.owner, site.text.map(leaf => leaf.path), captured, sha256_sync(JSON.stringify([owner, proof, captured]))];
     });
     parts = [linked, openings];
   }
   const outputs = (coordinates ?? []).flatMap((recipe): BrowserQueryPlan["outputs"] => {
+    if (execute && partsOptions !== undefined && recipe.resultExpression !== undefined) return [];
     const {path, attribute, optionalLeaf, attributeScalar, optionalAttribute, authoredStyle, direct} = recipe;
     if (partsOptions === undefined && attribute !== undefined) return [];
     const external = () => undefined;

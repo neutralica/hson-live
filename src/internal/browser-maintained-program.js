@@ -1,3 +1,4 @@
+import { part_scalar_text } from "./part-scalar.js";
 import { declarative_data_qualifier, is_declarative_data_value } from "./declarative-data-qualifier.js";
 import { ordered_projected_object } from "../core/ordered-projected-value.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
@@ -29,12 +30,16 @@ export function browserMaintainedProgram(program) {
   check(list(inputs, 32) && inputs.every(input => tuple(input, 2) && role(input[0]) && typeof input[1] === "boolean") && list(queries, 256)
     && list(uses, 64) && list(writes, 64) && distinct(writes));
   const sources = inputs.length + 1; // Local Data follows the projected operands.
+  const initializer = (value, before) => ref(value, before)
+    || value !== null && typeof value === "object" && Object.keys(value).length === 1
+      && list(value.interpolate, 128) && value.interpolate.length > 0
+      && value.interpolate.every(fragment => typeof fragment === "string" ? fragment.length <= 65536 : ref(fragment, before));
   for (const [index, definition] of queries.entries()) {
     check(tuple(definition, 3));
     const [locals, result, fallback] = definition;
     const base = sources + index;
     check(list(locals, 128) && locals.every((row, at) => tuple(row, 2) && declarative_data_qualifier(row[0]) !== undefined
-      && ref(row[1], base + at)));
+      && initializer(row[1], base + at)));
     check(fallback === null || ref(fallback, base));
     check(tuple(result, 2) && result[0] === "value" && ref(result[1], base + locals.length)
       || tuple(result, 4) && result[0] === "pick" && ref(result[1], base + locals.length)
@@ -70,6 +75,7 @@ export function browserMaintainedProgram(program) {
     && proofs.every(proof => typeof proof === "string" && /^[a-f0-9]{64}$/u.test(proof)));
   const freeze = value => {
     if (Array.isArray(value)) { for (const child of value) freeze(child); Object.freeze(value); }
+    else if (value !== null && typeof value === "object") { freeze(value.interpolate); Object.freeze(value); }
   };
   freeze(program);
   return program;
@@ -94,7 +100,8 @@ export function prepareBrowserQueries(program) {
   const start = dependent.length;
   const reads = queries.map(([locals, result, fallback]) => {
     const [op, first, second] = result;
-    const references = locals.map(([, reference]) => reference);
+    const references = locals.flatMap(([, reference]) => Array.isArray(reference)
+      ? [reference] : reference.interpolate.filter(fragment => typeof fragment !== "string"));
     if (fallback !== null) references.push(fallback);
     if (op === "copy") for (const [, reference] of first) references.push(reference);
     else if (op === "choose") references.push(...first);
@@ -137,8 +144,21 @@ export function evaluateBrowserQueries(program, inputs, local, localSlots, previ
     const bindings = [];
     const read = ([slot, path]) => checkedPath(slot < values.length ? values[slot] : bindings[slot - values.length], path, charge);
     let value;
+    function initialize(reference) {
+      if (Array.isArray(reference)) return read(reference);
+      let text = "", absent = false;
+      for (const fragment of reference.interpolate) {
+        const value = typeof fragment === "string" ? fragment : read(fragment);
+        if (value === undefined) { absent = true; continue; }
+        if (value === invalid || typeof value === "object" && value !== null) return invalid;
+        const part = part_scalar_text(value);
+        charge(part.length);
+        text += part;
+      }
+      return absent ? undefined : text;
+    }
     for (const [type, reference] of locals) {
-      const input = read(reference);
+      const input = initialize(reference);
       if (input === undefined) break;
       if (input === invalid || !is_declarative_data_value(type, input)) {
         value = invalid;

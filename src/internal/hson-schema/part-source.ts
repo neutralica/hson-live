@@ -432,8 +432,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     let input = expression;
     let serializedCarrier = false;
     if (serialized && input !== undefined && typescript.isCallExpression(input)) {
-      // Authored attributes carry text; only the official carrier serializer
-      // connects that text to value evidence. A same-spelled method is unknown.
+      // Only an explicit braced Data slot and the official carrier serializer
+      // connect source text with Data evidence.
       if (input === undefined || !sources.eligible(input) || !typescript.isCallExpression(input) || input.arguments.length !== 0
         || !typescript.isPropertyAccessExpression(input.expression) || input.expression.name.text !== "toHson") return undefined;
       const method = checker.getSymbolAtLocation(input.expression.name)?.declarations;
@@ -450,8 +450,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     if (!binding?.eligible || declaration?.type === undefined) return undefined;
     const annotation = resolve_hson_schema_annotation(typescript, checker, declaration.type, sources.eligible);
     const sourceRepresentation = annotation?.kind === "data" || annotation?.kind === "hson";
-    // A source brand describes serialized text. Parts .write() still receives
-    // that text as a literal string; only authored transport parses its Data.
+    // A source brand describes serialized text. Part.write receives it as a
+    // literal string. A braced Data substitution admits canonical Hson source.
     if (serialized && !serializedCarrier ? !sourceRepresentation : annotation?.kind !== "value") return undefined;
     if (evidence.has(declaration)) return evidence.get(declaration);
     evidence.set(declaration, undefined);
@@ -1142,8 +1142,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const reservedStyle = attr.name === "style";
             const value = reservedStyle || attr.name.toLowerCase() === PART_DECLARATION ? undefined : split_attrs_meta([attr]).attrs[attr.name];
             const argument = part_argument_name(attr.name);
-            const directSlots = attr.value?.direct === true && attr.value.text === "" && is_part_data_qualifier(argument?.kind)
-              ? slots.filter(slot => attr.start.index <= slot.offset && slot.offset <= attr.end.index) : [];
+            const directSlots = attr.value?.quoted === false && attr.value.text === "{null}" && is_part_data_qualifier(argument?.kind)
+              ? slots.filter(slot => attr.start.index < slot.offset && slot.offset <= attr.end.index) : [];
             const expression = directSlots.length === 1 && typescript.isTaggedTemplateExpression(producer) && typescript.isTemplateExpression(producer.template)
               ? producer.template.templateSpans[directSlots[0]!.substitution]?.expression : undefined;
             const schema = dataSchema(expression, true);
@@ -1228,10 +1228,12 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const maintainedUses: MaintainedSourceUse[] = [];
     const initializedBindings: PartDocumentSource["initializedBindings"][number][] = [];
     const completeAnalysis = qualified && scanned;
-    // Quoted slots cannot add structural declarations. Their values remain
-    // opaque, so local lexical facts survive without proving an input interface.
-    const valueSlots = (source: string) => slots.length > 0
-      && hson_interpolation_roles(source, "document", slots).every(role => role === "quoted-string");
+    // Quoted and explicitly braced slots cannot change the Document layout.
+    // Evidence for the value itself is established separately.
+    const slotRoles = slots.length === 0 ? [] : hson_interpolation_roles(text, "document", slots);
+    const fixedValueRoles = (roles: typeof slotRoles) => roles.length > 0
+      && roles.every(role => role === "quoted-string" || role === "data-value");
+    const valueSlots = (source: string) => fixedValueRoles(source === text ? slotRoles : hson_interpolation_roles(source, "document", slots));
     const staticStructure = slots.length === 0 || valueSlots(text);
     const lexicalComplete = completeAnalysis || spellingEligible && scanned && staticStructure
       && (completePart !== undefined || slots.length > 0);
@@ -1550,9 +1552,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       catch { /* Keep authoring/completion facts; this source cannot establish a receiving Library. */ }
     }
     if (lexicalComplete && slots.length > 0 && staticStructure) {
-      // Quoted slots cannot add attributes or change QUAD ownership. Coordinate
-      // values stay opaque. Parse through the same Library admission boundary.
-      try { parse_authored_document_library(text); valueIndependentAdmission = true; }
+      // Fill only scanner-proven Data positions for the independent shape
+      // check; the synthetic value never supplies semantic or range evidence.
+      let shape = text;
+      for (let i = slots.length - 1; i >= 0; i--) if (slotRoles[i] === "data-value") {
+        const {offset} = slots[i]!;
+        shape = shape.slice(0, offset) + "null" + shape.slice(offset);
+      }
+      try { parse_authored_document_library(shape); valueIndependentAdmission = true; }
       catch { /* Invalid authored structure still withdraws contract proof. */ }
     }
     addUnattachedEventIssues();
@@ -1906,7 +1913,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                             if (use !== undefined) maintainedUses.push({...use, choice, terminal, producer: body.producer});
                           }
                         };
-                        for (const local of declaration.locals) if (local.operand.kind === "source") readChoice(local.operand.reference, "query-value");
+                        for (const {operand} of declaration.locals) {
+                          for (const read of operand.kind === "interpolation" ? operand.slots.map(slot => slot.operand) : [operand]) {
+                            if (read.kind === "source") readChoice(read.reference, "query-value");
+                          }
+                        }
                         const {result} = declaration;
                         if (result.kind === "value" && result.operand.kind === "source") readChoice(result.operand.reference, "query-value");
                         if (result.kind === "executable") {

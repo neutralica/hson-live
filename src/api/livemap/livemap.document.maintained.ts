@@ -640,7 +640,7 @@ function presentation_sources(render: DocumentTextRecipe["render"],
       const { declaration, path, qualifier } = fragment.result;
       return ["result", declarations.indexOf(declaration), path, qualifier, fragment.optional];
     }
-    return "bound" in fragment ? ["bound", part_operand_evidence(fragment.bound)] : ["operand", maintainedTextProof(fragment)];
+    return "bound" in fragment ? ["bound", part_operand_evidence(fragment.bound, producer => declarations.indexOf(producer))] : ["operand", maintainedTextProof(fragment)];
   })]);
 }
 

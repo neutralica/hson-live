@@ -1,7 +1,9 @@
 import { declarative_data_qualifier, is_declarative_data_value, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
+import { read_data_construction } from "./data-construction-source.js";
+import type { OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { decode_hson_quoted_source } from "./hson-quoted-source.js";
 import { part_scoped_text_references } from "./part-placeholder.js";
-import { hson_lexical_cursor, tokenize_part_executable_initializer, type ExecutableSource } from "../api/transform/parsers/hson-scanner.js";
+import { hson_lexical_cursor, tokenize_braced_data_operand, tokenize_part_executable_initializer, type ExecutableSource } from "../api/transform/parsers/hson-scanner.js";
 import { executable_application_reads, lower_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";
@@ -11,8 +13,11 @@ import type { PredicateOperand, PredicateSource } from "./authored-predicate.js"
 import type { LivePath } from "../types/livemap.types.js";
 
 export type QueryLexicalReference = Readonly<{ kind: "local"; name: string; path: LivePath }>;
-export type AuthoredQueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: MaintainedChoice }>
-  | Readonly<{kind: "literal"; value: string | number | boolean}>;
+export type QueryInterpolation<T> = Readonly<{kind: "interpolation"; text: string;
+  slots: readonly Readonly<{start: number; end: number; operand: T}>[]}>;
+export type AuthoredQueryRead = QueryLexicalReference | Readonly<{kind: "source"; reference: MaintainedChoice}>;
+export type AuthoredQueryOperand = AuthoredQueryRead | QueryInterpolation<AuthoredQueryRead>
+  | Readonly<{kind: "literal"; value: OrderedProjectedValue}>;
 export type AuthoredQueryLocal<T> = Readonly<{
   name: string;
   type: DeclarativeDataQualifier;
@@ -115,14 +120,47 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   };
   const operand = (header = false, iterator?: string, qualifier?: DeclarativeDataQualifier): AuthoredQueryOperand => {
     const at = cursor.offset();
+    if (header && (qualifier === "data" || qualifier === "obj" || qualifier === "arr") && source[at] === "{") {
+      const {tokens, slots, end} = tokenize_braced_data_operand(source, at);
+      const value = read_data_construction(tokens, slots).shape;
+      if (slots.length !== 0 || !is_declarative_data_value(qualifier, value)) {
+        return fail("Query initializer requires compatible literal Data or a whole reference.");
+      }
+      advance(end);
+      return {kind: "literal", value};
+    }
     if (header && qualifier !== undefined && source[at] === '"') {
-      const quote = cursor.quotedSource();
+      const quote = cursor.quotedSource("part");
       if (!quote.closed) return fail("Expected a complete quoted string.");
-      const decoded = decode_hson_quoted_source(source.slice(at + 1, quote.end - 1));
-      if (!decoded.complete || part_scoped_text_references(decoded.value, decoded.literalSigils).length !== 0
-        || !is_declarative_data_value(qualifier, decoded.value)) return fail("Query literal does not satisfy its declared kind.");
+      const decoded = decode_hson_quoted_source(source.slice(at + 1, quote.end - 1),
+        quote.embedded.map(({start, end}) => ({start: start - at - 1, end: end - at - 1})));
+      if (!decoded.complete || !is_declarative_data_value(qualifier, decoded.value)) {
+        return fail("Query literal does not satisfy its declared kind.");
+      }
+      const references = part_scoped_text_references(decoded.value, decoded.literalSigils);
+      const slots = references.map(reference => {
+        const {start, end} = reference;
+        const from = at + 1 + decoded.boundaries[start]!, to = at + 1 + decoded.boundaries[end]!;
+        let operand: AuthoredQueryRead;
+        if ("namespace" in reference) {
+          if (reference.namespace !== "local" || reference.optional || !declared.has(reference.name)) {
+            return fail("Query interpolation requires a previously bound required local.", cursor.positionAt(from));
+          }
+          observe?.({role: "read", start: from, end: to, binding: "binding", declaration: declared.get(reference.name)});
+          operand = {kind: "local", name: reference.name, path: reference.path};
+        } else {
+          observe?.({role: "reference", start: from, end: to});
+          // Preserve physical source ranges for each branch of the choice.
+          const physical = (offset: number) => at + 1 + decoded.boundaries[offset]!;
+          const location = <T extends {start: number; end: number}>(ref: T): T =>
+            ({...ref, start: physical(ref.start), end: physical(ref.end)});
+          operand = {kind: "source", reference: {...location(reference), alternatives: reference.alternatives?.map(branch =>
+            "value" in branch ? branch : location(branch))}};
+        }
+        return {start, end, operand};
+      });
       advance(quote.end);
-      return {kind: "literal", value: decoded.value};
+      return slots.length ? {kind: "interpolation", text: decoded.value, slots} : {kind: "literal", value: decoded.value};
     }
     if (header && qualifier !== undefined && (qualifier === "num" || qualifier === "bool")) {
       if (source[at] !== "?" && source[at] !== "^") {

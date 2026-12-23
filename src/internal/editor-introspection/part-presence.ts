@@ -152,11 +152,16 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
         const root = qualify_presence(schema_occurrence(evidence, []), kind);
         return path.length === 0 || root.state !== "present" && root.state !== "possible" ? root : schema_occurrence(evidence, path);
       }
+      if (attribute?.construction !== undefined && attribute.construction.slots.length === 0) {
+        const value = attribute.construction.shape;
+        return declared !== undefined && is_part_data_qualifier(declared.kind) && part_data_shape_matches(declared.kind, value)
+          ? literal_presence(value, path, where) : INVALID;
+      }
       if (attribute?.dynamicValue !== undefined || attribute?.value === undefined) return UNKNOWN;
       if (path.length === 0 && is_part_scalar_qualifier(use.kind)) return present_kind(use.kind);
       if (!is_part_data_qualifier(use.kind)) return UNKNOWN;
       let value: OrderedProjectedValue;
-      try { value = admit_data_source(attribute.value); }
+      try { value = attribute.quotedData ? attribute.value : admit_data_source(attribute.value); }
       catch { return UNKNOWN; }
       return part_data_shape_matches(use.kind, value) ? literal_presence(value, path, where) : INVALID;
     }
