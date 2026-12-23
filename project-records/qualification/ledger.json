@@ -185,6 +185,26 @@
       "id": "LANG06-A2-production",
       "commit": "2bf801eabc86907405ca84bc5b4e2ddc58940380",
       "tree": "45f534456de75a3b3c79630fa8bb88219880f405"
+    },
+    {
+      "id": "LANG01-B-cleanup-attempt",
+      "commit": "dd7294659b90a3f040c3f466aa9e75928b094e95",
+      "tree": "b98816c993f833ee48d38a721afc1c256559d3e4"
+    },
+    {
+      "id": "LANG01-B-ordinary-successor",
+      "commit": "240fb4e50a1b4eac60bc99c419612a3e77efe76c",
+      "tree": "9ec285c6bc4b67985691909f3b5b0627aa6ca11a"
+    },
+    {
+      "id": "LANG01-B-production",
+      "commit": "5449049502c1cb762f531f3a87eb97f5ce22ff4a",
+      "tree": "b220c49bbf3ac91da2c44802f1c8742692037a18"
+    },
+    {
+      "id": "LANG01-B-analyzer-fixture",
+      "commit": "8704394a9508dcd8eb0d0f788ff2b26cb5e6a750",
+      "tree": "cad3d8607b32ecf78ff50b255d2014633e0e3857"
     }
   ],
   "failFastPlans": [
@@ -3991,6 +4011,97 @@
       "covers": [
         "lang06a1.executable-result-composition"
       ]
+    },
+    {
+      "id": "LANG01-B.ordinary-cleanup-attempt",
+      "cut": "LANG01-B-cleanup-attempt",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "failed",
+      "command": "npm run check",
+      "reference": "project-records/LANG01-B/REPORT.md#qualification-terminals",
+      "detail": "Root, editor and fixture builds completed. Darwin kill EPERM stopped the supervisor at adapter fixture cleanup.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG01-B.ordinary-successor",
+      "cut": "LANG01-B-ordinary-successor",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG01-B/REPORT.md#qualification-terminals",
+      "detail": "The isolated ordinary gate returned all required groups with process-group inspection available. Historical cleanup evidence remains open.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG01-B.ordinary-final",
+      "cut": "LANG01-B-production",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG01-B/REPORT.md#qualification-terminals",
+      "detail": "The clean final production tree returned all ordinary groups and required witnesses.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG01-B.expressions",
+      "cut": "LANG01-B-production",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx --test tests/lang01-a.test.mts tests/lang01-b.test.mts tests/hson-schema-production.full.test.mts",
+      "reference": "project-records/LANG01-B/REPORT.md#acceptance",
+      "detail": "Production focus exercises inherited constraints, collisions, wildcard behavior, ordered products, recursion and excessive expansion. Portable pins and captured Canon and Deck controls passed.",
+      "covers": [
+        "lang01b.expressions"
+      ]
+    },
+    {
+      "id": "LANG01-B.imports",
+      "cut": "LANG01-B-production",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx tests/hson-schema-compiler-project.packed.test.mts and npm run test:schema-editor-tsserver",
+      "reference": "project-records/LANG01-B/REPORT.md#qualification-terminals",
+      "detail": "Packed and headless compiler/editor witnesses, local symbol and escape controls, portable reconstruction and independent application validators qualified. Active ref= source fixtures migrated.",
+      "covers": [
+        "lang01b.imports"
+      ]
+    },
+    {
+      "id": "LANG01-B.economy",
+      "cut": "LANG01-B-production",
+      "scope": "resource",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx --test tests/production-dependency-boundary.editor-dist.test.mts tests/ssr-bootstrap-codec-memory.test.mts",
+      "reference": "project-records/LANG01-B/REPORT.md#economy",
+      "detail": "Echo 89824/90000 B, Locus 360878/368640 B, stock closed hosted 102930 B gzip-9 and moderate SSR 63.38/190 MiB. Authored materialization and product refusal timings retained.",
+      "covers": [
+        "lang01b.economy"
+      ]
+    },
+    {
+      "id": "LANG01-B.analyzer-replay",
+      "cut": "LANG01-B-analyzer-fixture",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx tests/hson-schema-analyzer.dist-slow.test.mts",
+      "reference": "project-records/LANG01-B/REPORT.md#qualification-terminals",
+      "detail": "All 26 analyzer checks passed after restoring the original unrelated Data assignment assertion. The gated production source stayed identical.",
+      "covers": [
+        "lang01b.imports"
+      ]
     }
   ],
   "obligations": [
@@ -4020,7 +4131,10 @@
         "LANG06-A1-R1.ordinary-cleanup",
         "LANG06-A1-R1.ordinary",
         "LANG06-A2.ordinary-catalog-failure",
-        "LANG06-A2.ordinary"
+        "LANG06-A2.ordinary",
+        "LANG01-B.ordinary-cleanup-attempt",
+        "LANG01-B.ordinary-successor",
+        "LANG01-B.ordinary-final"
       ],
       "disposition": "closed",
       "rationale": "Ordinary scope covers only the four groups and required witnesses.",
@@ -6884,6 +6998,64 @@
       "classification": "future capability",
       "rationale": "Typed lexical kinds and explicitly qualified dynamic sends remain available. Ambiguous direct maintained sends reject atomically.",
       "dependency": "Design and qualify a contextual receiving contract before extending receiver-derived inference to dynamic selection."
+    },
+    {
+      "id": "lang01b.expressions",
+      "description": "First-class Schema refinement and bounded distributive joins",
+      "contract": "docs/contracts/hson-schema-authoring.md",
+      "owner": "LANG01",
+      "severity": "medium",
+      "scope": "runtime",
+      "first": {
+        "cut": "LANG01-B-production",
+        "reference": "project-records/LANG01-B/REPORT.md#acceptance"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG01-B.expressions"
+      ],
+      "disposition": "closed",
+      "classification": "qualification",
+      "rationale": "Production admission and manual portable comparisons establish DP10 and DP11 with the established conservative proof."
+    },
+    {
+      "id": "lang01b.imports",
+      "description": "Verified independent Schema imports, lexical isolation and editor correspondence",
+      "contract": "docs/contracts/hson-schema-authoring.md",
+      "owner": "LANG01",
+      "severity": "medium",
+      "scope": "editor-headless",
+      "first": {
+        "cut": "LANG01-B-production",
+        "reference": "project-records/LANG01-B/REPORT.md#qualification-terminals"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG01-B.imports",
+        "LANG01-B.analyzer-replay"
+      ],
+      "disposition": "closed",
+      "classification": "qualification",
+      "rationale": "The approved tagged definition slots retain genuine handle evidence, lexical scope, recursive references and immutable compiler and editor provenance."
+    },
+    {
+      "id": "lang01b.economy",
+      "description": "LANG01-B authoring expansion and receiver economy",
+      "contract": "docs/contracts/hson-schema-authoring.md",
+      "owner": "LANG01",
+      "severity": "medium",
+      "scope": "resource",
+      "first": {
+        "cut": "LANG01-B-production",
+        "reference": "project-records/LANG01-B/REPORT.md#economy"
+      },
+      "qual01iRows": [],
+      "executions": [
+        "LANG01-B.economy"
+      ],
+      "disposition": "closed",
+      "classification": "economy",
+      "rationale": "The production capability and resource limits apply with the established ceilings."
     }
   ]
 }
