@@ -393,8 +393,11 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
           if (!inputs.has(name)) {
             const argument = part_data_argument_named(connector, name);
             const source = part_serialized_argument(argument);
+            const kind = argument === undefined ? undefined : part_argument_name(argument.name)?.kind;
+            const construction = argument?.construction;
             try { inputs.set(name, argument?.maintainedReference !== undefined ? readInitial?.(argument.maintainedReference)
-              : argument?.construction !== undefined && argument.construction.slots.length === 0 ? argument.construction.shape
+              : construction !== undefined && construction.slots.length === 0
+                ? is_part_data_qualifier(kind) && part_data_shape_matches(kind, construction.shape) ? construction.shape : undefined
               : source === undefined ? undefined : argument?.quotedData ? source : admit_data_source(source)); }
             catch { inputs.set(name, undefined); } // Serialized input diagnostics own invalid Data.
           }
@@ -494,6 +497,10 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         }
         const source = part_serialized_argument(attribute);
         const kind = argument.kind;
+        if (is_part_data_qualifier(kind) && attribute.construction !== undefined && attribute.construction.slots.length === 0
+          && !part_data_shape_matches(kind, attribute.construction.shape)) {
+          report(attribute.valueLocation, "HSON_PART_DATA_INVALID", `Part argument ${JSON.stringify(argument.name)} requires ${kind} Data.`);
+        }
         if ((is_part_data_qualifier(kind) || kind === "doc") && source !== undefined) {
           try {
             if (is_part_data_qualifier(kind)) {

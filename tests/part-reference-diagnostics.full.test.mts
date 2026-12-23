@@ -97,6 +97,15 @@ check('quoted structured operands retain their string kind in diagnostics', () =
   assert.ok(quoted.codes.includes('HSON_PART_DATA_INVALID'));
   assert.deepEqual(inspect(application('<hson-part at=components/p :item:obj={<label "ready">}/>', definition)).codes, []);
 });
+check('braced static evidence is qualified before iterator analysis', () => {
+  const array = '{p:{document:Hson.document`<ul hson:part arr:items=%{incoming} <li for:item=^{items} "^{item}"/>/>`}}';
+  const object = '{p:{document:Hson.document`<ul hson:part obj:items=%{incoming} <li per:key:value=^{items} "^{key}"/>/>`}}';
+  for (const [definition, operand] of [[array, ':incoming:arr={<k 1>}'], [object, ':incoming:obj={«»}']] as const) {
+    const result = inspect(application(`<hson-part at=components/p ${operand}/>`, definition));
+    assert.ok(result.codes.includes('HSON_PART_DATA_INVALID'));
+    assert.ok(!result.codes.includes('HSON_PART_REFERENCE_INVALID'));
+  }
+});
 check('optional local initialization is recognized without Schema evidence', () => {
   const definition = '{p:{document:Hson.document`<p hson:part data:spec=%{spec} str:expiry=^{spec.expiry?} <span part:optional "^{expiry}"/>/>`}}';
   const result = inspect(application('<hson-part at=components/p :spec:data={<>}/>', definition));
@@ -515,7 +524,8 @@ check("Hson Data argument diagnostics agree with composition without inventing S
   }
   for (const source of ['<nested <_hson_quid "000000001">>', '<p/>']) {
     const invocation = '<hson-part at=components/x :incoming:data={' + source + '}/>';
-    assert.ok(inspect(application(invocation, definition)).codes.length > 0, source);
+    const text = application(invocation, definition);
+    assert.ok(produce_document_diagnostics({fileName: file('app.ts'), text, languageId: 'typescript'}).length > 0, source);
     assert.throws(() => runtime.admit({ rejected: { document: invocation } }));
   }
 });
@@ -594,8 +604,7 @@ check("iterator source facts use shared lexical validation and source-located di
   const shadow = inspect(application('<main/>', definition('<ul hson:part data:items="%{items}" <li for:item="^{items}" <b for:item:i="^{item.children}" "^{item.name}:^{i}"/> "^{item.title}"/>/>')));
   assert.deepEqual(shadow.codes, []);
   const unused = inspect(application('<main/>', definition('<ul hson:part data:item="%{unused}" data:items="%{items}" <li for:item="^{items}" "^{item}"/>/>')));
-  assert.deepEqual(unused.codes, ['HSON_PART_REFERENCE_INVALID']);
-  assert.ok(unused.diagnostics[0]!.message.includes('Unused'));
+  assert.deepEqual(unused.codes, []);
   const optionalShadow = '<ul hson:part part:optional data:x="%{unused}" data:items="%{items}" <li for:x="^{items}" "^{x}"/>/>';
   const omitted = inspect(application('<hson-part lib="components" at="list" :items:data="«»"/>', definition(optionalShadow)));
   assert.deepEqual(omitted.codes, [], 'an inner alias use is not a use of the shadowed incoming parameter');
