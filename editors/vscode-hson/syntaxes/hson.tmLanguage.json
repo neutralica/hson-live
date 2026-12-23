@@ -7,6 +7,7 @@
     { "include": "#connector-headers" },
     { "include": "#element-headers" },
     { "include": "#part-references" },
+    { "include": "#standalone-part-references" },
     { "include": "#data-strings" },
     { "include": "#quoted-names" },
     { "include": "#unquoted-attribute-values" },
@@ -88,6 +89,9 @@
           "include": "#comments"
         },
         {
+          "include": "#standalone-part-references"
+        },
+        {
           "include": "#part-references"
         },
         {
@@ -145,7 +149,7 @@
       ]
     },
     "connector-system-attributes": {
-      "comment": "Only connector headers admit governed attributes. Static coordinates follow part_coordinates: exactly one decoded slash qualifies at; an unqualified at is always a member. Dynamic values retain ordinary strings/references.",
+      "comment": "Only connector headers admit governed attributes. Unquoted lib:at coordinates use governed identifiers; dynamic values retain reference scopes.",
       "patterns": [
         {
           "begin": "(?<![A-Za-z0-9:._-])(lib)([ \\t\\r\\n]*)(=)[ \\t\\r\\n]*",
@@ -160,28 +164,8 @@
           "end": "(?=[<>]|/>)|(?<=[^ \\t\\r\\n])(?=[ \\t\\r\\n])",
           "patterns": [
             {
-              "name": "meta.attribute.value.hson string.quoted.double.hson",
-              "match": "(\")((?:(?!(?:[$%^]|\\\\u(?:002[45]|005[eE]))(?:\\{|\\\\u007[bB]))(?:\\\\(?:[\"\\\\bfnrt]|u(?!002[fF])[0-9A-Fa-f]{4})|[^\"\\\\/\\x00-\\x1f]))*)(\")",
-              "captures": {
-                "1": {
-                  "name": "punctuation.definition.string.begin.hson"
-                },
-                "2": {
-                  "name": "meta.part.selector.library.hson",
-                  "patterns": [
-                    {
-                      "include": "#string-escapes"
-                    }
-                  ]
-                },
-                "3": {
-                  "name": "punctuation.definition.string.end.hson"
-                }
-              }
-            },
-            {
               "name": "string.unquoted.attribute-value.hson",
-              "match": "((?:[$%^](?!\\{)|[^ \\t\\r\\n<>\\[\\]«»\"'$%^/])+)(?=[ \\t\\r\\n<>]|/>|$)",
+              "match": "([A-Za-z_][A-Za-z0-9_-]*)(?=[ \\t\\r\\n<>]|/>|$)",
               "captures": {
                 "1": {
                   "name": "meta.part.selector.library.hson"
@@ -195,13 +179,16 @@
               "include": "#part-references"
             },
             {
+              "include": "#standalone-part-references"
+            },
+            {
               "name": "string.unquoted.attribute-value.hson",
               "match": "(?:/(?!>)|[$%^](?!\\{)|[^ \\t\\r\\n<>\\[\\]«»\"'$%^])+"
             }
           ]
         },
         {
-          "begin": "(?<![A-Za-z0-9:._-])(at)([ \\t\\r\\n]*)(=)[ \\t\\r\\n]*",
+          "begin": "(?<![A-Za-z0-9:._-])(lib:at)([ \\t\\r\\n]*)(=)[ \\t\\r\\n]*",
           "beginCaptures": {
             "1": {
               "name": "entity.other.attribute-name.hson entity.other.attribute-name.system.hson"
@@ -213,39 +200,8 @@
           "end": "(?=[<>]|/>)|(?<=[^ \\t\\r\\n])(?=[ \\t\\r\\n])",
           "patterns": [
             {
-              "name": "meta.attribute.value.hson string.quoted.double.hson",
-              "match": "(\")((?:(?!(?:[$%^]|\\\\u(?:002[45]|005[eE]))(?:\\{|\\\\u007[bB]))(?:\\\\(?:[\"\\\\bfnrt]|u(?!002[fF])[0-9A-Fa-f]{4})|[^\"\\\\/\\x00-\\x1f]))+)((?:/|\\\\/|\\\\u002[fF]))((?:(?!(?:[$%^]|\\\\u(?:002[45]|005[eE]))(?:\\{|\\\\u007[bB]))(?:\\\\(?:[\"\\\\bfnrt]|u(?!002[fF])[0-9A-Fa-f]{4})|[^\"\\\\/\\x00-\\x1f]))+)(\")",
-              "captures": {
-                "1": {
-                  "name": "punctuation.definition.string.begin.hson"
-                },
-                "2": {
-                  "name": "meta.part.selector.library.hson",
-                  "patterns": [
-                    {
-                      "include": "#string-escapes"
-                    }
-                  ]
-                },
-                "3": {
-                  "name": "punctuation.separator.part-selector.hson"
-                },
-                "4": {
-                  "name": "meta.part.selector.member.hson",
-                  "patterns": [
-                    {
-                      "include": "#string-escapes"
-                    }
-                  ]
-                },
-                "5": {
-                  "name": "punctuation.definition.string.end.hson"
-                }
-              }
-            },
-            {
               "name": "string.unquoted.attribute-value.hson",
-              "match": "((?:[$%^](?!\\{)|[^ \\t\\r\\n<>\\[\\]«»\"'$%^/])+)(/)((?:[$%^](?!\\{)|[^ \\t\\r\\n<>\\[\\]«»\"'$%^/])+)(?=[ \\t\\r\\n<>]|/>|$)",
+              "match": "([A-Za-z_][A-Za-z0-9_-]*)(/)([A-Za-z_][A-Za-z0-9_-]*)(?=[ \\t\\r\\n<>]|/>|$)",
               "captures": {
                 "1": {
                   "name": "meta.part.selector.library.hson"
@@ -259,28 +215,8 @@
               }
             },
             {
-              "name": "meta.attribute.value.hson string.quoted.double.hson",
-              "match": "(\")((?:(?!(?:[$%^]|\\\\u(?:002[45]|005[eE]))(?:\\{|\\\\u007[bB]))(?:\\\\(?:[\"\\\\bfnrt]|u(?!002[fF])[0-9A-Fa-f]{4})|[^\"\\\\/\\x00-\\x1f]))*)(\")",
-              "captures": {
-                "1": {
-                  "name": "punctuation.definition.string.begin.hson"
-                },
-                "2": {
-                  "name": "meta.part.selector.member.hson",
-                  "patterns": [
-                    {
-                      "include": "#string-escapes"
-                    }
-                  ]
-                },
-                "3": {
-                  "name": "punctuation.definition.string.end.hson"
-                }
-              }
-            },
-            {
               "name": "string.unquoted.attribute-value.hson",
-              "match": "((?:[$%^](?!\\{)|[^ \\t\\r\\n<>\\[\\]«»\"'$%^/])+)(?=[ \\t\\r\\n<>]|/>|$)",
+              "match": "([A-Za-z_][A-Za-z0-9_-]*)(?=[ \\t\\r\\n<>]|/>|$)",
               "captures": {
                 "1": {
                   "name": "meta.part.selector.member.hson"
@@ -292,6 +228,9 @@
             },
             {
               "include": "#part-references"
+            },
+            {
+              "include": "#standalone-part-references"
             },
             {
               "name": "string.unquoted.attribute-value.hson",
@@ -393,6 +332,9 @@
         {
           "include": "#part-references"
         },
+        {
+          "include": "#standalone-part-references"
+        },
         { "include": "#maintained-choices" },
         {
           "name": "string.unquoted.attribute-value.hson",
@@ -413,6 +355,7 @@
         { "include": "#comments" },
         { "include": "#maintained-choices" },
         { "include": "#attribute-strings" },
+        { "include": "#standalone-part-references" },
         { "include": "#quoted-names" },
         { "name": "keyword.operator.choice.hson", "match": "(?<![A-Za-z0-9_./-])OR(?=[ \\t\\r\\n]|//)" },
         { "include": "#numbers" },
@@ -450,6 +393,17 @@
           "endCaptures": { "0": { "name": "punctuation.definition.template-expression.end.hson" } },
           "patterns": [{ "include": "#part-selector-strings" }]
         }
+      ]
+    },
+    "standalone-part-references": {
+      "comment": "Standalone reference highlighting follows the production identifier and numeric-path vocabulary; quoted strings include only braced references.",
+      "patterns": [
+        { "name": "meta.part.incoming.hson",
+          "match": "(%)([A-Za-z_][A-Za-z0-9_-]*)((?:\\.(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*))*)(\\?)?(?=[ \\t\\r\\n,>\\]»)}]|/>|$)",
+          "captures": { "1": { "name": "keyword.operator.interpolation.percent.hson" }, "2": { "name": "variable.parameter.incoming.hson" }, "3": { "patterns": [{ "include": "#part-reference-members" }] } } },
+        { "name": "meta.part.local.hson",
+          "match": "(\\^)([A-Za-z_][A-Za-z0-9_-]*)((?:\\.(?:[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*))*)(\\?)?(?=[ \\t\\r\\n,>\\]»)}]|/>|$)",
+          "captures": { "1": { "name": "keyword.operator.interpolation.caret.hson" }, "2": { "name": "variable.other.property.hson" }, "3": { "patterns": [{ "include": "#part-reference-members" }] } } }
       ]
     },
     "part-reference-members": {

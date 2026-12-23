@@ -94,26 +94,26 @@ async function run() {
     }
   }
   for (const extension of ['ts', 'tsx']) {
-    for (const body of ['<hson-part lib=components lib:at=foo/>', '<hson-part lib=components lib:at=foo/>',
-      '<hson-part lib:at=components/foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>']) {
+    for (const body of ['<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>']) {
       const text = 'import { Hson } from "hson-live";Hson.document`' + body + '`;';
       const tokens = hson_highlights(grammar, `/workspace/selectors.${extension}`, text);
       const at = (needle: string) => tokens.find(token => token.range.start === text.indexOf(needle));
-      for (const name of ['lib', 'at'].filter(name => body.includes(name + '='))) assert.equal(at(name + '=')?.type, 'hsonPartSystemAttribute');
+      if (body.includes('lib=')) assert.equal(at('lib=')?.type, 'hsonPartSystemAttribute');
+      assert.equal(at('lib:at=')?.type, 'hsonPartSystemAttribute');
       if (body.includes('components')) assert.equal(at('components')?.type, 'hsonPartLibrary');
       assert.equal(at('foo')?.type, 'hsonPartMember', 'qualified and unqualified members have one classification');
       if (body.includes('components/foo')) assert.equal(at('/foo')?.type, 'hsonPartSeparator');
     }
     for (const [library, member] of [['_components', 'heading-2'], ['other-library', 'a_b'], ['Case', 'Member']]) {
       assert.deepEqual(part_coordinates(undefined, library + '/' + member), { library, member, qualified: true });
-      const body = '<hson-part lib:at=' + JSON.stringify(library + '/' + member) + '/>';
+      const body = '<hson-part lib:at=' + library + '/' + member + '/>';
       const text = 'import { hson } from "hson-live";hson.fromHson(' + JSON.stringify(body) + ');';
       const tokens = hson_highlights(grammar, `/workspace/quoted.${extension}`, text);
       assert.ok(tokens.some(token => token.type === 'hsonPartLibrary'));
       assert.ok(tokens.some(token => token.type === 'hsonPartMember'));
       assert.ok(tokens.some(token => token.type === 'hsonPartSeparator'));
     }
-    for (const value of ['^{each.kind.0}', '"components/%{member}"', '"components/${member}"', '${member}']) {
+    for (const value of ['^{each.kind.0}', '^each.kind.0', '"components/%{member}"', '"components/${member}"', '${member}']) {
       const text = 'import { Hson } from "hson-live";Hson.document`<hson-part lib:at=' + value + '/>`;';
       const tokens = hson_highlights(grammar, `/workspace/dynamic.${extension}`, text);
       assert.ok(tokens.some(token => token.type === 'hsonPartSystemAttribute'));
@@ -146,9 +146,9 @@ async function run() {
         const flattened = text.replaceAll(hole, hole.replace(/[\r\n]/g, ' '));
         assert.deepEqual(tokens, hson_highlights(grammar, `/workspace/multiline.${extension}`, flattened));
         for (const token of tokens) assert.ok(!/[\r\n]/.test(text.slice(token.range.start, token.range.end)));
-        for (const match of text.matchAll(/lib="components"/g)) {
+        for (const match of text.matchAll(/lib=components/g)) {
           assert.equal(tokens.find(t => t.range.start === match.index)?.type, 'hsonPartSystemAttribute');
-          assert.equal(tokens.find(t => t.range.start === match.index + 5)?.type, 'hsonPartLibrary');
+          assert.equal(tokens.find(t => t.range.start === match.index + 4)?.type, 'hsonPartLibrary');
         }
         if (body.includes('class="after"')) {
           assert.equal(tokens.find(t => t.range.start === text.indexOf('class='))?.type, 'hsonProperty');

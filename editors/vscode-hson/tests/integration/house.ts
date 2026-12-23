@@ -35,7 +35,7 @@ async function verify_part_appearance(workspace: string, extensionPath: string) 
   const rgb = (hex: string) => `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
   for (const suffix of ['hson', 'md', 'ts', 'tsx']) {
     if (!nativeCompositionSupported && /tsx?/.test(suffix)) continue;
-    const body = baseBody + (/tsx?/.test(suffix) ? '\n<hson-part lib:at="${\n  "foo"\n}" lib=components/>' : '');
+    const body = baseBody + (/tsx?/.test(suffix) ? '\n<hson-part lib:at=${\n  "foo"\n} lib=components/>' : '');
     const prefix = /tsx?/.test(suffix) ? 'import { Hson } from "hson-live/hson";\nconst view = Hson.document`' : suffix === 'md' ? '```hson\n' : '';
     const text = prefix + body + (/tsx?/.test(suffix) ? '`;' : suffix === 'md' ? '\n```' : '');
     const uri = vscode.Uri.file(join(workspace, 'part-colors.' + suffix));

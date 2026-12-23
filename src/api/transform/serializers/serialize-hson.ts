@@ -1,5 +1,5 @@
 import { is_css_custom_property } from "../../../core/css-custom-property.js";
-import { PART_DECLARATION, is_part_iterator_attribute, is_part_receiving_attribute, whole_part_reference } from "../../../internal/part-placeholder.js";
+import { PART_DECLARATION, is_part_iterator_attribute, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
 import { inferred_part_argument_name, is_part_maintained_attribute, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
 import { part_bare_operand, part_css_associations, part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { is_part_coordinate_operand } from "../../../internal/part-coordinates.js";
@@ -200,8 +200,6 @@ function emitAttrsAndMeta(
       return source === undefined ? key : `${key}={${source}}`;
     }
     const argument = connector ? part_argument_name(key) : undefined;
-    if (connector && inferred_part_argument_name(key) !== undefined && typeof value === "string" && value.startsWith("^{")
-      && whole_part_reference(value)?.namespace === "local") return `${spelling}=${value}`;
     if (connector && (key === "at" || key === "lib") && typeof value === "string") {
       if (is_part_coordinate_operand(value, key === "lib") || part_bare_operand(node.$_attrs, key)) return `${spelling}=${value}`;
     }

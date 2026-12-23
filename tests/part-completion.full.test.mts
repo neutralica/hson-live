@@ -1060,6 +1060,9 @@ check('finite selectors navigate exact singleton and four-way union definitions 
     assert.equal(test.source.slice(root.textSpan.start, root.textSpan.start + root.textSpan.length), 'block');
     assert.deepEqual(static_part_reference_diagnostics(test.facts), [], 'dynamic candidates introduce no argument checking or diagnostics');
   }
+  const bare = select(selectorFixture().replace('^{block.kind}', '^block.kind'));
+  assert.deepEqual(bare.names, ['heading']);
+  assert.equal(bare.source.slice(bare.result!.location.start, bare.result!.location.end), '^block.kind');
   const staticSource = selectorFixture().replace('${input.toHson()}', '<kind "heading">');
   edit('app.ts', staticSource);
   assert.equal(selectorService.getDefinitionAtPosition(file('app.ts'), staticSource.indexOf('components/dispatch') + 14)![0]!.name, 'dispatch');

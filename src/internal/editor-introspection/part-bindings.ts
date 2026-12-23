@@ -167,6 +167,7 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     if (occurrence === undefined) return undefined;
     const segments: PartSourceLocation[] = [];
     let location: PartSourceLocation | undefined, root: PartSourceLocation | undefined, attachment: PartSourceLocation | undefined;
+    let sourceReference = parsed;
     if (context === "event") {
       location = eventRange?.(parsed, "reference");
       root = eventRange?.(parsed, "root");
@@ -185,6 +186,7 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
       const authored = scan_part_reference(source.slice(where.start, where.end), 0);
       const projected = authored !== undefined && authored.end === where.end - where.start
         && (structural || value === part_reference_text(authored)) ? authored : parsed;
+      sourceReference = projected;
       if (authored !== undefined && projected === authored) value = source.slice(where.start, where.end);
       if (!valueBoundaries.has(where)) valueBoundaries.set(where, part_value_boundaries(source, where, value));
       const boundaries = valueBoundaries.get(where);
@@ -203,7 +205,7 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     }
     if (location === undefined || root === undefined) return undefined;
     const target = binding === undefined ? undefined : declaration(binding);
-    return { reference: parsed, location, root, segments: segments.length === parsed.path.length ? segments : [],
+    return { reference: sourceReference, location, root, segments: segments.length === parsed.path.length ? segments : [],
       attribute: mapped(range(node, attribute, "name")), scope: scopeLocation(iterators.at(-1) ?? rootElement),
       iterators: iterators.flatMap(node => { const where = scopeLocation(node); return where === undefined ? [] : [where]; }), context,
       withinOptionalStructure: occurrence.withinOptionalStructure,

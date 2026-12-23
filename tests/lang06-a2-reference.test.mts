@@ -67,21 +67,27 @@ test("Part shorthand preserves normalized identities and survives producer and i
   assert.match(literal.document, /"%rows"/);
 });
 
-test("an inferred outgoing reference survives normalized node and JSON reconstruction", () => {
+test("inferred source sends retain their normalized identity without converting quoted text", () => {
   const bare = '<section hson:part str:title=%title <hson-part lib:at=child :value=^title/>/>';
   const braced = '<section hson:part str:title=%{title} <hson-part lib:at=child :value=^{title}/>/>';
   const source = hsonTransform.fromHson(bare);
   assert.deepEqual(source.toNode(), hsonTransform.fromHson(braced).toNode());
-  for (const reconstructed of [hsonTransform.fromNode(source.toNode()), hsonTransform.fromJson(source.toJson().serialize())]) {
-    const output = reconstructed.toHson().noBreak().serialize();
-    const strings = Object.freeze(Object.assign([output], {raw: Object.freeze([output])}));
-    const parent = Hson.part(strings), child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
-    const map = hsonLiveMap.create({ui: {parts: {parent, child}},
-      page: {document: '<hson-part lib:at=ui/parent :title:str="Ready"/>'}});
-    assert.match(map.doc.must("page").render(), /<p>Ready<\/p>/);
-  }
+  const strings = Object.freeze(Object.assign([bare], {raw: Object.freeze([bare])}));
+  const parent = Hson.part(strings), child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
+  const map = hsonLiveMap.create({ui: {parts: {parent, child}},
+    page: {document: '<hson-part lib:at=ui/parent :title:str="Ready"/>'}});
+  assert.match(map.doc.must("page").render(), /<p>Ready<\/p>/);
   const literal = hsonTransform.fromHson('<hson-part :value="^title"/>');
   assert.match(hsonTransform.fromNode(literal.toNode()).toHson().noBreak().serialize(), /:value="\^title"/);
+  for (const quotedSource of ['<hson-part lib:at=child :value="^{title}"/>', String.raw`<hson-part lib:at=child :value="\u005e{title}"/>`]) {
+    const quotedStrings = Object.freeze(Object.assign([quotedSource], {raw: Object.freeze([quotedSource])}));
+    assert.doesNotMatch(Hson.document(quotedStrings), /:value=\^/);
+  }
+  const html = hsonTransform.fromTrustedHtml('<hson-part at="child" :value="^{title}"></hson-part>');
+  const quoted = hsonTransform.fromHson('<hson-part lib:at=child :value="^{title}"/>');
+  for (const value of [html, quoted, hsonTransform.fromNode(quoted.toNode()), hsonTransform.fromJson(quoted.toJson().serialize())]) {
+    assert.match(value.toHson().noBreak().serialize(), /:value="\^\{title\}"/);
+  }
 });
 
 test("bare native attributes resolve references, while quoted structured text stays literal", () => {

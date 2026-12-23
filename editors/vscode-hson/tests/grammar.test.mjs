@@ -723,22 +723,20 @@ await test("Editor grammar", async () => {
   // decoded slash; arbitrary quoted names are not an identifier sub-language.
   for (const scope of ['source.hson', 'text.html.markdown']) {
     const wrapped = body => scope === 'source.hson' ? body : '```hson\n' + body + '\n```';
-    for (const body of ['<hson-part lib=components lib:at=foo/>', '<hson-part lib=components lib:at=foo/>',
-      '<hson-part lib:at=components/foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>']) {
+    for (const body of ['<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>']) {
       const tokens = await tokenize(scope, wrapped(body));
-      for (const name of ['lib', 'at'].filter(name => body.includes(name + '=')))
-        assert.ok(has(tokens, name, 'entity.other.attribute-name.system.hson'), `${scope}: ${body} ${name}`);
+      if (body.includes('lib=')) assert.ok(has(tokens, 'lib', 'entity.other.attribute-name.system.hson'), body);
+      assert.ok(has(tokens, 'lib:at', 'entity.other.attribute-name.system.hson'), body);
       if (body.includes('components')) assert.ok(has(tokens, 'components', 'meta.part.selector.library.hson'), body);
       assert.ok(has(tokens, 'foo', 'meta.part.selector.member.hson'), body);
       if (body.includes('components/foo')) assert.ok(has(tokens, '/', 'punctuation.separator.part-selector.hson'), body);
       assert.ok(has(tokens, '=', 'keyword.operator.assignment.hson'));
-      if (body.includes('"')) assert.ok(has(tokens, '"', 'punctuation.definition.string.begin.hson'));
     }
     for (const slash of ['/', '\\/', '\\u002f', '\\u002F']) {
       const tokens = await tokenize(scope, wrapped('<hson-part lib:at="组件 库' + slash + '名. ♥"/>'));
-      assert.ok(has(tokens, '组件 库', 'meta.part.selector.library.hson'), slash);
-      assert.ok(has(tokens, slash, 'punctuation.separator.part-selector.hson'), slash);
-      assert.ok(has(tokens, '名. ♥', 'meta.part.selector.member.hson'), slash);
+      assert.ok(!hasScope(tokens, 'meta.part.selector.library.hson'), slash);
+      assert.ok(!hasScope(tokens, 'meta.part.selector.member.hson'), slash);
+      assert.ok(has(tokens, '"', 'punctuation.definition.string.begin.hson'), slash);
     }
     const escaped = await tokenize(scope, wrapped('<hson-part lib="odd \\"库" lib:at="名\\u002e ♥"/>'));
     assert.ok(has(escaped, '\\"', 'constant.character.escape.hson'));
@@ -750,11 +748,11 @@ await test("Editor grammar", async () => {
       assert.ok(!tokens.some(token => token.scopes.some(scope => scope.startsWith('meta.part.selector.') || scope === 'punctuation.separator.part-selector.hson')), body);
       if (!body.startsWith('<hson-part lib:at=')) assert.ok(!hasScope(tokens, 'entity.other.attribute-name.system.hson'), body);
     }
-    for (const value of ['^{each.kind.0}', '"components/%{member}"', '"components/^{each.kind.0}"', '"components/${member}"']) {
+    for (const value of ['^{each.kind.0}', '^each.kind.0', '"components/%{member}"', '"components/^{each.kind.0}"', '"components/${member}"']) {
       const tokens = await tokenize(scope, wrapped('<hson-part lib:at=' + value + '/>'));
-      assert.ok(has(tokens, 'at', 'entity.other.attribute-name.system.hson'));
+      assert.ok(has(tokens, 'lib:at', 'entity.other.attribute-name.system.hson'));
       assert.ok(!tokens.some(token => token.scopes.some(scope => scope.startsWith('meta.part.selector.') || scope === 'punctuation.separator.part-selector.hson')), value);
-      assert.ok(has(tokens, '{', 'punctuation.definition.template-expression.begin.hson'), value);
+      if (value.includes('{')) assert.ok(has(tokens, '{', 'punctuation.definition.template-expression.begin.hson'), value);
       if (value.includes('each.')) {
         assert.ok(has(tokens, 'kind', 'meta.reference.member.hson'));
         assert.ok(has(tokens, '0', 'constant.numeric.index.hson'));
@@ -763,6 +761,13 @@ await test("Editor grammar", async () => {
       }
       if (value.includes('%{')) assert.ok(has(tokens, 'member', 'variable.parameter.incoming.hson'));
     }
+    const simple = await tokenize(scope, wrapped('<p hson:part str:title=%title data:value=^slide.title?/>'));
+    assert.ok(has(simple, '%', 'keyword.operator.interpolation.percent.hson'));
+    assert.ok(has(simple, 'title', 'variable.parameter.incoming.hson'));
+    assert.ok(has(simple, '^', 'keyword.operator.interpolation.caret.hson'));
+    assert.ok(has(simple, 'title', 'meta.reference.member.hson'));
+    const literal = await tokenize(scope, wrapped('<p "Hello, ^name! ^filename.txt"/>'));
+    assert.ok(!hasScope(literal, 'keyword.operator.interpolation.caret.hson'));
   }
   console.log('ok - contextual Part system attributes, static coordinates, Unicode/escaping and dynamic reference preservation in Hson and Markdown');
 });
