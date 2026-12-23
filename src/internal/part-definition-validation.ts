@@ -15,7 +15,7 @@ import { ROOT_TAG, STR_TAG } from "../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../core/node-guards.js";
 import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference } from "./part-events.js";
 import { copy_event_attachments, event_attachment_position } from "../core/authored-event-names.js";
-import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_reference, inferred_part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
 
 function receiving_declarations(element: HsonNode | undefined): PartRootBinding[] {
   if (element === undefined) return [];
@@ -32,7 +32,7 @@ function register_receiving_name(seen: Set<string>, name: string): string | unde
 export function validate_part_definition_flags(root: HsonNode, events?: PartEventEvidence): void {
   const element = root.$_content[0];
   if (!is_ordinary_element_node(element) || !Object.hasOwn(element.$_attrs ?? {}, PART_DECLARATION)) {
-    throw new TypeError("Part definition root requires the hson:part flag.");
+    throw new TypeError("Part definition root requires a <hson:part:element …/> declaration.");
   }
   const names = new Set<string>();
   for (const declaration of receiving_declarations(element)) {
@@ -431,10 +431,10 @@ export function read_part_definition_bindings(root: HsonNode, report?: (issue: P
         if (proveMaintainedEvents) maintainedReads.push({choice: maintained, node, attribute});
         return;
       }
-      const reference = bare && typeof value === "string" ? whole_part_reference(value) : undefined;
+      const reference = inferred_part_reference(value, bare, part_literal_sigils(node.$_attrs, attribute));
       if (reference === undefined) { issue(node, "An inferred Part send requires a typed whole lexical reference or maintained operand.", attribute); return; }
       const use = observe(reference, node, "forwarding", undefined, attribute);
-      if (reference.path.length !== 0 || use.binding === undefined || use.binding.kind === "scalar") {
+      if (reference.path.length !== 0 || use.binding === undefined || use.binding.kind === "scalar" || !bare && use.binding.kind !== "str") {
         issue(node, "An inferred Part send requires established kind evidence for the whole binding.", attribute, use);
       }
     },

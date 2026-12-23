@@ -258,7 +258,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
       local: [
         { name: "draft", initializer: { json: { value: 0 }, schema: Draft } },
         { name: "panel", initializer: { document: "<aside/>", stylesheet: "aside{color:red}" } },
-        { name: "templates", initializer: { parts: { card: { document: "<aside hson:part/>" } } } },
+        { name: "templates", initializer: { parts: { card: { document: "<hson:part:aside/>" } } } },
       ],
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
     });
@@ -320,7 +320,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // A shared Part grant is valid for explicit Echo. Ordinary delivery only receives assembled content.
   {
-    const Markup = "<aside hson:part/>";
+    const Markup = "<hson:part:aside/>";
     const Draft = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
     const locus = hsonLiveMap.locus.create({
       page: { document: "<main/>", access: "shared" },

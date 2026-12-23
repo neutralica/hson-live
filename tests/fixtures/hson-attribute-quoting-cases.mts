@@ -140,17 +140,17 @@ export function run_attribute_quoting_cases(): number {
   for (const quoted of [false, true]) {
     const operand = (value: string) => quoted ? JSON.stringify(value) : value;
     const map = hsonLiveMap.create({ components: { parts: {
-      outer: part(`<section hson:part data:rows=${operand('%{items}')} doc:content=${operand('%{body}')} title=${operand('%{title}')}
+      outer: part(`<hson:part:section data:rows=${operand('%{items}')} doc:content=${operand('%{body}')} title=${operand('%{title}')}
         <b for:item:index=${operand('^{rows}')} data-index=${operand('^{index}')} "^{item.label}"/>
         <hson-part lib:at=leaf :title:str=${operand('^{rows.0.label}')} :info:data=^{rows.0}/>
         <hson-part ^{content}/>
         <i part:optional title=${operand('%{absent?}')}/>
         <aside lib="unresolvable/a/b" at="anything/a/b"/>/>`),
-      leaf: part(`<p hson:part data:info=${operand('%{info}')} title=${operand('%{title}')} "^{info.label}"/>`),
+      leaf: part(`<hson:part:p data:info=${operand('%{info}')} title=${operand('%{title}')} "^{info.label}"/>`),
     } }, page: { document: `<hson-part lib=components lib:at=outer :title:str="Heading"
       :items:arr={«<label "item">»} :body:doc=${JSON.stringify('<i "body"/>')}/>` } });
     assert.equal(map.doc.must('page').render(), '<!doctype html><html><head></head><body><section title="Heading"><b data-index="0">item</b><p title="item">item</p><i>body</i><aside at="anything/a/b" lib="unresolvable/a/b"></aside></section></body></html>');
-    const qualified = hsonLiveMap.create({ components: { parts: { leaf: part('<p hson:part title=%{bar}/>' ) } },
+    const qualified = hsonLiveMap.create({ components: { parts: { leaf: part('<hson:part:p title=%{bar}/>' ) } },
       page: { document: `<hson-part lib:at=components/leaf :bar:str="whole"/>` } });
     assert.equal(qualified.doc.must('page').render(), '<!doctype html><html><head></head><body><p title="whole"></p></body></html>');
     checks += 2;
@@ -172,9 +172,9 @@ export function run_attribute_quoting_cases(): number {
     checks++;
   }
   const library = 'part-Snow', member = 'name_quoted';
-  assert.throws(() => hsonLiveMap.create({ ["part 雪"]: { parts: { [member]: part('<p hson:part/>') } } }));
-  assert.throws(() => hsonLiveMap.create({ [library]: { parts: { ['na "& 雪']: part('<p hson:part/>') } } }));
-  const unusual = hsonLiveMap.create({ [library]: { parts: { [member]: part('<p hson:part "kept"/>') } },
+  assert.throws(() => hsonLiveMap.create({ ["part 雪"]: { parts: { [member]: part('<hson:part:p/>') } } }));
+  assert.throws(() => hsonLiveMap.create({ [library]: { parts: { ['na "& 雪']: part('<hson:part:p/>') } } }));
+  const unusual = hsonLiveMap.create({ [library]: { parts: { [member]: part('<hson:part:p "kept"/>') } },
     page: { document: `<hson-part lib=${library} lib:at=${member}/>` } });
   assert.equal(unusual.doc.must('page').render(), '<!doctype html><html><head></head><body><p>kept</p></body></html>');
   return checks + 1;

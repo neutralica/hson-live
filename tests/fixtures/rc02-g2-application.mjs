@@ -1,13 +1,13 @@
 import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 
 const privateMarker = "authority-only-slot-label";
-const cards = Hson.document`<section hson:part str:item=%{item}
+const cards = Hson.document`<hson:part:section str:item=%{item}
   <button id="item-^{item}" event:open "Open ^{item}"/>
 />`;
-const slots = Hson.document`<section hson:part data:seating=?{model «seating»}
+const slots = Hson.document`<hson:part:section data:seating=?{model «seating»}
   <button for:entry:ordinal=^{seating} id="slot-^{ordinal}" event:open event:pin event:focus event:blur "Open slot ^{ordinal}"/>
 />`;
-const preview = Hson.document`<ul hson:part id="preview" data:seating=?{model «seating»}
+const preview = Hson.document`<hson:part:ul id="preview" data:seating=?{model «seating»}
   <li for:entry=^{seating} "^{entry.label}"/>
 />`;
 const document = Hson.document`<html

@@ -36,7 +36,7 @@ function measure(operation: () => void): number {
 
 const taggedFixtures = [
   { kind: "data", body: '<value "ok">', invalid: "<value +1>", code: "HSON_NUMBER_LEADING_PLUS" },
-  { kind: "part", body: '<p hson:part str:t=%{label} "^{t}"/>',
+  { kind: "part", body: '<hson:part:p str:t=%{label} "^{t}"/>',
     invalid: '<p hson:part="true" str:t=%{label} "^{t}"/>', code: "HSON_PART_DECLARATION_INVALID" },
   { kind: "event", body: "<hson:event on:click :x:num=^{click.clientX}>",
     invalid: "<hson:event on:click :x:num=^{click.bad}>", code: "HSON_EVENT_REFERENCE_INVALID" },

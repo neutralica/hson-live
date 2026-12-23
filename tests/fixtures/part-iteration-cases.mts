@@ -42,7 +42,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       ['per:key', '^{key}', ['10', '2', '', 'a.b!', 'a/b', '__proto__']],
       ['per::value', '^{value}', ['10', '2', 'false', 'null', 'slash', 'own']],
     ] as const) {
-      const map = hsonLiveMap.create({ parts: { parts: { list: part(`<dl hson:part data:items="%{items}" <div ${directive}="^{items}" "${text}"/>/>`) } },
+      const map = hsonLiveMap.create({ parts: { parts: { list: part(`<hson:part:dl data:items="%{items}" <div ${directive}="^{items}" "${text}"/>/>`) } },
         page: { document: Hson.document`<hson-part lib=parts lib:at=list :items:data={${(items).toHson()}}/>` } });
       assert.deepEqual(leaves(doc(map).root()), expected);
       assert.equal(scopes(map).occurrences.length, 7);
@@ -51,46 +51,46 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
         assert.doesNotMatch(output, /per:|hson:part|data:items/);
       }
     }
-    assert.deepEqual(leaves(doc(fixture('<p hson:part data:items="%{items}" <b per:data:doc="^{items}" "^{data}:^{doc.key}:^{doc.value}"/>/>', { only: { key: 'real key', value: 'real value' } })).root()), ['only:real key:real value']);
+    assert.deepEqual(leaves(doc(fixture('<hson:part:p data:items="%{items}" <b per:data:doc="^{items}" "^{data}:^{doc.key}:^{doc.value}"/>/>', { only: { key: 'real key', value: 'real value' } })).root()), ['only:real key:real value']);
   });
   check("object iteration: mixed nesting and source-before-shadow preserve outer bindings", () => {
-    const body = '<main hson:part data:items="%{items}" <section per:key:items="^{items}" <b for:items:i="^{items}" <em per:key:items="^{items}" "^{key}:^{items}"/> "^{i}"/> "^{key}"/>/>';
+    const body = '<hson:part:main data:items="%{items}" <section per:key:items="^{items}" <b for:items:i="^{items}" <em per:key:items="^{items}" "^{key}:^{items}"/> "^{i}"/> "^{key}"/>/>';
     assert.deepEqual(leaves(doc(fixture(body, { first: [{ a: 1, b: 2 }], second: [{ c: 3 }] })).root()), ['a:1', 'b:2', '0', 'first', 'c:3', '0', 'second']);
-    const nested = '<main hson:part data:items="%{items}" <section per::items="^{items}" <b per::items="^{items}" "^{items.title}"/>/>/>';
+    const nested = '<hson:part:main data:items="%{items}" <section per::items="^{items}" <b per::items="^{items}" "^{items.title}"/>/>/>';
     assert.deepEqual(leaves(doc(fixture(nested, { a: { b: { title: 'nested' } } })).root()), ['nested']);
-    assert.deepEqual(leaves(doc(fixture('<main hson:part data:items="%{items}" <b per::v="^{items.group}" "^{v}"/>/>', { group: { first: 'selected' } })).root()), ['selected']);
+    assert.deepEqual(leaves(doc(fixture('<hson:part:main data:items="%{items}" <b per::v="^{items.group}" "^{v}"/>/>', { group: { first: 'selected' } })).root()), ['selected']);
   });
   check("object iteration: optional presence follows repeated outputs, including present null and empty keys", () => {
-    const body = '<main hson:part data:items="%{items}" <section part:optional <i per::value="^{items}" part:optional "^{value.title}"/>/> <aside <b per::value="^{items}" part:optional "^{value.title}"/>/>/>';
+    const body = '<hson:part:main data:items="%{items}" <section part:optional <i per::value="^{items}" part:optional "^{value.title}"/>/> <aside <b per::value="^{items}" part:optional "^{value.title}"/>/>/>';
     for (const items of [{}, { a: {}, b: {} }]) assert.equal(doc(fixture(body, items)).hson(), complete_hson('<main\n  <aside/>\n/>'));
     assert.deepEqual(leaves(doc(fixture(body, { a: {}, b: { title: null } })).root()), ['null', 'null']);
-    const root = '<main hson:part part:optional data:items="%{items}" <b per:key="^{items}" "^{key}"/>/>';
+    const root = '<hson:part:main part:optional data:items="%{items}" <b per:key="^{items}" "^{key}"/>/>';
     assert.throws(() => fixture(root, {}), /exactly one/);
     assert.deepEqual(leaves(doc(fixture(root, { '': {} })).root()), ['']);
     assert.throws(() => fixture(root.replace('"^{key}"', '"literal"'), { a: 1 }), /exactly one/);
-    assert.equal(doc(fixture('<ul hson:part data:items="%{items}" <li per::v="^{items}" "^{v}"/>/>', {})).hson(), complete_hson('<ul/>'));
+    assert.equal(doc(fixture('<hson:part:ul data:items="%{items}" <li per::v="^{items}" "^{v}"/>/>', {})).hson(), complete_hson('<ul/>'));
   });
   check("object iteration: malformed declarations and invalid references reject even for empty objects", () => {
     const base = hsonLiveMap.create({ page: { document: '<main/>' } });
     for (const directive of ['per:', 'per::', 'per:key:', 'per:key:value:extra', 'per:key:key', 'per:bad.name', 'per:0key', 'per::bad.name']) {
-      atomic(base, () => base.admit({ bad: { parts: { unused: part(`<ul hson:part data:items="%{items}" <li ${directive}="^{items}"/>/>`) } } }), /iterat|alias|per:/i);
+      atomic(base, () => base.admit({ bad: { parts: { unused: part(`<hson:part:ul data:items="%{items}" <li ${directive}="^{items}"/>/>`) } } }), /iterat|alias|per:/i);
     }
-    for (const document of ['<ul hson:part per:key="^{items}"/>', '<ul hson:part <li per:a="^{x}" per:b="^{x}"/>/>', '<ul hson:part <li per:a="^{x}" for:b="^{x}"/>/>']) {
+    for (const document of ['<hson:part:ul per:key="^{items}"/>', '<hson:part:ul <li per:a="^{x}" per:b="^{x}"/>/>', '<hson:part:ul <li per:a="^{x}" for:b="^{x}"/>/>']) {
       atomic(base, () => base.admit({ bad: { parts: { unused: part(document) } } }), /definition root|one.*iterator/i);
     }
     for (const source of ['%{items}', 'prefix ^{items}', '^{items} suffix', '^{bad!}']) {
-      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" <li per:key="${source}"/>/>`, {}), /iteration|local|reference|Invalid Part placeholder/i);
+      assert.throws(() => fixture(`<hson:part:ul data:items="%{items}" <li per:key="${source}"/>/>`, {}), /iteration|local|reference|Invalid Part placeholder/i);
     }
     for (const child of ['<li per::value="^{items}" "^{key}"/>', '<li per:key="^{items}" "^{value}"/>', '<li per:key="^{items}"/> <b "^{key}"/>', '<li per:key="^{items}" title="^{key.value}"/>']) {
-      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" ${child}/>`, {}), /local declaration|representation/);
+      assert.throws(() => fixture(`<hson:part:ul data:items="%{items}" ${child}/>`, {}), /local declaration|representation/);
     }
     for (const child of ['<li per:key="^{items}" "%{required}"/>', '<li per:key="^{items}" <hson-part lib:at=absent/>/>', '<li per:key="^{items}" onclick="^{key}"/>']) {
-      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" ${child}/>`, {}), /Missing Part|is missing|absent|Unknown|event|attribute|handler/);
+      assert.throws(() => fixture(`<hson:part:ul data:items="%{items}" ${child}/>`, {}), /Missing Part|is missing|absent|Unknown|event|attribute|handler/);
     }
-    assert.throws(() => fixture('<main hson:part data:items="%{items}" doc:content="%{content}" <hson-part per:key="^{items}" ^{content}/>/>', {}), /Structural hson-part/);
+    assert.throws(() => fixture('<hson:part:main data:items="%{items}" doc:content="%{content}" <hson-part per:key="^{items}" ^{content}/>/>', {}), /Structural hson-part/);
   });
   check("object iteration: wrong sources and late invalid values reject before identity allocation", () => {
-    const map = hsonLiveMap.create({ parts: { parts: { list: part('<ul hson:part data:items="%{items}" <li per::value="^{items}" "^{value.title}"/>/>') } }, page: { document: '<main/>' } });
+    const map = hsonLiveMap.create({ parts: { parts: { list: part('<hson:part:ul data:items="%{items}" <li per::value="^{items}" "^{value.title}"/>/>') } }, page: { document: '<main/>' } });
     let allocations = 0;
     allocator(owner(map).identityEpoch().owner, () => { allocations++; throw new Error('Unexpected allocation'); });
     try {
@@ -104,11 +104,11 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       atomic(map, () => map.admit({ bad: { document: '<hson-part lib=parts lib:at=list/>' } }), /missing Data input/);
       assert.equal(allocations, 0);
     } finally { allocator(owner(map).identityEpoch().owner, undefined); }
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li per::v="^{items.missing}" part:optional "^{v}"/>/>', {}), /Missing Part path/);
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li per::v="^{items}" "^{v}"/>/>', { a: { title: 'data' } }), /^TypeError: Part interpolation requires a primitive value/);
+    assert.throws(() => fixture('<hson:part:ul data:items="%{items}" <li per::v="^{items.missing}" part:optional "^{v}"/>/>', {}), /Missing Part path/);
+    assert.throws(() => fixture('<hson:part:ul data:items="%{items}" <li per::v="^{items}" "^{v}"/>/>', { a: { title: 'data' } }), /^TypeError: Part interpolation requires a primitive value/);
   });
   check("object iteration: bounded expansion and canonical admission share array controls", () => {
-    const map = fixture('<ul hson:part data:items="%{items}" <li per::value="^{items}" "^{value}"/>/>', {});
+    const map = fixture('<hson:part:ul data:items="%{items}" <li per::value="^{items}" "^{value}"/>/>', {});
     const root = parse_authored_document_library(invocation(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`k${i}`, 'a'])))).root;
     for (const limits of [{ maxNodes: 20 }, { maxCharacters: 100 }, { maxDepth: 2 }]) {
       atomic(map, () => expand_document_composition('shell', () => ({ root }), document_composition_options(limits), (lib, at) => readPart(map, lib, at)), /limit/);
@@ -117,7 +117,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     atomic(map, () => map.admit({ bad: { document: hsonTransform.fromHson('<p per:key="^{items}"/>').toNode() } }), /construction|composition|governed/);
   });
   check("object iteration: repeated landmarks, real value properties and exact CSS restrictions", () => {
-    const body = '<main hson:part @:root data:items="%{items}" <section per:key:value="^{items}" @:row <b @:label "^{key}:^{value.title}"/>/> <footer @:tail/>/>';
+    const body = '<hson:part:main @:root data:items="%{items}" <section per:key:value="^{items}" @:row <b @:label "^{key}:^{value.title}"/>/> <footer @:tail/>/>';
     const map = fixture(body, { a: { title: 'A' }, b: { title: 'B' } }, { '& b': { color: 'red' } });
     const state = scopes(map), rows = state.occurrences.filter(scope => scope.bindings.some(binding => binding.name === 'row'));
     assert.equal(rows.length, 2); assert.notEqual(rows[0]!.rootQuid, rows[1]!.rootQuid);
@@ -130,8 +130,8 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
   });
   check("object connector iteration: key selection and scalar keys with repeated selected Parts", () => {
     const definitions = {
-      list: part('<main hson:part data:items="%{items}" <hson-part per:name:block="^{items}" @:row lib:at=leaf :name:str="^{name}" :block:data=^{block}/>/>'),
-      leaf: { ...part('<p hson:part @:root data:block="%{block}" "%{name}:^{block.key}:^{block.value}"/>'), css: { color: 'red' } },
+      list: part('<hson:part:main data:items="%{items}" <hson-part per:name:block="^{items}" @:row lib:at=leaf :name:str="^{name}" :block:data=^{block}/>/>'),
+      leaf: { ...part('<hson:part:p @:root data:block="%{block}" "%{name}:^{block.key}:^{block.value}"/>'), css: { color: 'red' } },
     };
     const map = hsonLiveMap.create({ parts: { parts: definitions }, page: { document: invocation({ 'a/b': { key: 'k1', value: 'v1' }, '': { key: 'k2', value: 'v2' } }) } });
     assert.deepEqual(leaves(doc(map).root()), ['a/b:k1:v1', ':k2:v2']);
@@ -142,16 +142,16 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     assert.equal(styledRoots.length, 2);
     for (const occurrence of styledRoots) assert.ok(stylesheet.includes(occurrence.rootQuid + '"]{color:red;}'));
     const byKey = hsonLiveMap.create({ parts: { parts: {
-      list: part('<main hson:part data:items="%{items}" <hson-part per:name="^{items}" lib:at=^{name}/>/>'),
-      first: part('<b hson:part "one"/>'), second: part('<i hson:part "two"/>'),
+      list: part('<hson:part:main data:items="%{items}" <hson-part per:name="^{items}" lib:at=^{name}/>/>'),
+      first: part('<hson:part:b "one"/>'), second: part('<hson:part:i "two"/>'),
     } }, page: { document: invocation({ second: null, first: [] }) } });
     assert.deepEqual(leaves(doc(byKey).root()), ['two', 'one']);
   });
   check("object iteration: ordinary repeated bodies compose nested Parts and Document placeholders", () => {
     const content = Hson.document`<b @:label "document"/>`;
     const map = hsonLiveMap.create({ parts: { parts: {
-      list: part('<main hson:part data:items="%{items}" doc:content="%{content}" <section per:key:value="^{items}" @:row <hson-part ^{content}/> <hson-part lib:at=leaf :name:str="^{key}" :value:data=^{value} part:optional/>/>/>'),
-      leaf: part('<i hson:part data:value="%{value}" <em per::ignored="^{value}"/> "%{name}"/>'),
+      list: part('<hson:part:main data:items="%{items}" doc:content="%{content}" <section per:key:value="^{items}" @:row <hson-part ^{content}/> <hson-part lib:at=leaf :name:str="^{key}" :value:data=^{value} part:optional/>/>/>'),
+      leaf: part('<hson:part:i data:value="%{value}" <em per::ignored="^{value}"/> "%{name}"/>'),
     } }, page: { document: Hson.document`<hson-part lib=parts lib:at=list :items:data={${(Hson.data.from({ first: {}, second: {} })).toHson()}} :content:doc="${content}"/>` } });
     assert.deepEqual(leaves(doc(map).root()), ['document', 'first', 'document', 'second']);
     const state = scopes(map);
@@ -161,7 +161,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     assert.doesNotMatch(doc(map).hson(), /per:|hson-part|part:optional/);
   });
   check("iteration: zero, one, many, scalar attributes and canonical consumption", () => {
-    const body = '<ul hson:part data:items="%{items}" <li for:item:i="^{items}" title="^{item}" data-index="^{i}" "^{i}: ^{item}"/>/>';
+    const body = '<hson:part:ul data:items="%{items}" <li for:item:i="^{items}" title="^{item}" data-index="^{i}" "^{i}: ^{item}"/>/>';
     for (const items of [[], ["alpha"], ["alpha", "beta"], [null, false, 0]]) {
       const map = fixture(body, items), output = doc(map).root();
       assert.deepEqual(leaves(output), items.map((item, index) => `${index}: ${item}`));
@@ -181,44 +181,44 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     }
   });
   check("iteration: nested scopes shadow only after their collection is resolved", () => {
-    const body = '<main hson:part data:items="%{items}" <section for:items:i="^{items}" title="^{items.title}" <b for:items:i="^{items.values}" "^{i}:^{items}"/> <em "^{i}:^{items.title}"/>/>/>';
+    const body = '<hson:part:main data:items="%{items}" <section for:items:i="^{items}" title="^{items.title}" <b for:items:i="^{items.values}" "^{i}:^{items}"/> <em "^{i}:^{items.title}"/>/>/>';
     const map = fixture(body, [{ title: "a", values: ["x", "y"] }, { title: "b", values: [] }]);
     assert.deepEqual(leaves(doc(map).root()), ["0:x", "1:y", "0:a", "1:b"]);
     assert.equal(scopes(map).occurrences.length, 5);
-    const indexOnly = fixture('<ul hson:part data:items="%{items}" <li for::i="^{items}" "^{i}"/>/>', ["ignored", {}]);
+    const indexOnly = fixture('<hson:part:ul data:items="%{items}" <li for::i="^{items}" "^{i}"/>/>', ["ignored", {}]);
     assert.deepEqual(leaves(doc(indexOnly).root()), ["0", "1"]);
-    const aliases = fixture('<ul hson:part data:items="%{items}" <li for:data:doc="^{items}" "^{doc}:^{data.title}"/>/>', [{ title: "yes" }]);
+    const aliases = fixture('<hson:part:ul data:items="%{items}" <li for:data:doc="^{items}" "^{doc}:^{data.title}"/>/>', [{ title: "yes" }]);
     assert.deepEqual(leaves(doc(aliases).root()), ["0:yes"]);
-    const selector = fixture('<ul hson:part data:items="%{items}" <li for:item="^{items.0.values}" "^{item}"/>/>', [{ values: ["selected"] }]);
+    const selector = fixture('<hson:part:ul data:items="%{items}" <li for:item="^{items.0.values}" "^{item}"/>/>', [{ values: ["selected"] }]);
     assert.deepEqual(leaves(doc(selector).root()), ["selected"]);
   });
   check("iteration: optional presence follows realized bodies, not control reads", () => {
-    const body = '<main hson:part data:items="%{items}" <section part:optional <i for:item="^{items}" part:optional "^{item.title}"/>/> <aside <b for:item="^{items}" part:optional "^{item.title}"/>/>/>';
+    const body = '<hson:part:main data:items="%{items}" <section part:optional <i for:item="^{items}" part:optional "^{item.title}"/>/> <aside <b for:item="^{items}" part:optional "^{item.title}"/>/>/>';
     for (const items of [[], [{}, {}]]) assert.equal(doc(fixture(body, items)).hson(), complete_hson('<main\n  <aside/>\n/>'));
     assert.deepEqual(leaves(doc(fixture(body, [{}, { title: "present" }])).root()), ["present", "present"]);
-    assert.equal(doc(fixture('<main hson:part data:items="%{items}" <section part:optional <i for:item="^{items}" "literal"/>/>/>', [1])).hson(), complete_hson('<main/>'));
-    assert.throws(() => fixture('<main hson:part part:optional data:items="%{items}" <i for:item="^{items}" "^{item}"/>/>', []), /exactly one/);
+    assert.equal(doc(fixture('<hson:part:main data:items="%{items}" <section part:optional <i for:item="^{items}" "literal"/>/>/>', [1])).hson(), complete_hson('<main/>'));
+    assert.throws(() => fixture('<hson:part:main part:optional data:items="%{items}" <i for:item="^{items}" "^{item}"/>/>', []), /exactly one/);
   });
   check("iteration: declaration and lexical errors are independent of collection cardinality", () => {
     const base = hsonLiveMap.create({ page: { document: '<main/>' } });
     for (const directive of ['for:', 'for::', 'for:item:', 'for:item:i:extra', 'for:item:item', 'for:bad.name', 'for:0item']) {
-      atomic(base, () => base.admit({ bad: { parts: { unused: part(`<ul hson:part data:items="%{items}" <li ${directive}="^{items}"/>/>`) } } }), /iterat|alias|for:/i);
+      atomic(base, () => base.admit({ bad: { parts: { unused: part(`<hson:part:ul data:items="%{items}" <li ${directive}="^{items}"/>/>`) } } }), /iterat|alias|for:/i);
     }
-    atomic(base, () => base.admit({ bad: { parts: { unused: part('<ul hson:part for:item="^{items}"/>') } } }), /definition root/);
-    atomic(base, () => base.admit({ bad: { parts: { unused: part('<ul hson:part <li for:a="^{x}" for:b="^{x}"/>/>') } } }), /one.*iterator/i);
+    atomic(base, () => base.admit({ bad: { parts: { unused: part('<hson:part:ul for:item="^{items}"/>') } } }), /definition root/);
+    atomic(base, () => base.admit({ bad: { parts: { unused: part('<hson:part:ul <li for:a="^{x}" for:b="^{x}"/>/>') } } }), /one.*iterator/i);
     for (const source of ['%{items}', 'prefix ^{items}', '^{items} suffix', '^{bad!}']) {
-      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" <li for:item="${source}"/>/>`, []), /iteration|local|reference|Invalid Part placeholder/i);
+      assert.throws(() => fixture(`<hson:part:ul data:items="%{items}" <li for:item="${source}"/>/>`, []), /iteration|local|reference|Invalid Part placeholder/i);
     }
     for (const child of ['<li for:item="^{items}" "^{unknown}"/>', '<li for:item="^{items}" title="^{i}"/>', '<li for:item="^{items}"/> <b "^{item}"/>']) {
-      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" ${child}/>`, []), /Missing Part local declaration/);
+      assert.throws(() => fixture(`<hson:part:ul data:items="%{items}" ${child}/>`, []), /Missing Part local declaration/);
     }
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" "%{required}"/>/>', []), /missing scalar input/);
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" <hson-part lib:at=absent/>/>/>', []), /absent|Unknown/);
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" onclick="^{item}"/>/>', []), /event|attribute|handler/);
+    assert.throws(() => fixture('<hson:part:ul data:items="%{items}" <li for:item="^{items}" "%{required}"/>/>', []), /missing scalar input/);
+    assert.throws(() => fixture('<hson:part:ul data:items="%{items}" <li for:item="^{items}" <hson-part lib:at=absent/>/>/>', []), /absent|Unknown/);
+    assert.throws(() => fixture('<hson:part:ul data:items="%{items}" <li for:item="^{items}" onclick="^{item}"/>/>', []), /event|attribute|handler/);
   });
   check("iteration: missing, null, non-array and invalid paths reject atomically", () => {
     const map = hsonLiveMap.create({ parts: { parts: {
-      list: part('<ul hson:part data:items="%{items}" <li for:item="^{items}" "^{item.title}"/>/>'),
+      list: part('<hson:part:ul data:items="%{items}" <li for:item="^{items}" "^{item.title}"/>/>'),
     } }, page: { document: '<main/>' } });
     let allocations = 0;
     allocator(owner(map).identityEpoch().owner, () => { allocations++; throw new Error("Unexpected allocation before validation"); });
@@ -233,21 +233,21 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       atomic(map, () => map.admit({ bad: { document: '<hson-part lib=parts lib:at=list/>' } }), /missing Data input/);
       assert.equal(allocations, 0);
     } finally { allocator(owner(map).identityEpoch().owner, undefined); }
-    for (const source of ['^{items.missing}', '^{items.0.missing}']) assert.throws(() => fixture(`<main hson:part data:items="%{items}" <b part:optional for:item="${source}" "^{item}"/>/>`, [{}]), /Missing Part path|Invalid Part path/);
+    for (const source of ['^{items.missing}', '^{items.0.missing}']) assert.throws(() => fixture(`<hson:part:main data:items="%{items}" <b part:optional for:item="${source}" "^{item}"/>/>`, [{}]), /Missing Part path|Invalid Part path/);
   });
   check("iteration: repeated QUADs have independent occurrences and preserve shifted siblings", () => {
-    const map = fixture('<ul hson:part @:root data:items="%{items}" <li for:item="^{items}" @:row <b @:label "^{item}"/>/> <footer @:tail/>/>', ["a", "b"]);
+    const map = fixture('<hson:part:ul @:root data:items="%{items}" <li for:item="^{items}" @:row <b @:label "^{item}"/>/> <footer @:tail/>/>', ["a", "b"]);
     const state = scopes(map); assert.equal(state.occurrences.length, 3);
     const rows = state.occurrences.filter(scope => scope.bindings.some(binding => binding.name === "row"));
     assert.equal(rows.length, 2); assert.notEqual(rows[0]!.rootQuid, rows[1]!.rootQuid);
     assert.notEqual(rows[0]!.bindings.find(binding => binding.name === "label")!.quid, rows[1]!.bindings.find(binding => binding.name === "label")!.quid);
     assert.ok(state.occurrences[0]!.bindings.some(binding => binding.name === "tail"));
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" @:row "^{item}"/>/>', [1, 2], { '& [hson\\:quad="row"]': { color: 'red' } }), /reserved native attributes|Enclosing exact-QUAD CSS/);
-    const styled = fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" "^{item}"/>/>', [1, 2], { '& li': { color: 'red' } });
+    assert.throws(() => fixture('<hson:part:ul data:items="%{items}" <li for:item="^{items}" @:row "^{item}"/>/>', [1, 2], { '& [hson\\:quad="row"]': { color: 'red' } }), /reserved native attributes|Enclosing exact-QUAD CSS/);
+    const styled = fixture('<hson:part:ul data:items="%{items}" <li for:item="^{items}" "^{item}"/>/>', [1, 2], { '& li': { color: 'red' } });
     assert.match(doc(styled).css.snapshot(), /li/);
   });
   check("iteration: preparation is bounded and residual controls cannot enter canonical Documents", () => {
-    const map = fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" "^{item}"/>/>', []);
+    const map = fixture('<hson:part:ul data:items="%{items}" <li for:item="^{items}" "^{item}"/>/>', []);
     const root = parse_authored_document_library(invocation(Array.from({ length: 1000 }, () => "a"))).root;
     for (const limits of [{ maxNodes: 20 }, { maxCharacters: 100 }, { maxDepth: 2 }]) {
       atomic(map, () => expand_document_composition("shell", () => ({ root }), document_composition_options(limits), (lib, at) => readPart(map, lib, at)), /limit/);
@@ -260,9 +260,9 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     const check = (name: string, run: () => void) => verify(`${kind} ${name}`, run);
     const invocation = (items: unknown) => Hson.document`<hson-part lib=parts lib:at=list :items:data={${(Reflect.apply(Hson.data.from, Hson.data, [kind === 'object' && Array.isArray(items) ? Object.fromEntries(items.map((value, index) => [`entry/${index}`, value])) : items])).toHson()}}/>`;
     const column = {
-      list: { ...part(`<section hson:part @:root data:items="%{items}" <hson-part ${kind === 'array' ? 'for:block:i' : 'per:i:block'}="^{items}" @:row lib=parts lib:at=^{block.kind} :block:data=^{block}/>/>`), css: { '& .content': { fontWeight: 'bold' } } },
-      heading: { ...part('<h1 hson:part @:root data:block="%{block}" class="content" "^{block.text}"/>'), css: { color: 'blue' } },
-      text: { ...part('<p hson:part @:root data:block="%{block}" class="content" "^{block.text}"/>'), css: { color: 'red' } },
+      list: { ...part(`<hson:part:section @:root data:items="%{items}" <hson-part ${kind === 'array' ? 'for:block:i' : 'per:i:block'}="^{items}" @:row lib=parts lib:at=^{block.kind} :block:data=^{block}/>/>`), css: { '& .content': { fontWeight: 'bold' } } },
+      heading: { ...part('<hson:part:h1 @:root data:block="%{block}" class="content" "^{block.text}"/>'), css: { color: 'blue' } },
+      text: { ...part('<hson:part:p @:root data:block="%{block}" class="content" "^{block.text}"/>'), css: { color: 'red' } },
     };
     const blocks = [{ kind: 'heading', text: 'Title' }, { kind: 'text', text: 'Paragraph' }];
     const columnMap = () => hsonLiveMap.create({ page: { document: invocation(blocks) }, parts: { parts: column } });
@@ -319,7 +319,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     });
     check('iteration: public writes retain nested ordinary iteration namespaces and leave flat writes flat', () => {
       const map = hsonLiveMap.create({ parts: { parts: {
-        list: part(`<main hson:part data:items="%{items}" <section ${kind === 'array' ? 'for:item' : 'per::item'}="^{items}" @:row <b for:item="^{item}" @:label "^{item}"/>/>/>`),
+        list: part(`<hson:part:main data:items="%{items}" <section ${kind === 'array' ? 'for:item' : 'per::item'}="^{items}" @:row <b for:item="^{item}" @:label "^{item}"/>/>/>`),
       } }, page: { document: '<aside <i/>/>' } });
       const page = doc(map), target = { kind: 'path' as const, path: path([0, 0, 1, 0, 0, 0]) };
       page.document.content.insert(target, 1, element('<em/>'));
@@ -390,9 +390,9 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       const definitions = { ...column, heading: { ...column.heading, document: column.heading.document.replace('@:root', '@:row') } };
       const map = hsonLiveMap.create({ parts: { parts: definitions }, page: { document: invocation(blocks) } });
       assert.equal(scopes(map).occurrences[1]!.bindings.filter(binding => binding.name === 'row').length, 1);
-      const conflict = hsonLiveMap.create({ parts: { parts: { ...column, heading: { ...column.heading, document: '<h1 hson:part data:block="%{block}" <b @:row "^{block.text}"/>/>' } } } });
+      const conflict = hsonLiveMap.create({ parts: { parts: { ...column, heading: { ...column.heading, document: '<hson:part:h1 data:block="%{block}" <b @:row "^{block.text}"/>/>' } } } });
       atomic(conflict, () => conflict.admit({ bad: { document: invocation(blocks) } }), /Conflicting structural root QUAD alias/);
-      const optional = { ...column, heading: { ...column.heading, document: '<h1 hson:part part:optional data:block="%{block}" "^{block.missing}"/>' } };
+      const optional = { ...column, heading: { ...column.heading, document: '<hson:part:h1 part:optional data:block="%{block}" "^{block.missing}"/>' } };
       const omitted = hsonLiveMap.create({ parts: { parts: optional }, page: { document: invocation(blocks) } });
       assert.equal(scopes(omitted).occurrences.length, 2); assert.deepEqual(leaves(doc(omitted).root()), ['Paragraph']);
     });
@@ -404,7 +404,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
         for (const late of [{ kind: 'absent', text: 'bad' }, { kind: 'text', text: {} }, { kind: 42, text: 'bad' }, { kind: 'a/b', text: 'bad' }]) {
           atomic(map, () => map.admit({ bad: { document: invocation([blocks[0], late]) } }));
         }
-        const different = hsonLiveMap.create({ parts: { parts: { ...column, heading: { ...column.heading, document: '<h1 hson:part "%{different}"/>' } } } });
+        const different = hsonLiveMap.create({ parts: { parts: { ...column, heading: { ...column.heading, document: '<hson:part:h1 "%{different}"/>' } } } });
         atomic(different, () => different.admit({ bad: { document: invocation([blocks[1], blocks[0]]) } }), /received unexpected|receiving interface/);
         atomic(map, () => map.parts.parts.heading.replace(column.heading), /Immutable Part/);
         const schema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "aside" content "empty">`);
@@ -439,7 +439,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       } finally { authority.releaseManagement(manager); }
     });
     check("iteration: static Schema evaluation runs the shared composer", () => {
-      const collection = new Map([['parts', { list: part(`<ul hson:part data:items="%{items}" <li ${kind === 'array' ? 'for:item' : 'per::item'}="^{items}"/>/>`) }]]);
+      const collection = new Map([['parts', { list: part(`<hson:part:ul data:items="%{items}" <li ${kind === 'array' ? 'for:item' : 'per::item'}="^{items}"/>/>`) }]]);
       const schema = compile_portable_schema_definition('<schema "hson:schema" type "document" defs <Item <tag "li" content "empty">> tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "ul" content <repeat <ref "Item"> count 2>>]>>]>>');
       assert.ok(schema.ok);
       const context = { kind: 'document-library', name: 'page', parts: collection } as const;

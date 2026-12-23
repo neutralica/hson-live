@@ -73,7 +73,7 @@ async function run() {
   assert.deepEqual(operandTokens.map(({type, construct, range}) => [headerText.slice(range.start, range.end), type, construct]),
     [['"', 'hsonQuote', 'string.quotes'], ['schema operand', 'hsonString', 'schema.operand'], ['"', 'hsonQuote', 'string.quotes']]);
   console.log('ok - Schema operand uses the shared value.string control');
-  const declarationText = "import { Hson } from \"hson-live\"; Hson.schema`<hson:schema:data <root <string>>>`; Hson.schema`<hson:schema:document any>`; Hson.event`<hson:event on:click {local:go()}>`; Hson.document`<button hson:part/>`;";
+  const declarationText = "import { Hson } from \"hson-live\"; Hson.schema`<hson:schema:data <root <string>>>`; Hson.schema`<hson:schema:document any>`; Hson.event`<hson:event on:click {local:go()}>`; Hson.document`<hson:part:button/>`;";
   const declarationSpans = appearance.get(grammar, { ...eventDocument, text: declarationText, version: 40 });
   for (const [head, marker, colon] of [
     ['hson:schema:data', 'schema.declaration', 'schema.declarationColon'],
@@ -304,7 +304,7 @@ async function run() {
   assert.equal(mixedSpans.find(s=>s.range.start===mixed.indexOf('doc"'))?.family,'document');
   assert.equal(mixedSpans.find(s=>s.range.start===mixed.indexOf('ambiguous'))?.family,'all');
   assert.equal(cache.get(grammar,{...document,version:4,languageId:'hson',text:'<p title="text"/>'})[0]?.family,'all','attributes do not imply Document');
-  const bindingText='<section hson:part data:message=%{message} title="Attribute text" <h1 "Content text"/> <p title=^{message} "Hello"/>/>';
+  const bindingText='<hson:part:section data:message=%{message} title="Attribute text" <h1 "Content text"/> <p title=^{message} "Hello"/>/>';
   const bindingSpans=cache.get(grammar,{...document,languageId:'hson',version:5,text:bindingText});
   for(const start of [bindingText.indexOf('data:message')+5,bindingText.indexOf('^{message}')+2])
     assert.equal(bindingSpans.find(s=>s.range.start===start)?.role,'part.receivingArgument','resolved local roots retain their declaration role');

@@ -19,7 +19,7 @@ const second = validate_document_path([0, 0, 1, 0, 0, 0, 1]);
 function fixture() {
   const map = hsonLiveMap.create({
     parts: { parts: { item: {
-      document: '<button hson:part @:trigger event:open "Open"/>',
+      document: '<hson:part:button @:trigger event:open "Open"/>',
       stylesheet: ':scope{color:red}',
       events: { open: "<hson:event on:click {local:OPEN()}>" },
     } } },

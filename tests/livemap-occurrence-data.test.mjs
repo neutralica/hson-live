@@ -42,7 +42,7 @@ test("a tagged informational Event is admitted by the same named receivers", () 
   transfer(local)(Hson.data.fromSource("<x 3 y 4>"));
   assert.equal(local.data.pos.snap().x, 3);
   assert.equal(hsonLiveMap.create({page: tagged}).queries.read("page/move"), undefined);
-  assert.ok(hsonLiveMap.create({ui:{parts:{card:{document:"<button hson:part event:move/>", events:{move}}}}}));
+  assert.ok(hsonLiveMap.create({ui:{parts:{card:{document:"<hson:part:button event:move/>", events:{move}}}}}));
   assert.throws(() => Hson.event`<hson:event on:pointer:move>`, /requires outgoing information/);
 });
 

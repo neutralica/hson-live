@@ -26,10 +26,10 @@ const source = (text: string) => {
 };
 const part = (document: string, css?: string) => ({ document, ...(css === undefined ? {} : { stylesheet: css }) });
 const definitions = {
-  leaf: part('<b hson:part @:root/>', ':scope{color:blue}'),
-  panel: part('<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', ':scope{color:red}'),
-  green: part('<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', ':scope{color:green}'),
-  blank: part('<span hson:part/>'),
+  leaf: part('<hson:part:b @:root/>', ':scope{color:blue}'),
+  panel: part('<hson:part:section @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', ':scope{color:red}'),
+  green: part('<hson:part:section @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', ':scope{color:green}'),
+  blank: part('<hson:part:span/>'),
 };
 const shell = '<main <hson-part @:left lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/>/>';
 const target = (p: readonly number[]) => ({ kind: "path" as const, path: path(p) });
@@ -117,12 +117,12 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
     allocator(f.aggregate.identityEpoch().owner, () => { calls++; return "d00000001"; });
     try {
       assert.throws(() => scoped_candidate_fixture(f.aggregate).author(f.owner, {
-        get root() { if (!changed) { changed = true; f.map.parts.must("parts").at([]).object.setKey("reentrantLeaf", part('<strong hson:part @:root/>')); } return selected.root; },
+        get root() { if (!changed) { changed = true; f.map.parts.must("parts").at([]).object.setKey("reentrantLeaf", part('<hson:part:strong @:root/>')); } return selected.root; },
         quads: selected.quads,
       }), /changed during capture/);
     } finally { allocator(f.aggregate.identityEpoch().owner, undefined); }
     assert.equal(calls, 0); assert.equal(f.page.css.snapshot(), 'main{padding:3px}');
-    assert.equal(f.map.parts.must("parts").at(["reentrantLeaf", "document"]).snap(), '<strong hson:part @:root/>');
+    assert.equal(f.map.parts.must("parts").at(["reentrantLeaf", "document"]).snap(), '<hson:part:strong @:root/>');
   });
   check("Library preparation owns complete nested named/unnamed candidates without publishing flat/scoped dual state", () => {
     const f = fixture(); unpublished(f, () => {

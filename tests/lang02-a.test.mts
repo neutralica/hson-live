@@ -63,8 +63,8 @@ test("Event recovery retains bounded bare scalar suffixes after a damaged quote"
 });
 
 test("quoted presentation uses one rule for whole and mixed interpolation", () => {
-  const leaf = Hson.part`<p hson:part str:value=%{value} "^{value}"/>`;
-  const parent = Hson.part`<section hson:part num:n=?{numbers «n»}
+  const leaf = Hson.part`<hson:part:p str:value=%{value} "^{value}"/>`;
+  const parent = Hson.part`<hson:part:section num:n=?{numbers «n»}
     <hson-part lib:at=leaf :value:str="^{n}"/>
     <hson-part lib:at=leaf :value:str="Value: ^{n}"/>
     <hson-part lib:at=leaf :value:str="\u005e{n}"/>
@@ -82,11 +82,11 @@ test("quoted presentation uses one rule for whole and mixed interpolation", () =
     '<hson:event on:click num:n=0 :a:str="^{n}">',
     '<hson:event on:click num:n=0 :a:str="Value: ^{n}">',
   ]) assert.throws(() => parse_named_document_event(source), /whole|entire/);
-  assert.throws(() => Hson.part`<main hson:part num:n=%{n} <hson-part lib:at=leaf :value:str=^{n}/> />`, /str|binding/);
+  assert.throws(() => Hson.part`<hson:part:main num:n=%{n} <hson-part lib:at=leaf :value:str=^{n}/> />`, /str|binding/);
 });
 
 test("Part.write preserves signed zero, false, literal sigils and structured Data", () => {
-  const p = Hson.part`<section hson:part num:n=%{n} bool:f=%{f} str:s=%{s} obj:o=%{o} data:a=%{a?}
+  const p = Hson.part`<hson:part:section num:n=%{n} bool:f=%{f} str:s=%{s} obj:o=%{o} data:a=%{a?}
     "^{n}:^{f}:^{s}:^{o.value}" <i part:optional "^{a}"/>
   />`;
   const map = hsonLiveMap.create({ ui: { parts: { p } } });
@@ -104,7 +104,7 @@ test("Part.write preserves signed zero, false, literal sigils and structured Dat
   for (const send of [':n:num="-0"', ':f:bool="false"', ':f:bool={false}', ":n:num=1e"]) {
     assert.throws(() => literal(Hson.document, `<hson-part lib:at=ui/p ${send}/>`));
   }
-  assert.doesNotThrow(() => Hson.part`<p hson:part num:n=0 "^{n}"/>`);
+  assert.doesNotThrow(() => Hson.part`<hson:part:p num:n=0 "^{n}"/>`);
 });
 
 test("comment trivia keeps delimiter-looking text outside a Part scalar operand", () => {
@@ -119,12 +119,12 @@ test("comment trivia keeps delimiter-looking text outside a Part scalar operand"
 
 test("authored serialization and re-admission preserve bare structured forwarding", () => {
   for (const kind of ["data", "obj", "arr", "doc"]) {
-    const parent = literal(Hson.part, `<section hson:part ${kind}:x=%{x} <hson-part lib:at=leaf :x:${kind}=^{x}/>/>`);
+    const parent = literal(Hson.part, `<hson:part:section ${kind}:x=%{x} <hson-part lib:at=leaf :x:${kind}=^{x}/>/>`);
     assert.ok(parent.document.includes(`:x:${kind}=^{x}`), parent.document);
     assert.equal(literal(Hson.part, parent.document).document, parent.document);
   }
-  const parent = Hson.part`<section hson:part obj:x=%{x} <hson-part lib:at=leaf :x:obj=^{x}/>/>`;
-  const leaf = Hson.part`<b hson:part obj:x=%{x} "^{x.value}"/>`;
+  const parent = Hson.part`<hson:part:section obj:x=%{x} <hson-part lib:at=leaf :x:obj=^{x}/>/>`;
+  const leaf = Hson.part`<hson:part:b obj:x=%{x} "^{x.value}"/>`;
   const map = hsonLiveMap.create({ ui: { parts: { parent, leaf } } });
   map.admit({ page: { document: map.parts.ui.parent.write({x:{ value: -0 }}) } });
   assert.match(map.doc.must("page").render(), /<section><b>-0<\/b><\/section>/);

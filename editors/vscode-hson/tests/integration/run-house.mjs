@@ -12,7 +12,7 @@ await test("VS Code House colors and native composition", () => withEditorRun(as
   const testRoot = await realpath(await mkdtemp(process.env.HSON_VSCODE_TEST_ROOT
     ? join(process.env.HSON_VSCODE_TEST_ROOT, "house-") : '/tmp/hson-house-'));
   const workspace = join(testRoot, 'workspace');
-  const body = `<section @:deck hson:part data:slide="%{slide}"
+  const body = `<hson:part:section @:deck data:slide="%{slide}"
   class="deck" title="Readable quoted content"
   <h1 part:optional "^{slide.title}"/>
   <p "%{slide.description}"/>

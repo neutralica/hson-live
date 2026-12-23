@@ -203,7 +203,7 @@
       "label": "Part declaration",
       "examples": [
         {
-          "code": "<section hson:part/>",
+          "code": "<hson:part:section/>",
           "highlight": "part"
         }
       ],
@@ -221,7 +221,7 @@
       "label": "Part declaration colon",
       "examples": [
         {
-          "code": "<section hson:part/>",
+          "code": "<hson:part:section/>",
           "highlight": ":"
         }
       ],

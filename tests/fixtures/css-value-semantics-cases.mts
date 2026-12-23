@@ -94,7 +94,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     const decoded = decode_portable_document_stylesheet(JSON.parse(JSON.stringify(record)));
     assert.deepEqual(encode_portable_document_stylesheet(decoded), record);
     assert.match(render_portable_document_stylesheet(decoded), /color:;/);
-    const map: LiveMap = hsonLiveMap.create({ parts: { parts: { sample: { document: '<p hson:part @:label/>', css } } } });
+    const map: LiveMap = hsonLiveMap.create({ parts: { parts: { sample: { document: '<hson:part:p @:label/>', css } } } });
     const authored = map.parts.must('parts').at(['sample']).snap()?.css;
     assert.deepEqual(authored, { color: '', __before: { content: '' }, '@:label': { color: '' },
       $media: { screen: { '& > a': { color: '' } } } });
@@ -441,15 +441,15 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     const sheet = structured_part_stylesheet(css, new Set(['label']));
     assert.equal(sheet.entries.filter(entry => entry.kind === "rule").length, 1); assert.deepEqual(sheet.entries.filter(entry => entry.kind === "rule")[0]!.declarations, [['width', '2rem']]);
     assert.equal(structured_part_stylesheet({ __before: { content: '"explicit"' } }, new Set()).entries.filter(entry => entry.kind === "rule")[0]!.declarations[0]![1], '"explicit"');
-    const map: LiveMap = hsonLiveMap.create({ parts: { parts: { sample: { document: '<p hson:part @:label/>', css } } } });
+    const map: LiveMap = hsonLiveMap.create({ parts: { parts: { sample: { document: '<hson:part:p @:label/>', css } } } });
     assert.deepEqual(map.parts.must('parts').at(['sample']).snap()?.css, { __before: {}, __after: {}, '@:label': { width: { value: 2, unit: 'rem' } } });
     const before = map.capture(), rev = map.rev;
     for (const invalid of [null, true, false]) {
-      assert.throws(() => map.parts.must('parts').at(['sample']).replace({ document: '<p hson:part @:label/>',
+      assert.throws(() => map.parts.must('parts').at(['sample']).replace({ document: '<hson:part:p @:label/>',
         css: { color: 'red', __before: { content: invalid } } } as never));
       assert.deepEqual(map.capture(), before); assert.equal(map.rev, rev);
     }
-    assert.throws(() => map.parts.must('parts').at(['sample']).replace({ document: '<p hson:part @:label/>',
+    assert.throws(() => map.parts.must('parts').at(['sample']).replace({ document: '<hson:part:p @:label/>',
       css: { backgroundColor: undefined, 'background-color': 'red' } } as never), /collision/);
     assert.deepEqual(map.capture(), before);
   });

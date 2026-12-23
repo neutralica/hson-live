@@ -600,7 +600,7 @@ check("Event head completion agrees with Declarative recognition and admission",
 check("a complete Part delegates inline native Event completion to the Event reader", () => {
   const cache = new HsonEditorCompletionCache();
   const marked = 'import { Hson } from "hson-live/hson";\r\n'
-    + 'const part = Hson.part`<button hson:part str:label=%{name} // 🧪\r\n'
+    + 'const part = Hson.part`<hson:part:button str:label=%{name} // 🧪\r\n'
     + 'event:select={<hson:event on:click :label:str=^{label} :x:num=^{click.cl|ientX} {local:SELECT()}>}/>`;';
   const cursor = marked.indexOf("|");
   const text = marked.replace("|", "");
@@ -611,7 +611,7 @@ check("a complete Part delegates inline native Event completion to the Event rea
 });
 check("unfinished Part and Event retain scanner-framed native completion", () => {
   const cache = new HsonEditorCompletionCache();
-  const prefix = 'import { Hson as A } from "hson-live";\r\nconst part = A.part`<button hson:part // 🧭\r\n';
+  const prefix = 'import { Hson as A } from "hson-live";\r\nconst part = A.part`<hson:part:button // 🧭\r\n';
   const body = prefix + 'event:choose={<hson:event on:click :x:num=^{click.cli';
   const edit = cache.complete(eventFile, body, 1, body.length).find(item => item.candidate.label === "click.clientX");
   assert.ok(edit);
@@ -1883,7 +1883,7 @@ check("editing a duplicate name clears the production published diagnostic and r
 });
 
 check("standalone Document admission is explicit, with authored QUAD diagnostics and strict canonical identities", () => {
-  const badPart = '<p hson:part num:x=^{missing}/>';
+  const badPart = '<hson:part:p num:x=^{missing}/>';
   const partSource = 'import { Hson } from "hson-live/hson";\r\n// 🧪\r\nHson.part`' + badPart + '`;';
   const mixed = (text: string) => produce_document_diagnostics({
     languageId: "hson", fileName: "scratch.hson", text, mixedScratchpad: true,
@@ -1894,11 +1894,11 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
   assert.match(taggedPartIssue?.message ?? "", /Missing Part local declaration "missing"/);
   assert.equal(mixedPartIssue?.message, taggedPartIssue?.message);
   assert.equal(badPartText.slice(mixedPartIssue?.range.start, mixedPartIssue?.range.end), badPart);
-  assert.throws(() => Hson.part`<p hson:part num:x=^{missing}/>`, /Missing Part local declaration "missing"/);
+  assert.throws(() => Hson.part`<hson:part:p num:x=^{missing}/>`, /Missing Part local declaration "missing"/);
   assert.deepEqual(mixed(badPartText.replace('^{missing}', '%{value}')), []);
   assert.deepEqual(mixed('<hson-part lib:at=notInThisScratchpad/>'), []);
 
-  const nested = '<div hson:part <button event:e={<hson:event on:pointer:move :bad:num=^{pointer.invalid}>}/>/>';
+  const nested = '<hson:part:div <button event:e={<hson:event on:pointer:move :bad:num=^{pointer.invalid}>}/>/>';
   const revision = mixed_source_revision(nested);
   const source = revision.structure(source_region(revision.regions[0]!, "part"));
   const [event] = source.events;
@@ -1921,9 +1921,9 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
       assert.deepEqual(diagnostics[0]?.range, {start, end: start + selector.length});
     }
   }
-  assert.deepEqual(mixed('<button hson:part event:external/>'), []);
-  assert.deepEqual(mixed('<button hson:part num:x=?{external «detail»} event:external/>'), []);
-  assert.match(mixed('<button hson:part num:x=^{missing} event:external/>')[0]?.message ?? "", /Missing Part local declaration/);
+  assert.deepEqual(mixed('<hson:part:button event:external/>'), []);
+  assert.deepEqual(mixed('<hson:part:button num:x=?{external «detail»} event:external/>'), []);
+  assert.match(mixed('<hson:part:button num:x=^{missing} event:external/>')[0]?.message ?? "", /Missing Part local declaration/);
   assert.deepEqual(mixed('<hson-part lib:at=a // comment with />\r\n/>'), []);
 
   const input = {languageId:'hson',fileName:'/workspace/authored.hson',text:'<main @:title <p @:body "text"/>/>'};

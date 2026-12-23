@@ -1769,8 +1769,10 @@ function make_data_library(
         // Connector authoring needs the receiving interface, not the selected
         // Part's CSS or occurrence associations. Those belong to composition.
         const events = aggregate.projectData(library.identity, [...stablePath, "events"]);
-        const source = write_part_invocation(library.name, member, input, parse_authored_document_library(document).root,
-          events === undefined ? undefined : read_part_events(events));
+        const authored = parse_authored_document_library(document, undefined, true);
+        const declarations = events === undefined ? authored.events
+          : new Map([...read_part_events(events), ...authored.events ?? []]);
+        const source = write_part_invocation(library.name, member, input, authored.root, declarations);
         assertCurrent();
         readMember();
         return source;

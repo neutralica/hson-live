@@ -215,7 +215,7 @@ This invocation assumes an enclosing scope already supplies `cardData`.
 The receiving Part declares local bindings on its definition root:
 
 ```hson
-<section hson:part
+<hson:part:section
   str:heading=%{title}
   num:total=%{count}
   data:record=%{record}
@@ -226,9 +226,9 @@ The receiving Part declares local bindings on its definition root:
 />
 ```
 
-The external parameter `title` becomes the local `heading`. The other names happen to match, but that is not required. The `hson:part` flag identifies the governed Part definition and is authoring metadata rather than an attribute to publish into the realized Document.
+The external parameter `title` becomes the local `heading`. The other names happen to match, but that is not required. The `hson:part:section` declaration identifies the governed Part and supplies `section` as its native root.
 
-A Part can consume explicitly qualified arguments through existing unqualified placeholders. For example, `<hson-part lib:at=ui/card :caption:str="Hello"/>` works with `<p hson:part "%{caption}"/>`. The caller's qualifier is checked before the existing scalar receiving contract. Objects, arrays and Documents still require an appropriate declaration. `.write(...)` takes the existing JavaScript argument record and emits marked invocation arguments.
+A Part can consume explicitly qualified arguments through existing unqualified placeholders. For example, `<hson-part lib:at=ui/card :caption:str="Hello"/>` works with `<hson:part:p "%{caption}"/>`. The caller's qualifier is checked before the existing scalar receiving contract. Objects, arrays and Documents still require an appropriate declaration. `.write(...)` takes the existing JavaScript argument record and emits marked invocation arguments.
 
 A whole typed local can provide an outgoing Part argument's kind without repeating the qualifier. For example, `arr:allSpecs=%specs` followed by `:allRecipes=^allSpecs` forwards an array to `allRecipes`. The outgoing and local names need not match. A member read such as `^slide.title` does not gain a string kind merely because `slide` is declared `data`; use an explicit outgoing qualifier or a separately typed local. A narrower established kind cannot be widened by writing a broader outgoing qualifier. Kind evidence does not establish that an optional value is present.
 
@@ -286,7 +286,7 @@ An ordinary Data argument is captured at composition. A maintained reference int
 A maintained executable initializer establishes a computation for each realized Part occurrence. A reviewed hosted release can link the initializer to its qualified inputs.
 
 ```hson
-<article hson:part str:title=%{title}
+<hson:part:article str:title=%{title}
   str:label=?{local:FORMAT(^{title}) OR "Waiting"}
   <hson-part lib:at=ui/heading :value:str=^{label}/>
 />
@@ -299,7 +299,7 @@ A reviewed visitor layout can select and order keyed Parts from admitted Data or
 Ordinary Local App also links typed local executables for fixed scalar text. The Part can consume outgoing information from its own attached Event.
 
 ```hson
-<output hson:part
+<hson:part:output
   event:move={
     <hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>
   }
@@ -325,7 +325,7 @@ An editable LiveMap with an authorized executable binding can establish a Query 
 Once established as `view/title`, the Query can supply ordinary maintained text in more than one Document.
 
 ```hson
-<h1 hson:part "?{view/title}"/>
+<hson:part:h1 "?{view/title}"/>
 ```
 
 Admission and input changes schedule execution. Reading the Query returns its current answer without invoking the function. A superseded invocation loses publication rights. The last valid answer remains available while a successor is pending or fails. Before a valid answer and after executable disposal, the Query uses its declared Data fallback or the current value of its fallback reference. A Query without `OR` is absent during those periods. A consuming reference can select its own fallback, such as `?{view/distance OR 0}`. Literal and reference fallbacks must satisfy the linked answer contract.
@@ -582,7 +582,7 @@ import { hsonLiveMap, hsonLiveTree } from "hson-live";
 const map = hsonLiveMap.create({
   pos: { hson: '<name "Pointer" x ?{page/move «x»} y ?{page/move «y»} visible true>' },
   ui: { parts: { readout: {
-    document: '<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>'
+    document: '<hson:part:output <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>'
   } } },
   page: {
     document: "<hson-part lib:at=ui/readout/>",
@@ -630,7 +630,7 @@ Each reference supplies its scalar value and the surrounding text remains
 part of the same text slot.
 
 ```hson
-<p hson:part "X: ?{page/move «x» OR 0}, Y: ?{page/move «y» OR 0}"/>
+<hson:part:p "X: ?{page/move «x» OR 0}, Y: ?{page/move «y» OR 0}"/>
 ```
 
 The capture and its dependent answers stay in the browser. Event withdrawal,
@@ -776,7 +776,7 @@ A maintained reference uses `?{deckState}` for a Data Library or `?{presentation
 A Part can consume Data directly in a governed argument, typed local or quoted text. The following Part unpacks a maintained object into a typed local. A later evaluation must still satisfy the `str` assertion.
 
 ```hson
-<section hson:part
+<hson:part:section
   data:slide=?{presentation/activeSlide}
   str:title=^{slide.title}
   <h2 "^{title}"/>
@@ -834,7 +834,7 @@ const map = hsonLiveMap.create({
   } },
   deck: { hson: '<slide <title "Opening" id 1>>' },
   ui: { parts: { title: {
-    document: '<h2 hson:part "?{presentation/summary «title»}"/>',
+    document: '<hson:part:h2 "?{presentation/summary «title»}"/>',
   } } },
   page: { document: "<hson-part lib:at=ui/title/>" },
 });
@@ -877,7 +877,7 @@ reference retains the source of its maintained binding. For example, given an
 occurrence Event named `move` and an authoritative `display` Data Library:
 
 ```hson
-<svg hson:part event:move
+<hson:part:svg event:move
   num:x=?{move «x» OR 0}
   num:y=?{move «y» OR 0}
   obj:display=?{display}
@@ -903,7 +903,7 @@ selects the first present value and retains false and null.
 In a governed presentation, an embedded operand owns its quotes. A string fallback and a number fallback render the same digits in this example and keep their own types when read as values.
 
 ~~~hson
-<section hson:part
+<hson:part:section
   --accent="?{red «color» OR "blue"}"
   style="
     display: grid;
@@ -954,7 +954,7 @@ result withdraws that declaration. The browser then resolves the value from
 the cascade, inheritance, registration or a consumer's `var()` fallback.
 
 ```hson
-<section hson:part #meter .panel .interactive
+<hson:part:section #meter .panel .interactive
   num:intensity=?{track «x» OR 0}
   event:track={<hson:event on:pointer:move :x:num=^{pointer.offsetX} :y:num=^{pointer.offsetY}>}
   --intensity=^{intensity}

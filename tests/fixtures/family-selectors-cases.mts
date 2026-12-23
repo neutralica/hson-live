@@ -7,7 +7,7 @@ const schema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 const same = HsonSchema.fromHson(schema.toHson());
 const other = Hson.schema`<hson:schema:data <root <any>>>`;
 const definitions = { page: { document: '<main "hello"/>' }, state: { json: { count: 1 }, schema },
-  components: { parts: { button: { document: '<button hson:part/>' } } } };
+  components: { parts: { button: { document: '<hson:part:button/>' } } } };
 const collisions = ["must", "then", "toJSON", "name", "length", "call", "apply", "bind", "prototype",
   "constructor", "toString", "valueOf", "hasOwnProperty", "__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "caller", "arguments"];
 
@@ -146,14 +146,14 @@ export async function family_selector_echo_cases() {
     assert.equal(widgets, echo.parts("widgets", ANY_DATA));
     assert.equal(widgets.source, "client-local"); assert.equal(parts.source, "authority-projected");
     assert.equal("set" in parts.at([]), false);
-    assert.equal(parts.at(["button", "document"]).snap(), "<button hson:part/>");
+    assert.equal(parts.at(["button", "document"]).snap(), "<hson:part:button/>");
     if (widgets.source === "client-local") {
-      assert.throws(() => widgets.at(["button", "document"]).set('<button hson:part "local"/>'), /Immutable Part/);
-      assert.equal(widgets.at(["button", "document"]).snap(), "<button hson:part/>");
-      widgets.at([]).asObject()?.object.setKey("extra", { document: "<aside hson:part/>" });
-      assert.equal(widgets.at(["extra", "document"]).snap(), "<aside hson:part/>");
+      assert.throws(() => widgets.at(["button", "document"]).set('<hson:part:button "local"/>'), /Immutable Part/);
+      assert.equal(widgets.at(["button", "document"]).snap(), "<hson:part:button/>");
+      widgets.at([]).asObject()?.object.setKey("extra", { document: "<hson:part:aside/>" });
+      assert.equal(widgets.at(["extra", "document"]).snap(), "<hson:part:aside/>");
       assert.throws(() => widgets.at(["extra"]).delete(), /Immutable Part/);
-      assert.equal(widgets.at(["extra", "document"]).snap(), "<aside hson:part/>");
+      assert.equal(widgets.at(["extra", "document"]).snap(), "<hson:part:aside/>");
       const before = widgets.snap();
       // Exercise runtime governance through reflection: declarations intentionally omit use.
       assert.throws(() => Reflect.apply(Reflect.get(widgets.schema, "use"), widgets.schema, [ANY_DATA]), /Part collections do not support supplemental Schema attachment/);

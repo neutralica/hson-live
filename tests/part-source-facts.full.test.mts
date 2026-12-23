@@ -40,47 +40,47 @@ const Page = Text.schema.fromHson(\`<schema "hson:schema" type "document" tag "h
 const Shared = Text.document\`<main <hson-part lib=components lib:at=heading :content:str="hello" :mixed-Case:str="x"/>/>\`;
 const deck = kit.liveMap.locus.create({ components: { parts: importedParts } });
 const fresh = maps.create({ page: { document: Shared, schema: Page }, components: { parts: {
-  heading: { document: Text.document\`<h1 hson:part title="%{mixed-Case}" "%{content} %{content}"/>\` },
-  "a-b": { document: "<p hson:part/>" },
+  heading: { document: Text.document\`<hson:part:h1 title="%{mixed-Case}" "%{content} %{content}"/>\` },
+  "a-b": { document: "<hson:part:p/>" },
 } } });
-const reverse = kit.liveMap.locus.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } }, page: { document: Shared } });
+const reverse = kit.liveMap.locus.create({ components: { parts: { heading: { document: "<hson:part:h1/>" } } }, page: { document: Shared } });
 const lines = Text.document\`<main
   <hson-part lib=components lib:at=heading/>
 />\`;
 const escaped = Text.document\`<p "%\u007bMixed-name}"/>\`;
 const nested = Text.document\`<div <hson-part lib=components lib:at=a-b :mixed-Case:str="v"/>/>\`;
-const another = maps.create({ components: { parts: { different: { document: "<p hson:part/>" } } } });
+const another = maps.create({ components: { parts: { different: { document: "<hson:part:p/>" } } } });
 const later = deck.admit({ page: { document: Shared } });
 const added = fresh.admit({ next: { document: Shared } });
-const restored = kit.liveMap.locus.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } } }, { restore: dynamic });
-const sub = submap.locus.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } } });
-const ns = namespace.locus.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } } });
-const subLocal = namespace.hsonLiveMap.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } } });
-const umbrellaLocal = kit.liveMap.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } } });
-const literalName = maps.create({ "mixed-Library": { parts: { heading: { document: "<h1 hson:part/>" } } } });
-const computed = maps.create({ [key]: { parts: { heading: { document: "<h1 hson:part/>" } } } });
-const computedLiteral = maps.create({ ["components"]: { parts: { heading: { document: "<h1 hson:part/>" } } } });
-const partial = maps.create({ ...dynamic, components: { parts: { heading: { document: "<h1 hson:part/>" }, ...dynamic } } });
+const restored = kit.liveMap.locus.create({ components: { parts: { heading: { document: "<hson:part:h1/>" } } } }, { restore: dynamic });
+const sub = submap.locus.create({ components: { parts: { heading: { document: "<hson:part:h1/>" } } } });
+const ns = namespace.locus.create({ components: { parts: { heading: { document: "<hson:part:h1/>" } } } });
+const subLocal = namespace.hsonLiveMap.create({ components: { parts: { heading: { document: "<hson:part:h1/>" } } } });
+const umbrellaLocal = kit.liveMap.create({ components: { parts: { heading: { document: "<hson:part:h1/>" } } } });
+const literalName = maps.create({ "mixed-Library": { parts: { heading: { document: "<hson:part:h1/>" } } } });
+const computed = maps.create({ [key]: { parts: { heading: { document: "<hson:part:h1/>" } } } });
+const computedLiteral = maps.create({ ["components"]: { parts: { heading: { document: "<hson:part:h1/>" } } } });
+const partial = maps.create({ ...dynamic, components: { parts: { heading: { document: "<hson:part:h1/>" }, ...dynamic } } });
 const opaque = maps.create(dynamic);
 const alias = maps.create(definitions);
 const conditional = maps.create({ page: { document: condition ? Shared : Text.document\`<aside/>\` } });
 const badEscape = maps.create({ components: { parts: { heading: { document: Text.document\`// \8
 <h1/>\` } } } });
-const optionalTag = maps.create({ components: { parts: { heading: { document: Text?.document\`<h1 hson:part/>\` } } } });
+const optionalTag = maps.create({ components: { parts: { heading: { document: Text?.document\`<hson:part:h1/>\` } } } });
 const wrongProducer = maps.create({ components: { parts: { heading: { document: Text.canonical\`<h1/>\` } } } });
-const invalidRoot = maps.create({ components: { parts: { heading: { document: Text.document\`<h1 hson:part/><p/>\` } } } });
-const invalidSibling = maps.create({ components: { parts: { heading: { document: "<h1 hson:part/>" }, bad: { document: "<p" } } } });
-const parameterBad = maps.create({ components: { parts: { heading: { document: Text.document\`<h1 hson:part onclick="%{bad}" "%{good}"/>\` } } } });
-const structuredBad = maps.create({ components: { parts: { heading: { document: Text.document\`<h1 hson:part style="color:%{bad}"/>\` } } } });
-const scriptBad = maps.create({ components: { parts: { heading: { document: Text.document\`<script hson:part "%{bad}"/>\` } } } });
-const malformedPlaceholder = maps.create({ components: { parts: { heading: { document: Text.document\`<h1 hson:part "%{broken!}"/>\` } } } });
+const invalidRoot = maps.create({ components: { parts: { heading: { document: Text.document\`<hson:part:h1/><p/>\` } } } });
+const invalidSibling = maps.create({ components: { parts: { heading: { document: "<hson:part:h1/>" }, bad: { document: "<p" } } } });
+const parameterBad = maps.create({ components: { parts: { heading: { document: Text.document\`<hson:part:h1 onclick="%{bad}" "%{good}"/>\` } } } });
+const structuredBad = maps.create({ components: { parts: { heading: { document: Text.document\`<hson:part:h1 style="color:%{bad}"/>\` } } } });
+const scriptBad = maps.create({ components: { parts: { heading: { document: Text.document\`<hson:part:script "%{bad}"/>\` } } } });
+const malformedPlaceholder = maps.create({ components: { parts: { heading: { document: Text.document\`<hson:part:h1 "%{broken!}"/>\` } } } });
 const unfinished = Text.document\`<main <hson-part lib=components lib:at=\`;
 const malformed = Text.document\`<main <hson-part lib=components lib:at=heading/> <bad attr="\`;
 const dynamicCoordinate = Text.document\`<hson-part lib=\${key} lib:at=heading :content:str="\${dynamic}"/>\`;
 const partialQuoted = Text.document\`<main title="%{pre\${key}fix}" "%{pre\${key}fix}" <hson-part lib=co\${key}mponents lib:at=head\${key}ing/><hson-part lib=components lib:at=heading/>/>\`;
 const placeholderCoordinate = Text.document\`<hson-part lib=%{Library} lib:at=%{Member}/>\`;
 const ordinaryString = maps.create({ page: { document: '<hson-part lib=mixed-Library lib:at=\u0061.b/>' } });
-const mismatch = kit.liveMap.locus.create({ page: { document: Shared, schema: Page }, components: { parts: { heading: { document: "<p hson:part \"%{content} %{mixed-Case}\"/>" } } } });
+const mismatch = kit.liveMap.locus.create({ page: { document: Shared, schema: Page }, components: { parts: { heading: { document: "<hson:part:p \"%{content} %{mixed-Case}\"/>" } } } });
 const independent = Page.certify(Text.document\`<aside/>\`);
 const placementGood = Text.document\`<main <script src="/app.js" type="%{Script-Attr}"/> <style media=%{Style-Attr}/>/>\`;
 const placementBad = Text.document\`<main title="%{Good-name}" <script title="%{Own-attr}" <span title="%{Bad-attr}" "%{Bad-text}"/>/> <style <p id=%{Bad-style}/>/>/>\`;
@@ -97,7 +97,7 @@ function shadow(kit: typeof import("hson-live").hson, Text: typeof import("hson-
 const withCrlf = source.replaceAll("\n", "\r\n");
 writeFileSync(join(directory, "index.ts"), withCrlf);
 writeFileSync(join(directory, "definitions.ts"), 'import { Hson } from "hson-live/hson";\n'
-  + 'const heading = Hson.document`<h1 hson:part "%{content}"/>`;\n'
+  + 'const heading = Hson.document`<hson:part:h1 "%{content}"/>`;\n'
   + 'export const parts = { heading: { document: heading } } as const;\n'
   + 'export const definitions = { components: { parts } };\n');
 writeFileSync(join(directory, "umbrella-only.ts"), 'import { Hson, hson, ANY_DOCUMENT } from "hson-live";\n'
@@ -333,7 +333,7 @@ check("write evidence follows the selected Library member and its receiving Docu
 });
 
 check("private record ownership requires the complete bounded lexical scope", () => {
-  const record = '{document:\'<p hson:part "%{title}"/>\'}';
+  const record = '{document:\'<hson:part:p "%{title}"/>\'}';
   const body = '{const R=' + record + '; const map=maps.create({g:{parts:{p:R,q:' + record + '}}});';
   const block = ts.createSourceFile("scope.ts", body + "}", ts.ScriptTarget.Latest).statements[0]!;
   let nodes = 0;
@@ -404,10 +404,10 @@ check("ownership charges wrappers, literal descendants, shared branches and cach
 });
 
 check("exhausted members preserve separate Document bindings and an independent sibling", () => {
-  const source = imports + 'const Doc=Text.document`<p hson:part str:local=%{title} "^{local}"/>`;'
+  const source = imports + 'const Doc=Text.document`<hson:part:p str:local=%{title} "^{local}"/>`;'
     + 'const map=maps.create({g:{parts:{'
     + 'p:{document:Doc,css:{width:[' + '0,'.repeat(16400) + ']}},'
-    + 'q:{document:\'<p hson:part num:other=%{peer} "^{other}"/>\'}}}});'
+    + 'q:{document:\'<hson:part:p num:other=%{peer} "^{other}"/>\'}}}});'
     + 'map.parts.g.p.write({title:7}); map.parts.g.q.write({peer:"bad"});';
   const test = evidenceProject("wide-member", { "app.ts": source });
   const [member, sibling] = test.library("map").members;
@@ -429,7 +429,7 @@ check("optional Event and general Part proofs spend their shared Library prefix 
   for (const [index, sample] of cases.entries()) {
     const { name, fillers, aliases, wrappers, errors, part, event } = sample;
     const dependency = 'import { Hson } from "hson-live";\n'
-      + 'const d0=Hson.document`<p hson:part str:label=%{title} event:go "^{label}"/>`;\n'
+      + 'const d0=Hson.document`<hson:part:p str:label=%{title} event:go "^{label}"/>`;\n'
       + Array.from({ length: aliases }, (_, i) => 'const d' + (i + 1) + '=d' + i + ';\n').join("")
       + 'export const doc=' + "(".repeat(wrappers) + "d" + aliases + ")".repeat(wrappers) + ';\n'
       + 'const = 1;\n'.repeat(errors);
@@ -437,7 +437,7 @@ check("optional Event and general Part proofs spend their shared Library prefix 
     const app = 'import { Hson, hsonLiveMap } from "hson-live"; import { doc } from "./dep.js"; declare const opaque: any;\n'
       + 'const map=hsonLiveMap.create({' + entries + 'k:{parts:{ peer:opaque,'
       + 'card:{document:doc,events:{go:' + JSON.stringify(declaration) + '}},'
-      + 'sibling:{document:Hson.document`<b hson:part str:label=%{side} "^{label}"/>`}}}});\n'
+      + 'sibling:{document:Hson.document`<hson:part:b str:label=%{side} "^{label}"/>`}}}});\n'
       + 'map.parts.k.card.write({title:23}); map.parts.k.card.write({ tit });\n'
       + 'map.parts.k.sibling.write({side:25}); map.parts.k.sibling.write({ sid });';
     const test = evidenceProject("independent-proof-" + index, { "app.ts": app, "dep.ts": dependency }, ["app.ts"]);
@@ -480,10 +480,10 @@ check("imported mutable Parts retain lexical evidence and inline sibling write a
 
 check("public record write authority is independent of the mutating project's roots", () => {
   const files = {
-    "origin.ts": 'export const item={document:\'<p hson:part "%{title}"/>\'};',
+    "origin.ts": 'export const item={document:\'<hson:part:p "%{title}"/>\'};',
     "relay.ts": 'export * as group from "./origin.js";',
-    "mutator.ts": 'import {group} from "./relay.js"; group.item.document="<i hson:part/>";',
-    "app.ts": imports + 'import {item} from "./origin.js"; const map=maps.create({g:{parts:{p:item,q:{document:"<q hson:part/>"}}}});',
+    "mutator.ts": 'import {group} from "./relay.js"; group.item.document="<hson:part:i/>";',
+    "app.ts": imports + 'import {item} from "./origin.js"; const map=maps.create({g:{parts:{p:item,q:{document:"<hson:part:q/>"}}}});',
   };
   for (const included of [false, true]) {
     const test = evidenceProject("public-roots-" + included, files, included ? ["app.ts", "mutator.ts"] : ["app.ts"]);
@@ -497,14 +497,14 @@ check("public record write authority is independent of the mutating project's ro
 
 check("recovered TypeScript never qualifies a producer or establishes complete Parts evidence", () => {
   const malformed = imports + String.raw`
-const valid = maps.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } } });
+const valid = maps.create({ components: { parts: { heading: { document: "<hson:part:h1/>" } } } });
 const recovered = '<main <hson-part lib=components lib:at=heading/> // \8\n/>';
 const broken = maps.create({ components: { parts: { heading: { document: recovered } } } });
 const invalidTemplate = maps.create({ components: { parts: { heading: { document: Text.document\`// \8
 <h1/>\` } } } });
 `.replaceAll('\\`', '`');
-  const eof = imports + 'const eof = maps.create({ components: { parts: { heading: { document: "<h1 hson:part/>';
-  const newline = imports + 'const newline = maps.create({ components: { parts: { heading: { document: "<h1 hson:part/>\n} } } });';
+  const eof = imports + 'const eof = maps.create({ components: { parts: { heading: { document: "<hson:part:h1/>';
+  const newline = imports + 'const newline = maps.create({ components: { parts: { heading: { document: "<hson:part:h1/>\n} } } });';
   const test = evidenceProject("syntax-recovery", { "index.ts": malformed, "eof.ts": eof, "newline.ts": newline });
   assert.ok(test.program.getSyntacticDiagnostics().length > 0);
   for (const name of ["broken", "invalidTemplate", "eof", "newline"]) {
@@ -527,10 +527,10 @@ const invalidTemplate = maps.create({ components: { parts: { heading: { document
 
 check("complete member enumeration agrees with collection validation for static Document carriers", () => {
   const text = imports + [
-    'const document = "<p hson:part/>";',
+    'const document = "<hson:part:p/>";',
     'const complete = maps.create({ page: { document: Text.document`<hson-part lib=components lib:at=template/>` }, components: { parts: {',
-    '  literal: { document: Text.document`<p hson:part "%{mixed-Case}"/>` },',
-    '  template: { document: `<p hson:part/>` },',
+    '  literal: { document: Text.document`<hson:part:p "%{mixed-Case}"/>` },',
+    '  template: { document: `<hson:part:p/>` },',
     '  alias: { document: document },',
     '  shorthand: { document },',
     '} } });',
@@ -601,7 +601,7 @@ check("filtering direct, aliased and nested alternatives cannot upgrade receivin
     'const aliasChoice = maps.create({ page: { document: selectionAlias } });',
     'const nestedChoice = maps.create({ page: { document: nestedSelection } });',
     'const uncertainChoice = maps.create({ page: { document: condition ? known : dynamic } });',
-    'const certainChoice = maps.create({ page: { document: known }, components: { parts: { heading: { document: "<h1 hson:part/>" } } } });',
+    'const certainChoice = maps.create({ page: { document: known }, components: { parts: { heading: { document: "<hson:part:h1/>" } } } });',
   ].join("\n");
   const test = evidenceProject("alternative-certainty", { "index.ts": text });
   const known = test.document("known"); assert.equal(known.admission, "qualified");
@@ -648,11 +648,11 @@ check("malformed constructor and alias dependencies withdraw admission authority
     'const observed = Text.document`<aside <hson-part lib=bits lib:at=heading/>/>`;',
     'const brokenOwner = kit.liveMap.locus.create({ broken: });',
     'const brokenAlias = brokenOwner; const brokenAlias2 = brokenAlias;',
-    'const brokenAdmission = brokenAlias2.admit({ page: { document: observed }, state: { json: { count: "bad" }, schema: S }, bits: { parts: { heading: { document: "<h1 hson:part/>" } } } });',
+    'const brokenAdmission = brokenAlias2.admit({ page: { document: observed }, state: { json: { count: "bad" }, schema: S }, bits: { parts: { heading: { document: "<hson:part:h1/>" } } } });',
     'const brokenLocal = maps.create({ broken: }); const localAlias = brokenLocal;',
-    'const brokenAddition = localAlias.admit({ bits: { parts: { heading: { document: "<h1 hson:part/>" } } }, page: { document: observed }, state: { json: { count: "bad" }, schema: S } });',
+    'const brokenAddition = localAlias.admit({ bits: { parts: { heading: { document: "<hson:part:h1/>" } } }, page: { document: observed }, state: { json: { count: "bad" }, schema: S } });',
     'const validOwner = kit.liveMap.locus.create({});',
-    'const validAdmission = validOwner.admit({ page: { document: observed }, state: { json: { count: "bad" }, schema: S }, bits: { parts: { heading: { document: "<h1 hson:part/>" } } } });',
+    'const validAdmission = validOwner.admit({ page: { document: observed }, state: { json: { count: "bad" }, schema: S }, bits: { parts: { heading: { document: "<hson:part:h1/>" } } } });',
     'const validSibling = maps.create({ page: { document: "<main/>" }, state: { json: { count: 1 }, schema: S }, bits: { parts: {} } });',
   ].join("\r\n");
   const test = evidenceProject("constructor-dependencies", { "index.ts": text });
@@ -783,8 +783,8 @@ check("restored Locus aliases retain context while unsupported receiving transfo
     '  const constructed = maps.locus.create({}, configuration); const stableAlias = constructed;',
     '  const restored = (stableAlias); const restoredAlias = restored;',
     '  const observed = Text.document`<main <hson-part lib=bits lib:at=heading/>/>`;',
-    '  const direct = directOwner.admit({ page: { document: observed }, bits: { parts: { heading: { document: "<h1 hson:part/>" } } } });',
-    '  const aliased = restoredAlias.admit({ page: { document: observed }, bits: { parts: { heading: { document: "<h1 hson:part/>" } } } });',
+    '  const direct = directOwner.admit({ page: { document: observed }, bits: { parts: { heading: { document: "<hson:part:h1/>" } } } });',
+    '  const aliased = restoredAlias.admit({ page: { document: observed }, bits: { parts: { heading: { document: "<hson:part:h1/>" } } } });',
     '  const awaitedReceiver = (await stableAlias).admit({ bits: { parts: {} } });',
     '  let mutableAlias = constructed; const mutableOwner = mutableAlias;',
     '  const mutable = mutableOwner.admit({ bits: { parts: {} } });',
@@ -816,7 +816,7 @@ check("restored Locus aliases retain context while unsupported receiving transfo
   }
 });
 check("structured arguments expose root names, selector spellings and whole forwarding without scanning data", () => {
-  const template = '<section hson:part data:slide="%{payload}" title="^{slide.title}" <hson-part lib:at=child :payload:data=^{slide.details} :literal:data="\\\"%{phantom}\\\""/> <b ' + JSON.stringify('^{slide."odd}key"}') + '/>/>';
+  const template = '<hson:part:section data:slide="%{payload}" title="^{slide.title}" <hson-part lib:at=child :payload:data=^{slide.details} :literal:data="\\\"%{phantom}\\\""/> <b ' + JSON.stringify('^{slide."odd}key"}') + '/>/>';
   const text = 'import { Hson, hsonLiveMap as maps } from "hson-live";\nconst definition = ' + JSON.stringify(template)
     + ';\nconst map = maps.create({ components: { parts: { x: {document:definition} } } });';
   const test = evidenceProject("structured-arguments", { "index.ts": text });
@@ -833,7 +833,7 @@ check("structured arguments expose root names, selector spellings and whole forw
   assert.equal(definition.parameterSpellings.some(parameter => parameter.name === "phantom"), false);
 });
 check("a bare historical structural hash is invalid rather than a local use", () => {
-  const template = '<p hson:part doc:d=%{payload} <hson-part #{d}/>/>';
+  const template = '<hson:part:p doc:d=%{payload} <hson-part #{d}/>/>';
   const text = imports + 'const definition=Text.document`' + template + '`;'
     + 'const map=maps.create({components:{parts:{x:{document:definition}}}});';
   const test = evidenceProject('old-local-reference', { 'index.ts': text });
@@ -850,9 +850,9 @@ check("a bare historical structural hash is invalid rather than a local use", ()
   });
 });
 check("optional source facts count authored values, excluding declarations and serialized data", () => {
-  const template = '<section hson:part part:optional data:d="%{payload}" <p part:optional "^{d.title}"/> <aside part:optional "Static"/> <hson-part part:optional lib:at=leaf :payload:data=^{d.child}/> <hson-part part:optional lib:at=leaf :payload:data="\\\"%{literal}\\\""/>/>';
+  const template = '<hson:part:section part:optional data:d="%{payload}" <p part:optional "^{d.title}"/> <aside part:optional "Static"/> <hson-part part:optional lib:at=leaf :payload:data=^{d.child}/> <hson-part part:optional lib:at=leaf :payload:data="\\\"%{literal}\\\""/>/>';
   const text = 'import { Hson, hsonLiveMap as maps } from "hson-live";\nconst definition = ' + JSON.stringify(template)
-    + ';\nconst map = maps.create({ components: { parts: { x: {document:definition}, leaf:{document:"<p hson:part/>"} } } });';
+    + ';\nconst map = maps.create({ components: { parts: { x: {document:definition}, leaf:{document:"<hson:part:p/>"} } } });';
   const test = evidenceProject("optional-facts", { "index.ts": text });
   const definition = test.document("definition");
   assert.equal(definition.parameterCompleteness, "complete");
@@ -882,8 +882,8 @@ check('C1 whole and subtree forwarding retain original evidence and exact invoca
 });
 check('C1 multiple forwarding edges accumulate paths and qualified transitions change the enclosing Library', () => {
   const source = forwarding_fixture({ shape: "<'nested' <'deep' <'title' <number>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
-    body: '<section hson:part data:record="%{payload}" <hson-part lib:at=C :final:data=^{record.deep}/>/>' })
-    .replace('const page=', 'const C=Hson.document`<p hson:part data:leaf="%{final}" "^{leaf.title}"/>`;const page=')
+    body: '<hson:part:section data:record="%{payload}" <hson-part lib:at=C :final:data=^{record.deep}/>/>' })
+    .replace('const page=', 'const C=Hson.document`<hson:part:p data:leaf="%{final}" "^{leaf.title}"/>`;const page=')
     .replace('lib:at=B', 'lib:at=other/B')
     .replace('A:{document:A},B:{document:B}', 'A:{document:A}')
     .replace('},page:{document:page}', '},other:{parts:{B:{document:B},C:{document:C}}},page:{document:page}');
@@ -913,7 +913,7 @@ check('C1 shared connectors retain independent roots, argument correlations and 
   assert.notEqual(children[0]!.batch, children[2]!.batch); assert.equal(children[2]!.parent?.library.name, 'other');
   assert.deepEqual(children.map(context => context.library.name), ['components', 'components', 'other']);
   const correlated = evidenceProject('c1-correlations', { 'index.ts': forwarding_fixture({
-    intermediate: '<section hson:part data:outer="%{incoming}" data:second="%{extra}" <hson-part lib:at=B :payload:data=^{second}/>/>'
+    intermediate: '<hson:part:section data:outer="%{incoming}" data:second="%{extra}" <hson-part lib:at=B :payload:data=^{second}/>/>'
   }).replace('const page=', 'const T=Hson.schema`<hson:schema:data <root <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
     .replace(':incoming:data={${input.toHson()}}', ':incoming:data={${input.toHson()}} :extra:data={${other.toHson()}}') });
   const child = part_data_contexts(correlated.facts, correlated.document('B'), 'payload');
@@ -927,7 +927,7 @@ check('C1 existing iterator origins preserve array/object selectors, shadowing a
   ];
   for (const [index, item] of cases.entries()) {
     const source = forwarding_fixture({ shape: item.shape, value: item.value,
-      intermediate: '<section hson:part data:outer="%{incoming}" <hson-part ' + item.directive + ' lib:at=B :payload:data=^{outer}/>/>' });
+      intermediate: '<hson:part:section data:outer="%{incoming}" <hson-part ' + item.directive + ' lib:at=B :payload:data=^{outer}/>/>' });
     const test = evidenceProject('c1-iteration-' + index, { 'index.ts': source });
     const child = part_data_contexts(test.facts, test.document('B'), 'payload')[0]!;
     assert.deepEqual(child.path, item.path); assert.equal(child.executionCertain, false); assert.ok(child.evidence);
@@ -948,7 +948,7 @@ check('C1 existing iterator origins preserve array/object selectors, shadowing a
 });
 check('C1 cycles, unresolved inventories and traversal limits retain conservative boundaries', () => {
   const cyclic = evidenceProject('c1-cycle', { 'index.ts': forwarding_fixture({ body:
-    '<section hson:part data:record="%{payload}" <hson-part lib:at=A :incoming:data=^{record}/>/>' }) });
+    '<hson:part:section data:record="%{payload}" <hson-part lib:at=A :incoming:data=^{record}/>/>' }) });
   const roots = part_data_contexts(cyclic.facts, cyclic.document('A'), 'incoming');
   assert.equal(roots.length, 2); assert.equal(roots[1]!.evidence, undefined); assert.match(roots[1]!.uncertainty.join(';'), /cycle/);
   for (const [index, selector] of ['missing/B', 'components//B', 'Missing'].entries()) {
@@ -956,7 +956,7 @@ check('C1 cycles, unresolved inventories and traversal limits retain conservativ
     assert.deepEqual(part_data_contexts(test.facts, test.document('B'), 'payload'), []);
     assert.match(part_data_contexts(test.facts, test.document('A'), 'incoming')[0]!.incomplete.join(';'), /unknown/);
   }
-  const chain = Array.from({length: 19}, (_, index) => 'P' + index + ':{document:Hson.document`<section hson:part data:d="%{input}"'
+  const chain = Array.from({length: 19}, (_, index) => 'P' + index + ':{document:Hson.document`<hson:part:section data:d="%{input}"'
     + (index < 18 ? ' <hson-part lib:at=P' + (index + 1) + ' :input:data=^{d}/>' : ' "^{d.title}"') + '/>`}').join(',');
   const bounded = evidenceProject('c1-depth', { 'index.ts': forwarding_fixture().replace('A:{document:A},B:{document:B}', chain).replace('components/A', 'components/P0').replace('incoming:data', 'input:data') });
   const atDepth = (depth: number) => bounded.facts.documents.find(document => document.receivingDeclarations.length && document.connectors[0]?.attributes.some(attribute => attribute.value === 'P' + (depth + 1)))!;
@@ -964,7 +964,7 @@ check('C1 cycles, unresolved inventories and traversal limits retain conservativ
   const terminal = part_data_contexts(bounded.facts, atDepth(16), 'input')[0]!;
   assert.equal(terminal.evidence, undefined); assert.match(terminal.uncertainty.join(';'), /depth limit \(16\)/);
   assert.deepEqual(part_data_contexts(bounded.facts, atDepth(17), 'input'), []);
-  const fanout = '<section hson:part data:outer="%{incoming}" ' + Array.from({length: 270}, () => '<hson-part lib:at=B :payload:data=^{outer}/>').join(' ') + '/>';
+  const fanout = '<hson:part:section data:outer="%{incoming}" ' + Array.from({length: 270}, () => '<hson-part lib:at=B :payload:data=^{outer}/>').join(' ') + '/>';
   const wide = evidenceProject('c1-frames', { 'index.ts': forwarding_fixture({ intermediate: fanout }) });
   assert.equal(part_data_contexts(wide.facts, wide.document('B'), 'payload').length, 255);
   assert.match(part_data_contexts(wide.facts, wide.document('A'), 'incoming')[0]!.incomplete.join(';'), /frame limit \(256\)/);
@@ -1056,7 +1056,7 @@ check('C2a advisory, unknown, mismatched and unsupported authoring never acquire
     assert.deepEqual(part_data_contexts(test.facts, test.document('A'), 'incoming'), [], call);
   }
   const prototype = evidenceProject('c2a-prototype-setter', { 'index.ts': write_fixture({
-    intermediate: '<p hson:part data:outer="%{__proto__}" "^{outer.title}"/>'
+    intermediate: '<hson:part:p data:outer="%{__proto__}" "^{outer.title}"/>'
   }, 'map.parts.components.A.write({__proto__:input});') });
   assert.equal(prototype.document('A').parameterCompleteness, 'complete');
   assert.deepEqual(prototype.facts.writes, [], 'a prototype setter does not supply an own receiving argument');
@@ -1065,7 +1065,7 @@ check('C2a advisory, unknown, mismatched and unsupported authoring never acquire
 check("inferred maintained Part sends are diagnosed against a proven receiving interface", () => {
   const source = (operand: string) => [
     'import { Hson, hsonLiveMap } from "hson-live";',
-    'const heading = Hson.document`<h1 hson:part str:title=%{title} "^{title}"/>`;',
+    'const heading = Hson.document`<hson:part:h1 str:title=%{title} "^{title}"/>`;',
     'const page = Hson.document`<hson-part lib:at=components/heading ' + operand + '/>`;',
     'const map = hsonLiveMap.create({page:{document:page}, components:{parts:{heading:{document:heading}}}, draft:{json:{text:"title", count:42}}});',
   ].join("\n");

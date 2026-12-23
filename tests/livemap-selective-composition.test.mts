@@ -15,13 +15,13 @@ import { make_test_receiving_replica } from "./helpers/semantic-restore.mts";
 import { encode_authoritative_scoped_commit } from "../src/api/livemap/livemap.hosted.ts";
 
 const parts = {
-  pane: { document: Hson.document`<section hson:part data:rows=?{model «rows»}
+  pane: { document: Hson.document`<hson:part:section data:rows=?{model «rows»}
     <hson-part @:caption part:optional lib:at=parts/caption :label:str=?{model «v»}/>
     <ul <li for:item=^{rows} "^{item.label}"/>/>
     <button @:control event:activate "Keep"/>
   />`, css: { color: "navy" },
   events: { activate: Hson.event`<hson:event on:click once {local:ACTIVATE()}>` } },
-  caption: { document: Hson.document`<h2 hson:part "%{label}"/>` },
+  caption: { document: Hson.document`<hson:part:h2 "%{label}"/>` },
 };
 const model = { v: "first", rows: [{ label: "A" }, { label: "A" }] };
 const page = Hson.document`<main <hson-part @:one lib:at=parts/pane/> <hson-part @:two lib:at=parts/pane/>/>`;
@@ -94,7 +94,7 @@ test("selection and absence preserve the surrounding pane and retire the omitted
     state: { json: { i: 0, items: [{ v: "first" }, { v: "second" }], x: "same" } },
     read: { queries: { current: Hson.query`<hson:query data:items=?{state «items»} num:i=?{state «i»}
       <pick for::n=^{items} where={^{n} IS ^{i}}>>` } },
-    parts: { parts: { pane: { document: Hson.document`<article hson:part
+    parts: { parts: { pane: { document: Hson.document`<hson:part:article
       <p @:selected part:optional "?{read/current «v»}"/>
       <i "?{state «x»}"/> <b "?{state «x»}"/>
     />` } } },
@@ -128,7 +128,7 @@ test("a changed Event capture renews its registration while the subject continue
   const map = hsonLiveMap.create({
     model: { json: { count: 1 } },
     parts: { parts: { pane: {
-      document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/> <button event:send "Send"/>/>`,
+      document: Hson.document`<hson:part:section num:n=?{model «count»} <p "^{n}"/> <button event:send "Send"/>/>`,
       events: { send: Hson.event`<hson:event on:click num:argument_n=^{n} {local:SEND(<'n' ^{argument_n}>)}>` },
     } } },
     page: { document: Hson.document`<main <hson-part @:pane lib:at=parts/pane/>/>` },
@@ -171,9 +171,9 @@ test("an invisible change to an optional root refreshes proof without replacing 
   const map = hsonLiveMap.create({
     d: { json: { caption: "a", info: {} } },
     p: { parts: {
-      view: { document: Hson.document`<main hson:part data:x=?{d}
+      view: { document: Hson.document`<hson:part:main data:x=?{d}
         <span "^{x.caption}"/> <hson-part part:optional lib:at=p/card :info:data=^{x.info?}/> />` },
-      card: { document: Hson.document`<aside hson:part part:optional data:info=%{info} "^{info.title?}"/>` },
+      card: { document: Hson.document`<hson:part:aside part:optional data:info=%{info} "^{info.title?}"/>` },
     } },
     page: { document: Hson.document`<hson-part @:view lib:at=p/view/>` },
   });
@@ -190,9 +190,9 @@ test("a scalar ordinal stays in place across an independent visible edit", () =>
   const map = hsonLiveMap.create({
     d: { json: { items: [1], v: "before" } },
     p: { parts: {
-      view: { document: Hson.document`<main hson:part data:items=?{d «items»}
+      view: { document: Hson.document`<hson:part:main data:items=?{d «items»}
         <hson-part for:item=^{items} lib:at=p/item/> />` },
-      item: { document: Hson.document`<p hson:part "?{d «v»}"/>` },
+      item: { document: Hson.document`<hson:part:p "?{d «v»}"/>` },
     } },
     page: { document: Hson.document`<hson-part @:view lib:at=p/view/>` },
   });
@@ -207,14 +207,14 @@ function compound() {
     model: { json: { first: "A", last: "B", rows: ["row"] } },
     parts: { parts: {
       pane: {
-        document: Hson.document`<section hson:part data:rows=?{model «rows»}
+        document: Hson.document`<hson:part:section data:rows=?{model «rows»}
           <hson-part @:left lib:at=parts/card :a:str=?{model «first»} :b:str=?{model «last»}/>
           <hson-part @:right lib:at=parts/card :a:str=?{model «last»} :b:str=?{model «first»}/>
           <ul <li for:item=^{rows} "^{item}"/>/> <button event:send "Send"/>/>`,
         css: { color: "navy" },
         events: { send: Hson.event`<hson:event on:click once {local:SEND()}>` },
       },
-      card: { document: Hson.document`<article hson:part <i "%{a}"/> <b "%{b}"/>/>` },
+      card: { document: Hson.document`<hson:part:article <i "%{a}"/> <b "%{b}"/>/>` },
     } },
     page: { document: page },
   });
@@ -310,7 +310,7 @@ test("changed capture and two display edits retain the enclosing occurrence", ()
   const map = hsonLiveMap.create({
     model: { json: { count: 1, v: "before" } },
     parts: { parts: { pane: {
-      document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/>
+      document: Hson.document`<hson:part:section num:n=?{model «count»} <p "^{n}"/>
         <output "?{model «v»}"/> <button event:send "Send"/>/>`,
       events: { send: Hson.event`<hson:event on:click num:argument_n=^{n} {local:SEND(<'n' ^{argument_n}>)}>` },
     } } },
@@ -331,7 +331,7 @@ test("dense changes preserve qualified surroundings beyond eight edits", () => {
   for (const extra of ["", '<b "?{model «v»}"/>', '<b for:item=^{rows} "?{model «v»}"/>']) {
     const map = hsonLiveMap.create({
       model: { json: { v: "first", rows: ["x"] } },
-      parts: { parts: { pane: { document: '<section hson:part data:rows=?{model «rows»} <u for:item=^{rows} "^{item}"/>' +
+      parts: { parts: { pane: { document: '<hson:part:section data:rows=?{model «rows»} <u for:item=^{rows} "^{item}"/>' +
         '<i "?{model «v»}"/>'.repeat(8) + extra + '/>' } } },
       page: { document: Hson.document`<main <hson-part @:pane lib:at=parts/pane/>/>` },
     });
@@ -382,7 +382,7 @@ test("dense compound text keeps both structural regions and recovers from a reje
   const text = Object.keys(fields).map(name => `<span "?{model «${name}»}"/>`).join(" ");
   const map = hsonLiveMap.create({
     model: {json: {...fields, rows: ["fixed"]}},
-    parts: {parts: {pane: {document: `<section hson:part data:rows=?{model «rows»}
+    parts: {parts: {pane: {document: `<hson:part:section data:rows=?{model «rows»}
       <i for:item=^{rows} "^{item}"/> <input @:draft/> ${text} />`, css: {color: "navy"}}}},
     page: {document: page},
   });

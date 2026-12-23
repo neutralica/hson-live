@@ -13,8 +13,8 @@ import { static_part_reference_diagnostics } from "../../src/internal/hson-schem
 export const forwarding_shape = "<'title' <string> 'note' optional <number> 'kind' \"heading\" 'nested' <'title' <number> 'kind' \"quote\">>";
 export const forwarding_value = '<title "root" kind "heading" nested <title 7 kind "quote">>';
 export function forwarding_fixture({ shape = forwarding_shape, value = forwarding_value, forward = '^{outer}',
-  body = '<p hson:part data:record="%{payload}" "^{record.title}"/>',
-  intermediate = '<section hson:part data:outer="%{incoming}" <hson-part lib:at=B :payload:data=' + forward + '/>/>'
+  body = '<hson:part:p data:record="%{payload}" "^{record.title}"/>',
+  intermediate = '<hson:part:section data:outer="%{incoming}" <hson-part lib:at=B :payload:data=' + forward + '/>/>'
 }: { shape?: string; value?: string; forward?: string; body?: string; intermediate?: string } = {}): string {
   return 'import {Hson,hsonLiveMap as maps,type HsonDataValue} from "hson-live";\ndeclare const dynamic:any;\n'
     + 'const S=Hson.schema`<hson:schema:data <root ' + shape + '>>`;\nconst input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'
@@ -33,12 +33,12 @@ export function write_fixture(options: Parameters<typeof forwarding_fixture>[0] 
 /** Shared analysis assertions execute unchanged in Node and Worker. */
 export function run_forwarding_editor_cases(): void {
   const directory = mkdtempSync(join(tmpdir(), 'part-forwarding-parity-')), file = join(directory, 'index.ts');
-  const markedBody = '<section hson:part data:record="%{payload}" <b "^{record.ti|tle}"/> <hson-part lib:at=^{record.kind}/>/>';
+  const markedBody = '<hson:part:section data:record="%{payload}" <b "^{record.ti|tle}"/> <hson-part lib:at=^{record.kind}/>/>';
   const body = markedBody.replace('|', '');
   const directSource = forwarding_fixture({ forward: '^{outer.nested}', body })
     .replace('const page=', 'const T=Hson.schema`<hson:schema:data <root <\'nested\' <\'title\' <boolean> \'kind\' "heading">>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<nested <title true kind "heading">>`;const page=')
     .replace('<hson-part lib:at=components/A :incoming:data={${input.toHson()}}/>', '<main <hson-part lib:at=components/A :incoming:data={${input.toHson()}}/> <hson-part lib:at=components/A :incoming:data={${other.toHson()}}/>/>')
-    .replace('B:{document:B}', 'B:{document:B},quote:{document:"<p hson:part/>"},heading:{document:"<h1 hson:part/>"}');
+    .replace('B:{document:B}', 'B:{document:B},quote:{document:"<hson:part:p/>"},heading:{document:"<hson:part:h1/>"}');
   try { for (const source of [directSource, directSource
     .replace('<main <hson-part lib:at=components/A :incoming:data={${input.toHson()}}/> <hson-part lib:at=components/A :incoming:data={${other.toHson()}}/>/>', '<main/>')
     + '\nmap.parts.components.A.write({incoming:input});\nmap.parts.components.A.write({incoming:other});']) {

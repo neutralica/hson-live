@@ -44,11 +44,11 @@ test("GFX02 A static custom property associations preserve case and share native
     '<div --x=?{public «width» OR 2}/>',
     '<div "content" --x="2"/>',
   ]) assert.throws(() => html(invalid), invalid);
-  assert.throws(() => Hson.part`<div hson:part --x=^{unknown}/>`, /Missing Part local declaration/);
+  assert.throws(() => Hson.part`<hson:part:div --x=^{unknown}/>`, /Missing Part local declaration/);
 });
 
 test("GFX02 A maintains independent properties across absence and atomic failure", () => {
-  const part = Hson.part`<section hson:part obj:info=?{data}
+  const part = Hson.part`<hson:part:section obj:info=?{data}
     <div @:control #panel .interactive .meter style="color: red"
       --Width="calc(^{info.width} * 1px)" --width=^{info.optional?} --enabled=^{info.active}
       --label="^{info.first} ^{info.last}"/>
@@ -133,7 +133,7 @@ test("GFX02 R3 preserves structured style and legacy empty declarations", () => 
   }
   assert.equal(html(`<div style=<'--x' "" '--blank' "  " color "red">/>`), '<div style="color: red"></div>');
 
-  const part = Hson.part`<div hson:part @:meter style=<> obj:settings=?{settings} --x=^{settings.x?}/>`;
+  const part = Hson.part`<hson:part:div @:meter style=<> obj:settings=?{settings} --x=^{settings.x?}/>`;
   const map = hsonLiveMap.create({ settings: { json: {} }, ui: { parts: { part } },
     page: { document: Hson.document`<hson-part lib:at=ui/part/>` } });
   const page = map.doc.must("page");
@@ -149,10 +149,10 @@ test("GFX02 R3 preserves structured style and legacy empty declarations", () => 
 
 test("GFX02 R6 distinguishes authored and synthesized style through repeated withdrawal", () => {
   const styles = [
-    [Hson.part`<div hson:part @:meter style obj:settings=?{settings} --x=^{settings.x?}/>`, {}],
-    [Hson.part`<div hson:part @:meter style=<> obj:settings=?{settings} --x=^{settings.x?}/>`, {}],
-    [Hson.part`<div hson:part @:meter style="" obj:settings=?{settings} --x=^{settings.x?}/>`, ""],
-    [Hson.part`<div hson:part @:meter obj:settings=?{settings} --x=^{settings.x?}/>`, undefined],
+    [Hson.part`<hson:part:div @:meter style obj:settings=?{settings} --x=^{settings.x?}/>`, {}],
+    [Hson.part`<hson:part:div @:meter style=<> obj:settings=?{settings} --x=^{settings.x?}/>`, {}],
+    [Hson.part`<hson:part:div @:meter style="" obj:settings=?{settings} --x=^{settings.x?}/>`, ""],
+    [Hson.part`<hson:part:div @:meter obj:settings=?{settings} --x=^{settings.x?}/>`, undefined],
   ] as const;
   for (const [part, absent] of styles) {
     const map = hsonLiveMap.create({settings: {json: {}}, ui: {parts: {part}},
@@ -190,9 +190,9 @@ test("GFX02 R8 applies the attribute scalar contract before lowering any style f
     '<div style="color: red"></div>');
 
   const parts = [
-    Hson.part`<div hson:part obj:settings=?{settings} --x=^{settings.x}/>`,
-    Hson.part`<div hson:part style=<> obj:settings=?{settings} --x=^{settings.x}/>`,
-    Hson.part`<div hson:part style="color:red" obj:settings=?{settings} --x=^{settings.x}/>`,
+    Hson.part`<hson:part:div obj:settings=?{settings} --x=^{settings.x}/>`,
+    Hson.part`<hson:part:div style=<> obj:settings=?{settings} --x=^{settings.x}/>`,
+    Hson.part`<hson:part:div style="color:red" obj:settings=?{settings} --x=^{settings.x}/>`,
   ];
   for (const part of parts) {
     const map = hsonLiveMap.create({settings: {json: {x: "red"}}, ui: {parts: {part}},
@@ -210,10 +210,10 @@ test("GFX02 R8 applies the attribute scalar contract before lowering any style f
 
 test("GFX02 R9 retains authored presence across style rewrites and independently owned declarations", () => {
   const origins = [
-    [Hson.part`<div hson:part @:meter style obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
-    [Hson.part`<div hson:part @:meter style=<> obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
-    [Hson.part`<div hson:part @:meter style="" obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
-    [Hson.part`<div hson:part @:meter obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, false],
+    [Hson.part`<hson:part:div @:meter style obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
+    [Hson.part`<hson:part:div @:meter style=<> obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
+    [Hson.part`<hson:part:div @:meter style="" obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
+    [Hson.part`<hson:part:div @:meter obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, false],
   ] as const;
   for (const [part, authored] of origins) {
     for (const opaque of [false, true]) {
@@ -242,7 +242,7 @@ test("GFX02 R9 retains authored presence across style rewrites and independently
 });
 
 test("GFX02 R10 composes nested bare choices among assignment and header comments", () => {
-  const part = Hson.part`<div hson:part
+  const part = Hson.part`<hson:part:div
     --first // before
     = // after
 

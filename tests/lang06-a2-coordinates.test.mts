@@ -3,8 +3,8 @@ import test from "node:test";
 import { Hson, hsonLiveMap, hsonTransform } from "../src/index.js";
 
 test("canonical coordinates select qualified, separate and contextual destinations", () => {
-  const subtitle = Hson.part`<p hson:part str:title=%title "^{title}"/>`;
-  const parent = Hson.part`<section hson:part <hson-part lib:at=subtitle :title:str="Context"/>/>`;
+  const subtitle = Hson.part`<hson:part:p str:title=%title "^{title}"/>`;
+  const parent = Hson.part`<hson:part:section <hson-part lib:at=subtitle :title:str="Context"/>/>`;
   const map = hsonLiveMap.create({components: {parts: {subtitle, parent}},
     qualified: {document: '<hson-part lib:at=components/subtitle :title:str="Ready"/>'},
     separate: {document: '<hson-part lib=components lib:at=subtitle :title:str="Ready"/>'},
@@ -18,9 +18,9 @@ test("canonical coordinates select qualified, separate and contextual destinatio
 });
 
 test("dynamic selection retains whole and composed authored coordinates", () => {
-  const subtitle = Hson.part`<p hson:part "Selected"/>`;
+  const subtitle = Hson.part`<hson:part:p "Selected"/>`;
   for (const selector of ['lib:at=^target', 'lib:at=components/^{member}', 'lib=components lib:at=^member']) {
-    const source = `<section hson:part str:target="components/subtitle" str:member="subtitle" <hson-part ${selector}/>/>`;
+    const source = `<hson:part:section str:target="components/subtitle" str:member="subtitle" <hson-part ${selector}/>/>`;
     const strings = Object.freeze(Object.assign([source], {raw: Object.freeze([source])}));
     const map = hsonLiveMap.create({components: {parts: {subtitle, parent: Hson.part(strings)}},
       page: {document: '<hson-part lib:at=components/parent/>'}});
@@ -49,9 +49,9 @@ test("source spelling preserves the existing canonical connector graph", () => {
 });
 
 test("dynamic coordinates survive node and portable JSON reconstruction", () => {
-  const subtitle = Hson.part`<p hson:part "Selected"/>`;
+  const subtitle = Hson.part`<hson:part:p "Selected"/>`;
   for (const selector of ['lib:at=^target', 'lib:at=components/^{member}', 'lib=components lib:at=^member']) {
-    const authored = `<section hson:part str:target="components/subtitle" str:member="subtitle" <hson-part ${selector}/>/>`;
+    const authored = `<hson:part:section str:target="components/subtitle" str:member="subtitle" <hson-part ${selector}/>/>`;
     const original = hsonTransform.fromHson(authored);
     for (const reconstructed of [hsonTransform.fromNode(original.toNode()), hsonTransform.fromJson(original.toJson().serialize())]) {
       const source = reconstructed.toHson().noBreak().serialize();

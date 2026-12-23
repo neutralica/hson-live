@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.ts";
 
-const meter = Hson.part`<section hson:part obj:info=?{settings} num:n=^{info.n}
+const meter = Hson.part`<hson:part:section obj:info=?{settings} num:n=^{info.n}
   <button disabled=?{settings «enabled»} data-flag=^{info.enabled} aria-pressed="^{info.enabled}"
     title="N: ^{n} / ?{settings «caption»}" data-optional=^{info.note?} "Inspect"/>
   <svg viewBox="0 0 80 40" <circle cx=^{n} xml:lang=^{info.lang?} r="3"/>/>
@@ -49,7 +49,7 @@ test("bare maintained attribute operands require Part custody", () => {
 });
 
 test("maintained destinations reserve their browser names across absence and independent writes", () => {
-  const part = Hson.part`<section hson:part obj:info=?{settings}
+  const part = Hson.part`<hson:part:section obj:info=?{settings}
     <button @:control disabled=^{info.flag} data-note=^{info.note?}/>
     <svg @:graphic viewBox=^{info.box?} data-Case=^{info.label?}
       <use @:use xlink:href=^{info.link?} xml:lang=^{info.lang?}/>
@@ -119,7 +119,7 @@ test("maintained destinations reserve their browser names across absence and ind
 });
 
 test("an absent maintained destination cannot share an authored native alias", () => {
-  const part = Hson.part`<button hson:part obj:info=?{settings} data-note=^{info.note?} DATA-NOTE="alias"/>`;
+  const part = Hson.part`<hson:part:button obj:info=?{settings} data-note=^{info.note?} DATA-NOTE="alias"/>`;
   assert.throws(() => hsonLiveMap.create({
     settings: {json: {}}, ui: {parts: {part}},
     page: {document: Hson.document`<main <hson-part lib:at=ui/part/>/>`},

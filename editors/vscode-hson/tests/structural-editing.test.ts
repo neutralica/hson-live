@@ -83,18 +83,18 @@ check("maintained reference navigation pairs while Query and Part source are inc
     ["query", "<hson:query <pick\n  |", "<", "<", ">"],
     ["query", "<hson:query ?{deckData |}>", "[", "«", "»"],
     ["query", "<hson:query invalid ?{deckData|", "[", "«", "»"],
-    ["document", '<p hson:part "?{deckData |', "[", "«", "»"],
-    ["document", '<p title="?{deckData |}" hson:part/>', "[", "«", "»"],
-    ["document", '<svg hson:part <circle cx=?{deckData |}/>', "[", "«", "»"],
-    ["part", '<div hson:part #meter .panel --distance=?{track |}/>', "[", "«", "»"],
-    ["part", '<div hson:part .panel --distance="calc(?{track |})"/>', "[", "«", "»"],
+    ["document", '<hson:part:p "?{deckData |', "[", "«", "»"],
+    ["document", '<hson:part:p title="?{deckData |}"/>', "[", "«", "»"],
+    ["document", '<hson:part:svg <circle cx=?{deckData |}/>', "[", "«", "»"],
+    ["part", '<hson:part:div #meter .panel --distance=?{track |}/>', "[", "«", "»"],
+    ["part", '<hson:part:div .panel --distance="calc(?{track |})"/>', "[", "«", "»"],
     ["document", '<svg <circle cx=?{deckData |}/>', "[", undefined, undefined],
     ["document", '<hson-part lib:at=parts/x :slide:data=?{deckData|/>', "[", "«", "»"],
     ["document", '<//tag\np hson:part data:slide=//input\n?{deckData |', "[", "«", "»"],
-    ["document", '<p hson:part <hson-part :value:num="?{deckData |}"/>/>', "[", "[", ""],
+    ["document", '<hson:part:p <hson-part :value:num="?{deckData |}"/>/>', "[", "[", ""],
     ["document", '<p "literal ?{deckData |}"/>', "[", "[", ""],
-    ["document", '<p hson:part "literal \\u003f{deckData |}"/>', "[", "[", ""],
-    ["document", '<p hson:part "^{deckData|}"/>', "[", "[", ""],
+    ["document", '<hson:part:p "literal \\u003f{deckData |}"/>', "[", "[", ""],
+    ["document", '<hson:part:p "^{deckData|}"/>', "[", "[", ""],
   ] as const) {
     const marked = authored(body, kind);
     const offset = marked.indexOf("|");
@@ -117,10 +117,10 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
     '<bad [>\n<hson:query ?{store |}>',
     '<unfinished [\n<hson:query ?{store|',
     '<hson:query\n\n<pick ?{store|',
-    '<broken [\n\n<article hson:part "?{store |}"/>',
+    '<broken [\n\n<hson:part:article "?{store |}"/>',
     '<main <invalid broken=> <hson-part lib:at=parts/x :row:data=?{store|}/>/ >',
-    '<article title="?{store|}" hson:part broken= />',
-    '<article hson:part "?{store |',
+    '<hson:part:article title="?{store|}" broken= />',
+    '<hson:part:article "?{store |',
   ]) {
     const { plan } = input(body);
     assert.deepEqual(plan("[")?.generated, { opener: "«", closer: "»" }, body);
@@ -130,8 +130,8 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
   }
   for (const [body, before, after] of [
     ['<article "literal ?{store |}"/>', "[", ""],
-    ['<article hson:part "literal \\u003f{store |}"/>', "[", ""],
-    ['<article hson:part <script "?{store |}"/>/>', "[", ""],
+    ['<hson:part:article "literal \\u003f{store |}"/>', "[", ""],
+    ['<hson:part:article <script "?{store |}"/>/>', "[", ""],
     ['<hson:query "?{store |}">', "[", ""],
     ['<bad [\n"<hson:query ?{store|}>"', "[", ""],
     ['<hson:query // ?{store|\n>', "[", ""],
@@ -150,7 +150,7 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
   assert.deepEqual(scratchpadCompletions(header.evidence.text, header.at).map(item => item.candidate.label), ["pick"]);
   const attribute = input('<bad [>\n<section title|/>');
   assert.equal(structural_typing_snippet(attribute.evidence, attribute.at, "="), '="$0"');
-  const placeholder = input('<bad [>\n<section hson:part "%|"/>');
+  const placeholder = input('<bad [>\n<hson:part:section "%|"/>');
   assert.equal(structural_typing_snippet(placeholder.evidence, placeholder.at, "{"), "{$0}");
 });
 
@@ -497,7 +497,7 @@ check("authored document formatting preserves nested QUADs, connector admission,
     const formattedBody = result.slice(hostPrefix.length, -2);
     assert.deepEqual(parse_authored_document_library(formattedBody), parse_authored_document_library(body));
     const map = hsonLiveMap.create({
-      parts: { parts: { content: { document: '<article hson:part "Body"/>' } } },
+      parts: { parts: { content: { document: '<hson:part:article "Body"/>' } } },
       page: { document: formattedBody },
     });
     const page = map.doc.must("page");
@@ -1418,7 +1418,7 @@ check("embedded receiving Enter requires a literal under the admitted constructo
 check("Part-local executables use the same checked application indentation", () => {
   const text = [
     'import { Hson } from "hson-live/hson";',
-    'const part = Hson.part`<p hson:part str:label=%{title} str:status=?{local:FORMAT(',
+    'const part = Hson.part`<hson:part:p str:label=%{title} str:status=?{local:FORMAT(',
     ' ^{label}',
     ' ) OR "waiting"',
     ' } "^{status}"/>`;',
@@ -1547,14 +1547,14 @@ check("interrupted element endings keep subsequent edits tentative across nested
 
   // A Part can own a compound closer even though the tentative child was
   // popped by a lone greater-than. Its unresolved position still guides Enter.
-  const incomplete = authored("<main hson:part <span id=oops >\n          ", "part").slice(0, -2);
+  const incomplete = authored("<hson:part:main <span id=oops >\n          ", "part").slice(0, -2);
   const evidence = structural_editing_evidence(file, "typescript", incomplete);
   const at = incomplete.length;
   assert.equal(structural_input_plan(evidence, at, ">", options), undefined);
   assert.deepEqual(structural_newline_plan_from_evidence(evidence, at, options, "\n"),
     { beforeCursor: "\n  ", afterCursor: "" });
 
-  const valid = authored('<main hson:part <span id="ok"/>\n          />', "part");
+  const valid = authored('<hson:part:main <span id="ok"/>\n          />', "part");
   const validEvidence = structural_editing_evidence(file, "typescript", valid);
   const close = valid.lastIndexOf("/>");
   assert.deepEqual(structural_input_plan(validEvidence, close, "/", options),
@@ -1599,7 +1599,7 @@ check("audit E uses one argument continuation in standalone and attached Events"
     const options = { insertSpaces: unit !== "\t", tabSize: unit === "\t" ? 8 : unit.length };
     const margin = "\t ";
     const kind = attached ? "part" : "event";
-    const left = attached ? ["<section hson:part", "event:edit={"] : [];
+    const left = attached ? ["<hson:part:section", "event:edit={"] : [];
     const right = attached ? ["}", "<span \"sibling\"/>", "/>"] : [];
     const sourceLines = [...left, ...event, ...right];
     const source = sourceLines.join(newline);
@@ -1636,7 +1636,7 @@ check("audit E uses one argument continuation in standalone and attached Events"
 check("audit P keeps the compact Event and attachment returns at the Part header base", () => {
   const options = { insertSpaces: true, tabSize: 4 };
   const file = "/workspace/layout.ts";
-  const lines = ["<section hson:part", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">}"];
+  const lines = ["<hson:part:section", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">}"];
   const source = authored(lines.join("\n"), "part");
   const aligned = authored(lines.map((line, index) => "    ".repeat([0, 1, 2, 3, 0][index]!) + line).join("\n"), "part");
   assert.equal(format(aligned, true, 4), aligned);
@@ -1715,7 +1715,7 @@ check("current Schema definitions, joins, refinements and terminators keep their
 
 check("Part layout keeps maintained HTML, SVG and CSS and forwarded operands through quoted host content", () => {
   const source = [
-    "<'section' hson:part obj:settings=?{settings} obj:packet=?{packet OR <x 0>} num:rate=%{rate}",
+    "<hson:part:section obj:settings=?{settings} obj:packet=?{packet OR <x 0>} num:rate=%{rate}",
     '<div #meter .panel aria-label="?{settings «label» OR "unavailable"}"',
     'title="first',
     '   exact ${OPAQUE}',
@@ -1743,7 +1743,7 @@ check("Part layout keeps maintained HTML, SVG and CSS and forwarded operands thr
 });
 
 check("mixed Scratchpad joins split closers at the final return anchor", () => {
-  const body = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n        >}\n/>';
+  const body = '<hson:part:section\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n        >}\n/>';
   const options = { insertSpaces: true, tabSize: 2 };
   const align = (source: string) => applyEdits(source,
     structural_formatting_edits("/workspace/mixed.hson", "hson", source, options, undefined, "mixed"));
@@ -1761,9 +1761,9 @@ check("the audit indentation matrix converges to the intended layout under each 
       "{local:LOG_KEYSTROKES(", "^{keypress} ^{keycode} ^{isShift}", ")}", ">"], [0, 1, 1, 2, 0],
       ["<hson:event on:key:down", "str:keypress=^{key.key} num:keycode=1 bool:isShift=false",
         "{local:LOG_KEYSTROKES(", "^{keypress} ^{keycode} ^{isShift}", ")}>"]],
-    ["P", "part", ["<section hson:part", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">", "}", "/>"],
-      [0, 1, 2, 3, 0], ["<section hson:part", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">}/>"]],
-    ["X", "part", ["<output hson:part", "event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}", "num:d=?{",
+    ["P", "part", ["<hson:part:section", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">", "}", "/>"],
+      [0, 1, 2, 3, 0], ["<hson:part:section", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">}/>"]],
+    ["X", "part", ["<hson:part:output", "event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}", "num:d=?{",
       "local:DISTANCE(", "?{move «x»}", ") OR 0", "}", '"^{d}"', "/>"], [0, 1, 1, 2, 3, 2, 1, 1, 0]],
     ["Query", "query", ["<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»}",
       "<pick for::ix=^{slides} where={^{ix} IS ^{current}}>", ">"], [0, 1, 0]],
@@ -1844,9 +1844,9 @@ check("framing is verified across host slots and independent inner quotes", () =
   const slots = "$" + "{first} $" + "{second}";
   for (const eol of ["\n", "\r\n"]) {
     const content = '    typed ^{field."quote"} and \\"escape\\"  ';
-    const body = ['<section hson:part obj:field=%{field}', '<p title="', '    exact attribute  ', '  "',
+    const body = ['<hson:part:section obj:field=%{field}', '<p title="', '    exact attribute  ', '  "',
       '"', content, "    " + slots, '  "', '/>', '/>'].join(eol);
-    const expected = ['<section hson:part obj:field=%{field}', '  <p title="', '    exact attribute  ', '  "',
+    const expected = ['<hson:part:section obj:field=%{field}', '  <p title="', '    exact attribute  ', '  "',
       '    "', content, "    " + slots + '"', '/>/>'].join(eol);
     const text = authored(body, "part");
     assert.equal(format(text), authored(expected, "part"));
@@ -1864,8 +1864,8 @@ check("framing is verified across host slots and independent inner quotes", () =
 });
 
 check("recoverable child and sibling layout survives damaged enclosing source", () => {
-  const partial = '<section hson:part\n event:edit={\n   <hson:event on:input\n    :text:str=^{input.target.value}\n        >\n  }';
-  const formatted = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}';
+  const partial = '<hson:part:section\n event:edit={\n   <hson:event on:input\n    :text:str=^{input.target.value}\n        >\n  }';
+  const formatted = '<hson:part:section\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}';
   assert.equal(format(authored(partial, "part")), authored(formatted, "part"));
   assert.equal(format(authored(formatted, "part")), authored(formatted, "part"));
   const child = '<a [1,\n       2] b <c 1\n       d 2>';
@@ -1881,8 +1881,8 @@ check("partially read applications retain exact closed arguments and independent
   const cases = [
     ["query", '<hson:query ?{\nlocal:READ(\n<\n        name "label"\n          >\n?{draft OR ',
       '<hson:query ?{\nlocal:READ(\n    <\n      name "label"\n    >\n?{draft OR '],
-    ["part", "<section hson:part\n  num:d=?{\n  local:COUNT(\n1\n  ) OR 0\n           }",
-      "<section hson:part\n  num:d=?{\n    local:COUNT(\n      1\n    ) OR 0\n  }"],
+    ["part", "<hson:part:section\n  num:d=?{\n  local:COUNT(\n1\n  ) OR 0\n           }",
+      "<hson:part:section\n  num:d=?{\n    local:COUNT(\n      1\n    ) OR 0\n  }"],
     ["document", '<main\n <broken id=oops />\n  <strong title="ok"\n      <b\n"fine"\n          />\n   />\n            />',
       '<main\n <broken id=oops />\n  <strong title="ok"\n    <b\n      "fine"\n  />/>\n            />'],
     ["event", '<hson:event on:change\n  {local:REPORT(\n"\n    alpha\n    beta\n  "\n)\n}\n>',
@@ -1929,16 +1929,16 @@ check("typing uses reached array and attachment sites with independently occupie
     ["data", "<row |   ${fn('[]')}>", "[", undefined],
     ["data", "<row |>", '"', '<row "|">'],
     ["data", '<row "|">', '"', '<row ""|>'],
-    ["part", "<main hson:part event:go={|}/>", "<", "<main hson:part event:go={<|>}/>"],
-    ["part", "<main hson:part event:go={|", "<", "<main hson:part event:go={<|>"],
-    ["part", "<main hson:part event:go={|>}/>", "<", "<main hson:part event:go={<|>}/>"],
-    ["part", "<main hson:part event:go={|>", "<", "<main hson:part event:go={<|>"],
-    ["part", "<main hson:part event:go={|>/>", "<", "<main hson:part event:go={<|>/>"],
-    ["part", "<main hson:part event:go={| >unreached}/>", "<", undefined],
-    ["part", "<main hson:part event:go={| />", "<", "<main hson:part event:go={<|> />"],
-    ["part", "<main hson:part event:go={|<hson:event on:click {local:f()}>}/>", "<", undefined],
-    ["part", "<main hson:part event:go=|/>", "{", "<main hson:part event:go={|}/>"],
-    ["part", "<main hson:part <hson-part :items:arr={|}/>", "[", "<main hson:part <hson-part :items:arr={«|»}/>"],
+    ["part", "<hson:part:main event:go={|}/>", "<", "<hson:part:main event:go={<|>}/>"],
+    ["part", "<hson:part:main event:go={|", "<", "<hson:part:main event:go={<|>"],
+    ["part", "<hson:part:main event:go={|>}/>", "<", "<hson:part:main event:go={<|>}/>"],
+    ["part", "<hson:part:main event:go={|>", "<", "<hson:part:main event:go={<|>"],
+    ["part", "<hson:part:main event:go={|>/>", "<", "<hson:part:main event:go={<|>/>"],
+    ["part", "<hson:part:main event:go={| >unreached}/>", "<", undefined],
+    ["part", "<hson:part:main event:go={| />", "<", "<hson:part:main event:go={<|> />"],
+    ["part", "<hson:part:main event:go={|<hson:event on:click {local:f()}>}/>", "<", undefined],
+    ["part", "<hson:part:main event:go=|/>", "{", "<hson:part:main event:go={|}/>"],
+    ["part", "<hson:part:main <hson-part :items:arr={|}/>", "[", "<hson:part:main <hson-part :items:arr={«|»}/>"],
     ["document", "<main style=|/>", "<", "<main style=<|>/>"],
     ["document", "<main style=<width |>/>", "<", "<main style=<width <|>>/>"],
     ["document", '<main style=<width |>/>', '"', '<main style=<width "|">/>'],
@@ -1961,7 +1961,7 @@ check("typing uses reached array and attachment sites with independently occupie
     ["query", '<hson:query ?{store OR "|"}>', '"', '<hson:query ?{store OR ""|}>'],
     ["query", '<hson:query ?{local:f(?{store OR "|"}) OR 0}>', '"', '<hson:query ?{local:f(?{store OR ""|}) OR 0}>'],
     ["query", "<hson:query ?{store OR «1|»}>", "]", "<hson:query ?{store OR «1»|}>"],
-    ["part", '<main hson:part "^{a.\"some|key\"}"/>', "[", '<main hson:part "^{a.\"some[|key\"}"/>'],
+    ["part", '<hson:part:main "^{a.\"some|key\"}"/>', "[", '<hson:part:main "^{a.\"some[|key\"}"/>'],
   ] as const) {
     const input = authored(marked, kind);
     const offset = input.indexOf("|");
@@ -1979,7 +1979,7 @@ check("typing uses reached array and attachment sites with independently occupie
 
   for (const [mode, before, expected] of [
     ["data", "<row |", "<row «|»"],
-    ["mixed", "<broken [\n\n<main hson:part event:go={|}/>", "<broken [\n\n<main hson:part event:go={<|>}/>"],
+    ["mixed", "<broken [\n\n<hson:part:main event:go={|}/>", "<broken [\n\n<hson:part:main event:go={<|>}/>"],
     ["mixed", "<hson:schema:data <root <tuple |>>>", "<hson:schema:data <root <tuple «|»>>>"],
   ] as const) {
     const offset = before.indexOf("|"), text = before.replace("|", "");

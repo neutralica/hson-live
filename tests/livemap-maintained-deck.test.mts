@@ -363,7 +363,7 @@ test("the elementary counter consequence accounts for its unquidded Text replace
   const locus = hsonLiveMap.locus.create({
     tally: { access: "private", json: 0 },
     controls: { access: "private", parts: { counter: {
-      document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
+      document: Hson.document`<hson:part:main <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
       events: { increment: Hson.event`<hson:event on:click {host:INCREMENT()}>` },
     } } },
     page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part lib:at=controls/counter/>/>/>` },
@@ -500,14 +500,14 @@ test("a forwarding Part stays mounted and an optional nested Part can appear and
   const map = hsonLiveMap.create({
     input: { json: { slide: {} } },
     parts: { parts: {
-      shell: { document: Hson.document`<main hson:part data:slide=?{input «slide»}
+      shell: { document: Hson.document`<hson:part:main data:slide=?{input «slide»}
         <header @:banner "Stable"/>
         <hson-part @:slide lib:at=parts/slide :slide:data=^{slide}/>
       />` },
-      slide: { document: Hson.document`<section hson:part data:slide=%{slide}
+      slide: { document: Hson.document`<hson:part:section data:slide=%{slide}
         <hson-part lib:at=parts/title :slide:data=^{slide}/>
       />` },
-      title: { document: Hson.document`<h2 hson:part part:optional data:slide=%{slide} "^{slide.title?}"/>` },
+      title: { document: Hson.document`<hson:part:h2 part:optional data:slide=%{slide} "^{slide.title?}"/>` },
     } },
     page: { document: Hson.document`<hson-part lib:at=parts/shell @:shell/>` },
   });
@@ -537,9 +537,9 @@ test("anchored optional Part presence tracks Event-only demand through Data, Que
         current: Hson.query`<hson:query ?{metrics/base}>`,
       } },
       views: { parts: {
-        shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part @:layout lib:at=views/layout/>/>' },
-        layout: { document: `<section hson:part data:info=${source} <hson-part @:toolbar lib:at=views/toolbar ${argument}/>/>` },
-        toolbar: { document: `<aside hson:part part:optional ${receiving} <button @:save event:save "Save"/>/>`,
+        shell: { document: '<hson:part:main <header @:banner "Stable"/> <hson-part @:layout lib:at=views/layout/>/>' },
+        layout: { document: `<hson:part:section data:info=${source} <hson-part @:toolbar lib:at=views/toolbar ${argument}/>/>` },
+        toolbar: { document: `<hson:part:aside part:optional ${receiving} <button @:save event:save "Save"/>/>`,
           events: { save: `<hson:event on:click num:value=${eventValue} {host:SAVE(<'value' ^{value?}>)}>` }, css: { color: "green" } },
       } },
       page: { document: '<hson-part @:shell lib:at=views/shell/>' },
@@ -622,7 +622,7 @@ test("an unchanged region graph still maintains exact signed-zero Event argument
   const map = hsonLiveMap.create({
     input: { json: { number: -0 } },
     parts: { parts: {
-      button: { document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
+      button: { document: Hson.document`<hson:part:button num:n=?{input «number»} event:inspect "Stable label"/>`,
         events: { inspect: Hson.event`<hson:event on:click num:argument_value=^{n} {local:INSPECT(<'value' ^{argument_value}>)}>` } },
     } },
     page: { document: Hson.document`<hson-part lib:at=parts/button/>` },
@@ -643,11 +643,11 @@ test("a different selected Part never leaves the previous definition's maintaine
   const map = hsonLiveMap.create({
     state: { json: { kind: "left", left: "same", right: "same" } },
     parts: { parts: {
-      choose: { document: Hson.document`<div hson:part str:kind=?{state «kind»}
+      choose: { document: Hson.document`<hson:part:div str:kind=?{state «kind»}
         <hson-part @:body lib:at=^{kind}/>
       />` },
-      left: { document: Hson.document`<p hson:part "?{state «left»}"/>` },
-      right: { document: Hson.document`<p hson:part "?{state «right»}"/>` },
+      left: { document: Hson.document`<hson:part:p "?{state «left»}"/>` },
+      right: { document: Hson.document`<hson:part:p "?{state «right»}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part @:chooser lib:at=parts/choose/>/>` },
   });
@@ -669,7 +669,7 @@ test("optional authored navigation admits absence and rejects incompatible conta
   const map = hsonLiveMap.create({
     state: { json: { detail: { title: "Visible" } } },
     parts: { parts: {
-      slide: { document: Hson.document`<section hson:part <h2 part:optional "?{state «detail.title»}"/>/>` },
+      slide: { document: Hson.document`<hson:part:section <h2 part:optional "?{state «detail.title»}"/>/>` },
     } },
     page: { document: Hson.document`<hson-part lib:at=parts/slide/>` },
   });
@@ -725,7 +725,7 @@ test("bounded private construction failure rolls back source and region", () => 
   const map = hsonLiveMap.create({
     state: { json: { items: Array.from({ length: 120 }, () => 0), copy: "short" } },
     parts: { parts: {
-      pieces: { document: Hson.document`<section hson:part
+      pieces: { document: Hson.document`<hson:part:section
         data:items=?{state «items»}
         str:copy=?{state «copy»}
         <p for::index=^{items} "^{index} ^{copy}"/>
@@ -748,14 +748,14 @@ test("adjacent and nested iterators follow transparent Query and forwarding orig
     first: { queries: { input: Hson.query`<hson:query ?{source}>` } },
     second: { queries: { left: Hson.query`<hson:query data:record=?{first/input} ^{record.left}>` } },
     parts: { parts: {
-      shell: { document: `<main hson:part
+      shell: { document: `<hson:part:main
         data:left=?{second/left} data:right=?{first/input «right»}
         <header @:header "Before"/>
         <hson-part @:rows lib:at=parts/rows :left:data=^{left} :right:data=^{right}/>
         <aside part:optional @:detail "?{source «show.label»}"/>
         <footer @:footer "After"/>
       />`, css: { color: "navy" } },
-      rows: { document: `<section hson:part data:left=%{left} data:right=%{right}
+      rows: { document: `<hson:part:section data:left=%{left} data:right=%{right}
         <article for:item=^{left} <input/> <span "^{item.label}"/> <p for:inner=^{item.items} "^{inner.label}"/>/>
         <article for:item=^{right} <input/> <span "^{item.label}"/>/>
       />` },
@@ -819,7 +819,7 @@ test("adjacent and nested iterators follow transparent Query and forwarding orig
 test("a changing hosted list with no continuing rows replaces its nonempty carrier atomically", () => {
   const map = hsonLiveMap.create({
     source: { json: { rows: [{ text: "Old one" }, { text: "Old two" }] } },
-    parts: { parts: { shell: { document: `<main hson:part data:rows=?{source «rows»}
+    parts: { parts: { shell: { document: `<hson:part:main data:rows=?{source «rows»}
       <ul @:list <li for:row=^{rows} "^{row.text}"/>/>
       <input @:draft/>
     />` } } },
@@ -841,15 +841,15 @@ test("nested maintained styles follow their exact owner through insertion, reloc
   const map = hsonLiveMap.create({
     source: {json: {title: "First", optional: {}, label: "Independent"}},
     parts: {parts: {
-      shell: {document: `<main hson:part
+      shell: {document: `<hson:part:main
         data:optional=?{source «optional»}
         <header @:header "Heading"/>
         <aside @:label "?{source «label»}"/>
         <hson-part @:early lib:at=parts/optional :title:str=^{optional.title?}/>
         <hson-part @:fixed lib:at=parts/fixed :title:str=?{source «title»}/>
       />`, css: {color: "navy"}},
-      fixed: {document: '<section hson:part str:title=%{title} <span "^{title}"/>/>', css: {color: "maroon"}},
-      optional: {document: '<section hson:part part:optional str:title=%{title?} <span part:optional "^{title?}"/>/>', css: {color: "teal"}},
+      fixed: {document: '<hson:part:section str:title=%{title} <span "^{title}"/>/>', css: {color: "maroon"}},
+      optional: {document: '<hson:part:section part:optional str:title=%{title?} <span part:optional "^{title?}"/>/>', css: {color: "teal"}},
     }},
     page: {document: '<hson-part @:shell lib:at=parts/shell/>', stylesheet: "/* independent sheet */"},
   });

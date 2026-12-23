@@ -10,6 +10,7 @@ import {
   type HsonEditorMode,
   type HsonTemplateSlot,
   type InlinePartEvent,
+  type InlinePartStyle,
 } from "./hson-scanner.js";
 
 // Document and editor entry points qualify CSS at the scanner's header boundary.
@@ -28,8 +29,9 @@ export function tokenize_authored_document_library(
   source: string, collector?: HsonSourceLexicalCollector,
   template?: Readonly<{ slots: readonly HsonTemplateSlot[]; substitutions: readonly unknown[] }>,
   inlineEvent?: InlinePartEvent,
+  inlineStyle?: InlinePartStyle, legacyPart = false,
 ) {
-  return scan_authored_document(source, collector, template, inlineEvent, qualify_element_custom_properties);
+  return scan_authored_document(source, collector, template, inlineEvent, qualify_element_custom_properties, inlineStyle, legacyPart);
 }
 
 export function observe_element_header(source: string, slots: readonly HsonTemplateSlot[] = [], root = true, governed = false) {

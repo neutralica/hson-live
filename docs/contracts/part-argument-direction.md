@@ -3,7 +3,7 @@
 Receiving declarations on a governed Part definition root use `type:local`.
 
 ```hson
-<section hson:part arr:blocks=%{incomingBlocks} doc:nav=%{incomingNav}
+<hson:part:section arr:blocks=%{incomingBlocks} doc:nav=%{incomingNav}
   <p "^{blocks.0.title}"/>
   <hson-part ^{nav}/>
 />
@@ -26,16 +26,22 @@ Use `data` for any admitted Data, `obj` for an object, and `arr` for an array. U
 
 Bare `for:` and `per:` still establish iterators. `for:data=^{blocks}` assigns the array-item alias `data`. A named argument has its own direction marker, as in `:for:arr=^{blocks}`. `lib:at` and the separate `lib` selector keep their connector coordinate roles; governed coordinates are unquoted. Ordinary attributes and receiving declarations retain their contextual meaning.
 
-### Authored source and portable graphs
+### Authored source and established kinds
 
-Keep inferred operands in authored Part or Document source, including source emitted by the tagged producers. Generic Node and structural JSON reconstruction can preserve the attribute string without retaining whether it was a bare operand or quoted text. Sending arguments that require that distinction are rejected when the receiving context has no authored operand evidence.
+Use authored Part or Document source for declarative operands. Generic
+Transform Node and structural JSON interchange do not carry declarative source.
 
-A dynamic coordinate can forward a whole typed lexical binding. Write an explicit outgoing qualifier when the send reads maintained Data directly and its kind would otherwise have to come from a dynamically chosen receiver.
+A whole established string binding can be forwarded as `:caption=^title`
+or `:caption="^{title}"`. Both spellings transmit the whole string binding.
+A reference with an unknown kind requires a declared kind or an established
+receiving contract where the operand permits one. A dynamic coordinate can
+forward a whole typed lexical binding. A direct maintained send to a dynamic
+destination requires its outgoing qualifier.
 
 ## Scalar receiving contracts
 
 ```hson
-<section hson:part str:heading=%{title} num:total=%{count}
+<hson:part:section str:heading=%{title} num:total=%{count}
   <h2 "^{heading}"/>
   <span "Count: ^{total}"/>
 />
@@ -49,6 +55,6 @@ A string operand accepts a quoted literal, a bare reference resolving to a strin
 
 A numeric operand accepts a bare finite Hson number or a whole bare reference resolving to a number. Signed zero survives capture and forwarding. A Boolean operand accepts bare `true` or `false` or a whole bare reference resolving to a Boolean. Neither qualifier performs implicit coercion.
 
-An implicit receiving placeholder keeps its existing scalar contract. `<hson-part lib:at=ui/card :caption:str="Hello"/>` satisfies `<p hson:part "%{caption}"/>`. The caller's qualifier is checked first. The receiver still accepts only the established primitive values. A local declaration remains useful to name or reuse the argument.
+An implicit receiving placeholder keeps its existing scalar contract. `<hson-part lib:at=ui/card :caption:str="Hello"/>` satisfies `<hson:part:p "%{caption}"/>`. The caller's qualifier is checked first. The receiver still accepts only the established primitive values. A local declaration remains useful to name or reuse the argument.
 
 The editor emits leading-colon arguments and preserves receiving navigation. Replace historical `parameter:type=value` or unqualified `parameter=value` at invocation sites. Regenerate stored Part source in the producer before restoring a cut that contains retired syntax. Exact source correspondence stays in force.

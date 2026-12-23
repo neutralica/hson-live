@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Hson, hsonLiveMap } from "../src/index.js";
+
+test("first-class Part style embeds literal or substituted Data and owns no child", () => {
+  const css = Hson.data`<
+    '--tone' "navy"
+    '@:heading' <color "var(--tone)" _hover <opacity 0.8>>
+    '$media' <screen <'& > h2' <padding <value 4 unit "px">>>>
+  >`;
+  const literal = Hson.part`<hson:part:section .panel str:title=%title
+    <h2 @:heading "^{title}"/>
+    <hson:style {<
+      '--tone' "navy"
+      '@:heading' <color "var(--tone)" _hover <opacity 0.8>>
+      '$media' <screen <'& > h2' <padding <value 4 unit "px">>>>
+    >}/>
+  />`;
+  const interpolated = Hson.part`<hson:part:section .panel str:title=%title
+    <h2 @:heading "^{title}"/>
+    <hson:style {${css}}/>
+  />`;
+  assert.deepEqual(interpolated, literal);
+  const map = hsonLiveMap.create({ui:{parts:{panel:interpolated}}});
+  const call = map.parts.ui.panel.write({title:"Heading"});
+  map.admit({page:{document:Hson.document`<main <hson-part @:first lib:at=ui/panel :title:str="First"/> ${call}/>`}});
+  const page = map.doc.must("page");
+  assert.match(page.render(), /<section[^>]*><h2[^>]*>Heading<\/h2><\/section>/);
+  assert.doesNotMatch(page.render(), /hson:style|hson:part:section/);
+  assert.equal(page.css.snapshot().split("color:var(--tone)").length, 3);
+  page.q("first")!.delete();
+  assert.equal(page.css.snapshot().split("color:var(--tone)").length, 2);
+  assert.match(page.css.snapshot(), /@media screen/);
+  assert.throws(() => Hson.part`<hson:part:section <hson:style ${css}/>/>`);
+  assert.throws(() => Hson.part`<hson:part:section <hson:style ${css} />/>`);
+  assert.throws(() => Hson.document`<section ${css}/>`);
+  assert.throws(() => Hson.part`<hson:part:section <hson:style <color "navy">/>/>`);
+  assert.throws(() => Hson.part`<hson:part:section <hson:style {<color ^tone>}/>/>`);
+  assert.throws(() => Hson.part`<hson:part:section <hson:style {<color true>}/>/>`);
+  assert.throws(() => Hson.part`<hson:part:section <div <hson:style {<color "navy">}/>/>/>`);
+  assert.throws(() => Hson.part`<hson:part:section <hson:style {<>}/> <hson:style {<>}/>/>`);
+  assert.throws(() => Hson.part`<section hson:part/>`, /hson:part:element/);
+});
+
+test("complete declarative substitutions keep inline attachments and existing Query behavior", () => {
+  const event = Hson.event`<hson:event on:click preventDefault ..>`;
+  const query = Hson.query`<hson:query ?{state «title» OR "Fallback"}>`;
+  const source = '<hson:part:button event:go={<hson:event on:click preventDefault ..>} "Press"/>';
+  const part = Hson.part`${source}`;
+  assert.equal(part.events?.go, event);
+  const other = Hson.part`<hson:part:button event:go={${event}} str:t=?{view/title} "^{t}"/>`;
+  const map = hsonLiveMap.create({state:{json:{title:"Initial"}}, view:{queries:{title:Hson.query`${query}`}},
+    ui:{parts:{other}}, page:{document:'<hson-part lib:at=ui/other/>'}});
+  assert.match(map.doc.must("page").render(), /<button>Initial<\/button>/);
+  map.data.must("state").at(["title"]).replace("Changed");
+  assert.match(map.doc.must("page").render(), /<button>Changed<\/button>/);
+});
+
+test("inferred sends treat established bare and quoted whole strings alike", () => {
+  const bare = Hson.part`<hson:part:section str:title=%title <hson-part lib:at=child :value=^title/>/>`;
+  const quoted = Hson.part`<hson:part:section str:title=%title <hson-part lib:at=child :value="^{title}"/>/>`;
+  const child = Hson.part`<hson:part:p str:value=%value "^{value}"/>`;
+  const map = hsonLiveMap.create({ui:{parts:{bare,quoted,child}},
+    a:{document:'<hson-part lib:at=ui/bare :title:str="Ready"/>'},
+    b:{document:'<hson-part lib:at=ui/quoted :title:str="Ready"/>'}});
+  assert.equal(map.doc.must("a").render(),map.doc.must("b").render());
+  assert.match(map.doc.must("a").render(), /<p>Ready<\/p>/);
+  assert.throws(() => Hson.part`<hson:part:section <hson-part lib:at=child :value="^{unknown}"/>/>`, /declaration|kind/i);
+  assert.throws(() => Hson.part`<hson:part:section num:title=%title <hson-part lib:at=child :value="^{title}"/>/>`, /kind/i);
+  assert.throws(() => Hson.part`<hson:part:section str:title=%title <hson-part lib:at=child :value="\u005e{title}"/>/>`, /reference|kind/i);
+});

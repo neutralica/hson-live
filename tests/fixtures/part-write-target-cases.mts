@@ -3,9 +3,9 @@ type WriteCase = Readonly<{ name: string; source: string; kind?: Kind; completeC
 type Options = Readonly<{ prefix?: string; after?: string; alias?: true; libraries?: string; completeCollection?: boolean; attachedEvent?: boolean; memberQualified?: boolean }>;
 
 const documentRecord = (kind: Kind, marker = "", metadata = "") =>
-  `{document:'<p hson:part ${kind}:label=%{needed}${marker} "^{label}"/>'${metadata}}`;
+  `{document:'<hson:part:p ${kind}:label=%{needed}${marker} "^{label}"/>'${metadata}}`;
 const str = documentRecord("str"), num = documentRecord("num");
-const peer = '{document:"<i hson:part/>"}';
+const peer = '{document:"<hson:part:i/>"}';
 const declarations = 'import {hsonLiveMap as maps} from "hson-live";\n'
   + 'declare const opaque:any, flag:boolean, key:string;\n';
 const writes = '\nmap.parts.g.p.write({other:0, needed:81});\nmap.parts.g.p.write({needed:"ok", other:0});'
@@ -64,7 +64,7 @@ export const part_write_target_cases: readonly WriteCase[] = [
     { prefix: 'export const style={color:"blue"};' }),
   sample("exported-coordinate", "", undefined, { prefix: 'export const parts={p:' + str + '};', libraries: '{g:{parts}}' }),
   sample("conditional-document-alias", 'p:R', "str",
-    { prefix: 'const R={document:true ? \'<p hson:part str:label=%{needed} "^{label}"/>\' : opaque} as const;' }),
+    { prefix: 'const R={document:true ? \'<hson:part:p str:label=%{needed} "^{label}"/>\' : opaque} as const;' }),
   sample("duplicate-peer", 'peer:opaque,p:' + str + ',["peer"]:opaque', "str"),
   sample("same-observation", 'p:flag ? R : R', undefined, { prefix: 'const R=' + num + ' as const;' }),
   sample("invalid-style", 'p:true ? ' + documentRecord("str", "", ',css:5') + ' : ' + num),
@@ -72,19 +72,19 @@ export const part_write_target_cases: readonly WriteCase[] = [
     undefined, { prefix: 'const bad=5;' }),
   sample("custom-prototype", 'p:true ? ' + str.replace('{document:', '{__proto__:{x:1},document:') + ' : ' + num),
   sample("modified-selected-branch", 'p:true ? R : ' + num, undefined,
-    { prefix: 'const R=' + str + '; R.document="<i hson:part/>";' }),
+    { prefix: 'const R=' + str + '; R.document="<hson:part:i/>";' }),
   sample("modified-through-alias", 'p:A', undefined,
-    { prefix: 'const R=' + str + '; const A=R; R.document="<i hson:part/>";' }),
+    { prefix: 'const R=' + str + '; const A=R; R.document="<hson:part:i/>";' }),
   sample("modified-after-use", 'p:R', undefined,
-    { prefix: 'const R=' + str + ';', after: 'R.document="<i hson:part/>";' }),
+    { prefix: 'const R=' + str + ';', after: 'R.document="<hson:part:i/>";' }),
   sample("modified-unrelated-member", 'p:' + str + ',q:R', "str",
-    { prefix: 'const R=' + num + '; R.document="<i hson:part/>";' }),
+    { prefix: 'const R=' + num + '; R.document="<hson:part:i/>";' }),
   sample("modified-collection-alias", "", undefined,
-    { prefix: 'const T={p:' + str + '}; T.p.document="<i hson:part/>";', libraries: '{g:{parts:T}}' }),
+    { prefix: 'const T={p:' + str + '}; T.p.document="<hson:part:i/>";', libraries: '{g:{parts:T}}' }),
   sample("modified-library-alias", "", undefined,
-    { prefix: 'const L={parts:{p:' + str + '}}; L.parts.p.document="<i hson:part/>";', libraries: '{g:L}' }),
+    { prefix: 'const L={parts:{p:' + str + '}}; L.parts.p.document="<hson:part:i/>";', libraries: '{g:L}' }),
   sample("modified-batch-alias", "", undefined,
-    { prefix: 'const B={g:{parts:{p:' + str + '}}}; B.g.parts.p.document="<i hson:part/>";', libraries: 'B' }),
+    { prefix: 'const B={g:{parts:{p:' + str + '}}}; B.g.parts.p.document="<hson:part:i/>";', libraries: 'B' }),
   sample("invalid-style-leaf-alias", 'p:' + documentRecord("str", "", ',css:{color:leaf}'), undefined, { prefix: 'const leaf=false;' }),
   sample("unavailable-style-leaf", 'p:' + documentRecord("str", "", ',css:{color:opaque}')),
   sample("valid-style-leaf-alias", 'p:' + documentRecord("str", "", ',css:style'), "str", { prefix: 'const color="blue"; const style={color};', completeCollection: true, memberQualified: false }),
@@ -100,9 +100,9 @@ export const part_write_target_cases: readonly WriteCase[] = [
 
 const namespaceImport = 'import * as relay from "./namespace-relay.js"; ';
 const namedNamespace = 'import {group as imported} from "./namespace-relay.js"; ';
-const change = 'function change(value: object) { Reflect.get(value, "item").document="<i hson:part/>"; } ';
+const change = 'function change(value: object) { Reflect.get(value, "item").document="<hson:part:i/>"; } ';
 const recordSource = 'import {Hson} from "hson-live";\n'
-  + 'export const item={document:Hson.document`<p hson:part str:label=%{needed} "^{label}"/>`};\n'
+  + 'export const item={document:Hson.document`<hson:part:p str:label=%{needed} "^{label}"/>`};\n'
   + 'export const other={document:"<i/>"};';
 const namespaceRelay = 'export * as group from "./namespace-record.js";';
 const namespaceSource = declarations + 'import {item} from "./namespace-record.js";\nimport "./namespace-reference.js";\n'

@@ -1,7 +1,7 @@
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 import { DISTANCE } from "./ordinary-part-execution-handler.mjs";
 
-const inline = Hson.part`<output hson:part
+const inline = Hson.part`<hson:part:output
   event:move={
     <hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>
   }
@@ -16,7 +16,7 @@ const inline = Hson.part`<output hson:part
   <small "?{move «x» OR 0}"/>
 />`;
 const separate = {
-  document: `<output hson:part event:move
+  document: `<hson:part:output event:move
     num:distance=?{local:DISTANCE(?{move «x»} ?{move «y»}) OR 0}
     num:forwarded=^{distance OR 9}
     str:readout="Distance: ^{distance}"
@@ -25,7 +25,7 @@ const separate = {
   />`,
   events: { move: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>` },
 };
-const literal = Hson.part`<output hson:part
+const literal = Hson.part`<hson:part:output
   num:distance=?{local:DISTANCE(3 4) OR 1}
   num:forwarded=^{distance OR 9}
   str:message="Result ^{distance}"
@@ -33,18 +33,18 @@ const literal = Hson.part`<output hson:part
   <span title="^{message}" "^{message}: ^{downstream}"/>
   <small "?{view/label}"/>
 />`;
-const fallback = Hson.part`<output hson:part "?{view/distance OR 0}"/>`;
-const mixed = Hson.part`<output hson:part
+const fallback = Hson.part`<hson:part:output "?{view/distance OR 0}"/>`;
+const mixed = Hson.part`<hson:part:output
   <strong "?{view/mixedDistance OR 0}"/>
   <em "?{view/mixedDependent OR 0}"/>
 />`;
-const leading = Hson.part`<section hson:part
+const leading = Hson.part`<hson:part:section
   <hson-part @:meter lib:at=ui/inline/>
   <small "?{view/mixedOther OR 0}"/>
 />`;
-const gap = Hson.part`<output hson:part "?{view/gapDistance OR 0}"/>`;
-const late = Hson.part`<output hson:part <strong "?{view/lateDistance OR 0}"/>/>`;
-const readout = Hson.part`<b hson:part num:value=%{value} "^{value}"/>`;
+const gap = Hson.part`<hson:part:output "?{view/gapDistance OR 0}"/>`;
+const late = Hson.part`<hson:part:output <strong "?{view/lateDistance OR 0}"/>/>`;
+const readout = Hson.part`<hson:part:b num:value=%{value} "^{value}"/>`;
 const windowMove = Hson.event`<hson:event on:pointer:move window :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;
 const page = part => ({
   access: "shared",

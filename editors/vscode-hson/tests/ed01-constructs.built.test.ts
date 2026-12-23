@@ -14,7 +14,7 @@ const form = "<hson:event on:formdata str:argument_field=^{formdata:get(\"email\
 const schema = '<hson:schema:data <def:Age <number int min=0> def:User <\'age\' ^{Age}> root ^{User}>>';
 const documentSchema = '<hson:schema:document any>';
 const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide» OR ?{defaults «start» OR 0}} <pick for::ix=^{slides} where={^{ix} IS ^{current}}>>';
-const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part lib:at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
+const document = '<hson:part:section @:deck part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part lib:at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
 const data = '<catalog <title "Book" colors «1,2» enabled true falseValue false nothing null literal "^{row}">>';
 
 test("ED01 construct ranges, contexts and protected host text", async () => {
@@ -182,10 +182,10 @@ test("ED03 keeps Part input and maintained-path ownership during incomplete auth
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   const cache = new AppearanceSpanCache();
   const cases = [
-    ['<section hson:part data:num="foo"/>', 'num', 'part.receivingArgument', 'document'],
-    ['<section hson:part data:num=%{foo}/>', 'num', 'part.receivingArgument', 'document'],
-    ['<section hson:part data:num=', 'num', 'part.receivingArgument', 'document'],
-    ['<section hson:part data:num=%{foo', 'num', 'part.receivingArgument', 'document'],
+    ['<hson:part:section data:num="foo"/>', 'num', 'part.receivingArgument', 'document'],
+    ['<hson:part:section data:num=%{foo}/>', 'num', 'part.receivingArgument', 'document'],
+    ['<hson:part:section data:num=', 'num', 'part.receivingArgument', 'document'],
+    ['<hson:part:section data:num=%{foo', 'num', 'part.receivingArgument', 'document'],
     ["<hson:event on:click num:argument_qty=1 {local:go(<'qty' ^{argument_qty}>)}>", 'qty', 'argument.name', 'base'],
     ['<hson-part lib:at=parts/card :qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
     ['<hson:query ?{store «path»', '»', 'reference.pathDelimiters', 'base'],

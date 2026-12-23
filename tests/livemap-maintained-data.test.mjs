@@ -10,7 +10,7 @@ import { install_libraries_snapshot } from "../dist/api/livemap/livemap.install.
 
 const pointer = { hson: '<name "Pointer" x ?{pos «x»} y ?{pos «y»} visible true>' };
 const pos = { hson: "<x 4 y -0>" };
-const output = { parts: { xy: { document: '<output hson:part "x: ?{calc/x} y: ?{view «y»}"/>' } } };
+const output = { parts: { xy: { document: '<hson:part:output "x: ?{calc/x} y: ?{view «y»}"/>' } } };
 const calc = { queries: { x: Hson.query`<hson:query ?{view «x»}>` } };
 
 test("only the trusted receiving definition admits bare direct member references", () => {

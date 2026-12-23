@@ -12,7 +12,7 @@ import { structured_part_stylesheet } from '../../src/internal/css/structured-cs
 import { trim_managed_css } from '../../src/internal/css/managed-css-lexical.ts';
 import { internal_livemap_aggregate_authority as authority } from '../../src/api/livemap/livemap.internal.ts';
 
-const part = { document:'<p hson:part @:label/>', css:{width:1,'& a':{color:'red'},'@:label':{color:'red'},$media:{screen:{color:'red'}}} };
+const part = { document:'<hson:part:p @:label/>', css:{width:1,'& a':{color:'red'},'@:label':{color:'red'},$media:{screen:{color:'red'}}} };
 const define = () => hsonLiveMap.create({parts:{parts:{p:part}}});
 const record = (input: unknown) => structured_part_stylesheet(input,new Set(['label']));
 
@@ -118,7 +118,7 @@ export async function structured_css_review_cases(check: (name: string, run: () 
       assert.throws(()=>p.replace({...part,css} as never));assert.deepEqual(m.capture(),before);
     }
     assert.equal(reads,0);
-    const data=hsonLiveMap.create({data:{json:{document:'<p hson:part/>',css:{color:true},stylesheet:false}},parts:{parts:{css:part}}});
+    const data=hsonLiveMap.create({data:{json:{document:'<hson:part:p/>',css:{color:true},stylesheet:false}},parts:{parts:{css:part}}});
     data.data.data.at(['css','color']).set(false);data.data.data.at(['stylesheet']).set(true);
     assert.equal(data.data.data.snap(['css','color']),false);assert.equal(data.parts.parts.at(['css']).snap()?.document,part.document);
     assert.throws(()=>data.parts.parts.at(['css','css'] as never),/field access/);

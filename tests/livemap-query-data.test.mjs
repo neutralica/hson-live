@@ -18,8 +18,8 @@ test("maintained displays agree with full private qualification and preserve rol
       input: { json: { title: "First" } },
       presentation: { queries: { label: Hson.query`<hson:query ?{input «title»}>` } },
       ui: { parts: { card: { document: region
-        ? '<output hson:part <span part:optional "?{presentation/label}"/>/>'
-        : '<output hson:part "?{presentation/label}"/>' } } },
+        ? '<hson:part:output <span part:optional "?{presentation/label}"/>/>'
+        : '<hson:part:output "?{presentation/label}"/>' } } },
       page: { document: '<main <p "before"/> <hson-part lib:at=ui/card/> <p "after"/>/>' },
     });
     const engine = authority(map), id = engine.libraryBindings().find(b => b.name === "page").identity;
@@ -81,7 +81,7 @@ const card = {
   hson: '<name "Card" title ?{presentation/activeSlide «title»} id ?{presentation/activeSlide «id»} payload ?{presentation/activeSlide «payload»} visible <flag true>>',
 };
 const ui = { parts: { card: {
-  document: '<output hson:part "?{presentation/published «title»}, ?{card «id»}"/>',
+  document: '<hson:part:output "?{presentation/published «title»}, ?{card «id»}"/>',
 } } };
 
 test("forward mixed dependencies and a diamond preserve exact values and publish together", () => {
@@ -186,7 +186,7 @@ test("cycles follow selected member paths and required downstream validation rej
     next: {queries:{x:Hson.query`<hson:query ?{middle «x»}>`}},
     checked: {hson:"<x ?{next/x}>",schema},
     page: {document:"<hson-part lib:at=out/xy/>"},
-    out: {parts:{xy:{document:'<output hson:part "?{checked «x»}"/>'}}},
+    out: {parts:{xy:{document:'<hson:part:output "?{checked «x»}"/>'}}},
   });
   const before = map.capture();
   assert.throws(()=>map.data.input.at(["x"]).set(11),/Schema/);

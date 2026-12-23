@@ -86,7 +86,7 @@ test("contentless framing does not supply required operands or alter ordinary sy
   assert.throws(() => Hson.data.parse("<name ..>"));
   assert.throws(() => Hson.data.parse('<name "body" ..>'));
   assert.throws(() => Hson.document`<div .. />`);
-  assert.throws(() => Hson.part`<div hson:part .. />`);
+  assert.throws(() => Hson.part`<hson:part:div .. />`);
   for (const selector of ["lib:at=..", "lib:at=ui/..", "lib:at=../card", "lib=.."]) {
     assert.throws(() => literal(Hson.document, "<hson-part " + selector + "/>"), /Invalid bare/);
   }
@@ -99,7 +99,7 @@ test("contentless framing does not supply required operands or alter ordinary sy
   assert.throws(() => schema("name <string>"), /Unsupported Data Schema operation/);
   assert.throws(() => schema("'x' <string> 'x\\u002e' <string> 'x.' <string>"), /duplicat/i);
   assert.throws(() => Hson.schema`<hson:schema:data <def:x.y <string> root ^{x.y}>>`, /governed/);
-  assert.equal(part("<'div' hson:part/>").document, "<div hson:part/>");
+  assert.equal(part("<hson:part:div/>").document, "<hson:part:div/>");
   assert.equal(Hson.document`<'hson-part' lib:at=ui/p/>`, '<hson-part lib:at=ui/p/>');
   const authored = Hson.document`<'first name'/>`;
   assert.equal(authored, "<'first name'/>");
@@ -129,7 +129,7 @@ test("Event termination preserves primary order and quoted outcomes keep their e
   assert.deepEqual(facts.outcomes, ["unk", "fail"]);
   assert.equal(facts.close, invalid.length - 1);
   assert.throws(() => literal(Hson.event, invalid), /braced local Action/);
-  assert.ok(Hson.part`<button hson:part event:click={<hson:event on:click preventDefault ..>}/>`.events?.click);
+  assert.ok(Hson.part`<hson:part:button event:click={<hson:event on:click preventDefault ..>}/>`.events?.click);
 });
 
 test("enclosing presentation quotes retain complete embedded grammar and exact types", () => {
@@ -145,30 +145,30 @@ test("enclosing presentation quotes retain complete embedded grammar and exact t
     assert.equal(choice.end, ref.length);
     assert.equal(choose_maintained_value(choice, () => undefined), expected);
     for (const value of [null, false, 0, -0, ""]) assert.equal(choose_maintained_value(choice, () => value), value);
-    const bareQuotes = part('<div title="X' + ref + '" hson:part <code "X' + ref + '"/>/>');
-    const outerEscaped = part('<div title="X' + encoded(ref.replace(/\r\n/g, "\n")) + '" hson:part <code "X' + encoded(ref.replace(/\r\n/g, "\n")) + '"/>/>');
+    const bareQuotes = part('<hson:part:div title="X' + ref + '" <code "X' + ref + '"/>/>');
+    const outerEscaped = part('<hson:part:div title="X' + encoded(ref.replace(/\r\n/g, "\n")) + '" <code "X' + encoded(ref.replace(/\r\n/g, "\n")) + '"/>/>');
     assert.equal(bareQuotes.document, outerEscaped.document);
     assert.equal(part(bareQuotes.document).document, bareQuotes.document);
     assert.match(page(bareQuotes), /title=/);
     assert.ok(page(bareQuotes).includes('title=' + JSON.stringify("X" + expected)), page(bareQuotes));
   }
-  const deck = part('<section hson:part --red=' + stringRead
+  const deck = part('<hson:part:section --red=' + stringRead
     + ' <input event:red={<hson:event on:input :value:str=^{input.target.value}>}/> <code "rgb(' + stringRead + ')"/>/>');
   assert.deepEqual(Object.keys(deck.events ?? {}), ["red"]);
   assert.match(page(deck), /rgb\(128\)/);
-  const keys = part('<div hson:part obj:row=?{red} "^{row."0"}?{red «"0"» OR "none"}"/>');
+  const keys = part('<hson:part:div obj:row=?{red} "^{row."0"}?{red «"0"» OR "none"}"/>');
   assert.match(page(keys, {"0":45}), /4545/);
   assert.equal(read_maintained_choice('?{red «"0"»}', 0)?.path[0], "0");
   assert.equal(read_maintained_choice('?{red «0»}', 0)?.path[0], 0);
-  assert.match(page(part('<div hson:part "' + stringRead + stringRead + '"/>')), /128128/);
-  assert.throws(() => part('<div hson:part style="color:?{red OR \\"blue\\"}"/>'), /style/);
-  assert.throws(() => part('<div hson:part <script "?{red OR \\"script\\"}"/>/>'), /script/);
-  assert.throws(() => part('<div hson:part onclick="?{red OR \\"x\\"}"/>'), /event-handler/);
-  assert.throws(() => part('<div hson:part --x="a" --x="b"/>'), /duplicate/i);
-  assert.throws(() => page(part('<div hson:part "?{missing OR 128}"/>')), /Unknown maintained/);
-  assert.throws(() => page(part('<div hson:part "?{red OR <x "s">}"/>'), {x:0}), /primitive/);
-  assert.throws(() => part('<div hson:part "X?{local:F(3) OR 0}"/>'));
-  assert.ok(part('<div hson:part num:n=?{local:F("a>b") OR 0} "^{n}"/>'));
+  assert.match(page(part('<hson:part:div "' + stringRead + stringRead + '"/>')), /128128/);
+  assert.throws(() => part('<hson:part:div style="color:?{red OR \\"blue\\"}"/>'), /style/);
+  assert.throws(() => part('<hson:part:div <script "?{red OR \\"script\\"}"/>/>'), /script/);
+  assert.throws(() => part('<hson:part:div onclick="?{red OR \\"x\\"}"/>'), /event-handler/);
+  assert.throws(() => part('<hson:part:div --x="a" --x="b"/>'), /duplicate/i);
+  assert.throws(() => page(part('<hson:part:div "?{missing OR 128}"/>')), /Unknown maintained/);
+  assert.throws(() => page(part('<hson:part:div "?{red OR <x "s">}"/>'), {x:0}), /primitive/);
+  assert.throws(() => part('<hson:part:div "X?{local:F(3) OR 0}"/>'));
+  assert.ok(part('<hson:part:div num:n=?{local:F("a>b") OR 0} "^{n}"/>'));
   assert.deepEqual(Hson.data.parse('<d "?{red OR \\"128\\"}">').materialize(), {d: '?{red OR "128"}'});
   assert.equal(Hson.document`<div title="?{red OR \"128\"}"/>`, '<div title="?{red OR \\"128\\"}"/>');
   assert.throws(() => literal(Hson.document, '<code "rgb(?{red «value» OR "128"})"/>'));
@@ -176,20 +176,20 @@ test("enclosing presentation quotes retain complete embedded grammar and exact t
 
 test("HTML, SVG, CSS and connector attributes keep maintained reads across host slots", () => {
   const suffix = "!";
-  const p = Hson.part`<div hson:part title="?{red «value» OR 128}${suffix}" --x="?{red «value» OR "128"}${suffix}"
+  const p = Hson.part`<hson:part:div title="?{red «value» OR 128}${suffix}" --x="?{red «value» OR "128"}${suffix}"
     <svg viewBox="0 0 ${""}?{red «value» OR "128"} 8"/>
     "?{red «value» OR "128"}${suffix}"
   />`;
   const rendered = page(p, { value: 7 });
   for (const expected of ['title="7!"', "'--x' \"7!\"", 'viewBox="0 0 7 8"', '"7!"']) assert.ok(rendered.includes(expected), rendered);
-  const dataFirst = Hson.part`<div hson:part title="${suffix}?{red «value» OR "128"}"/>`;
+  const dataFirst = Hson.part`<hson:part:div title="${suffix}?{red «value» OR "128"}"/>`;
   assert.match(page(dataFirst, {value:7}), /title="!7"/);
-  const split = Hson.part`<div hson:part "?{re${""}d «value»}" "${numberRead}" "?{red OR 12${8}}" "?${"{"}red}"/>`;
+  const split = Hson.part`<hson:part:div "?{re${""}d «value»}" "${numberRead}" "?{red OR 12${8}}" "?${"{"}red}"/>`;
   const splitPage = page(split, {value:7});
   for (const value of [numberRead, "?{red «value»}", "?{red OR 128}", "?{red}"]) assert.ok(splitPage.includes(value), splitPage);
-  assert.throws(() => Hson.part`<div title="?{red OR "x${suffix}"}" hson:part/>`);
-  const receiver = Hson.part`<span hson:part str:value=%{value} "^{value}"/>`;
-  const sender = Hson.part`<div hson:part <hson-part lib:at=ui/receiver :value:str="rgb(?{red «value» OR "128"})"/>/>`;
+  assert.throws(() => Hson.part`<hson:part:div title="?{red OR "x${suffix}"}"/>`);
+  const receiver = Hson.part`<hson:part:span str:value=%{value} "^{value}"/>`;
+  const sender = Hson.part`<hson:part:div <hson-part lib:at=ui/receiver :value:str="rgb(?{red «value» OR "128"})"/>/>`;
   const map = hsonLiveMap.create({ red: {json: {}}, ui: {parts: {receiver, sender}},
     page: { document: "<main <hson-part lib:at=ui/sender/>/>" } });
   assert.match(map.doc.must("page").hson(), /rgb\(128\)/);
@@ -220,7 +220,7 @@ test("heterogeneous choices check the selected value and roll back failed update
       assert.equal(map.rev, 1);
     }
   }
-  const numeric = part('<div hson:part num:n=' + stringRead + ' "^{n}"/>');
+  const numeric = part('<hson:part:div num:n=' + stringRead + ' "^{n}"/>');
   assert.match(page(numeric, {value:7}), /"7"/);
   assert.throws(() => page(numeric), /satisfy num/);
   const signature = {parameters:[], result:"num", successive:false} as const;
@@ -304,27 +304,27 @@ test("Event observers retain independent suffixes across multiline Boolean error
 });
 
 test("decoded comment breaks keep their existing operand extent", () => {
-  const p = part('<div hson:part "X?{red «missing» // note\\n OR 1}\n OR 2}Y"/>');
+  const p = part('<hson:part:div "X?{red «missing» // note\\n OR 1}\n OR 2}Y"/>');
   assert.match(page(p), /X1[\s\S]*OR 2}Y/);
 });
 
 test("a nested choice remains within its interrupted outer expression", () => {
   const empty = "";
-  const p = Hson.part`<div hson:part
+  const p = Hson.part`<hson:part:div
     title="?{red «value» OR ?{red «other» OR 3}${empty}}"
     "?{red «value» OR ?{red «other» OR 3}${empty}}"
   />`;
   const output = page(p, {value: 97, other: 42});
   assert.equal(output.split("?{red «value» OR ?{red «other» OR 3}}").length - 1, 2);
-  const missing = Hson.part`<div hson:part "?{red ${empty}" "^{missing${empty}"/>`;
+  const missing = Hson.part`<hson:part:div "?{red ${empty}" "^{missing${empty}"/>`;
   assert.ok(missing.document.includes("\\u003f"));
   assert.ok(missing.document.includes("\\u005e"));
-  const interior = Hson.part`<div hson:part
+  const interior = Hson.part`<hson:part:div
     title="?{red «value» OR ${"bad"}?{red «other» OR 3}}"
     "?{red «value» OR ${"bad"}?{red «other» OR 3}}"
   />`;
   assert.equal(page(interior, {value: 97, other: 42}).split("?{red «value» OR bad?{red «other» OR 3}}").length - 1, 2);
-  const adjacent = Hson.part`<div hson:part title="?{red «value» OR ?{red «other» OR 3}}${empty}"/>`;
+  const adjacent = Hson.part`<hson:part:div title="?{red «value» OR ?{red «other» OR 3}}${empty}"/>`;
   assert.match(page(adjacent, {value: 97, other: 42}), /title="97"/);
 });
 
@@ -350,12 +350,12 @@ test("reader observations retain only grammatical terminators and bounded quotes
 });
 
 test("a malformed governed operand cannot create flags or text", () => {
-  for (const late of ['<div title="?{red BAD" hson:part/>', '<div title="?{red BAD" abc hson:part "}" />']) {
+  for (const late of ['<hson:part:div title="?{red BAD"/>', '<hson:part:div title="?{red BAD" abc "}" />']) {
     assert.throws(() => literal(Hson.document, late));
   }
   assert.ok(literal(Hson.document, '<div title="?{red BAD" abc "}" />'));
   for (const invalid of ['?{red BAD "abc"}', '?{red OR false x "abc"}', '?{«"bad"» OR "abc"}']) {
-    const source = '<div hson:part title="' + invalid + '" <x/>/>';
+    const source = '<hson:part:div title="' + invalid + '" <x/>/>';
     assert.throws(() => literal(Hson.document, source));
     assert.throws(() => part(source));
   }

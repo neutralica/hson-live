@@ -11,7 +11,7 @@ import type { DocumentQuadOccurrenceScope } from "../../src/api/livemap/livemap.
 import { resolve_value_node } from "../../src/api/livemap/livemap.editor.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 
-const components = { parts: { button: { document: '<button hson:part @:source/>' } } } as const;
+const components = { parts: { button: { document: '<hson:part:button @:source/>' } } } as const;
 const layout = { document: '<html <head/> <body <hson-part lib=components lib:at=button/> <hson-part lib=components lib:at=button/>/>/>' };
 const first = path([0,0,1,0,0]), second = path([0,0,1,0,1]);
 
@@ -60,7 +60,7 @@ export function document_subject_ownership_cases(check: (name: string, run: () =
     assert.ok(is_Node(sourceText)); assert.ok(is_Node(otherText)); assert.notEqual(sourceText, otherText);
     assert.equal(sourceText.$_content.length, 1);
     assert.equal(sourceText.$_content[0], components.parts.button.document);
-    sourceText.$_content[0] = '<aside hson:part "Changed observation"/>';
+    sourceText.$_content[0] = '<hson:part:aside "Changed observation"/>';
     assert.deepEqual(otherText.$_content, [components.parts.button.document]);
     assert_unchanged_library_root(a, parts, other);
     assert.deepEqual(map.parts.components.button.snap(), components.parts.button);

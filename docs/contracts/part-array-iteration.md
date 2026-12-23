@@ -7,7 +7,7 @@ the definition root or in a canonical Document. Each Part invocation still
 produces one rooted result, or zero through `part:optional`.
 
 ```hson
-<ul hson:part data:items=%items
+<hson:part:ul data:items=%items
   <li for:item:i=^items title="^{item}"
     "^{i}: ^{item}"
   />
@@ -59,7 +59,7 @@ its real Data members. A structured value remains Data and cannot render as
 scalar text or become Document markup implicitly.
 
 ```hson
-<dl hson:part data:properties=%properties
+<hson:part:dl data:properties=%properties
   <div per:key:value=^properties
     <dt "^{key}"/>
     <dd "^{value}"/>
@@ -77,19 +77,19 @@ can directly decorate a connector with `lib:at=components/^{block.kind}` and
 const map = hsonLiveMap.create({
   components: { parts: {
     Column: {
-      document: Hson.document`<section hson:part data:blocks=%blocks
+      document: Hson.document`<hson:part:section data:blocks=%blocks
         <hson-part for:block:i=^blocks
           lib=components lib:at=^block.kind :block:data=^block/>
       />`,
       css: { "& .content": { fontWeight: "bold" } },
     },
     Heading: {
-      document: Hson.document`<h1 hson:part data:block=%block
+      document: Hson.document`<hson:part:h1 data:block=%block
         class="content" "^{block.text}"/>`,
       css: { color: "blue" },
     },
     Paragraph: {
-      document: Hson.document`<p hson:part data:block=%block
+      document: Hson.document`<hson:part:p data:block=%block
         class="content" "^{block.text}"/>`,
       css: { color: "red" },
     },

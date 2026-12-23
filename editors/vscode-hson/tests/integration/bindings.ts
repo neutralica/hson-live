@@ -64,7 +64,7 @@ async function sampleColors(workspace: string, document: vscode.TextDocument, th
 }
 export async function run_binding_intelligence(workspace: string, extensionPath: string): Promise<void> {
   const prefix = 'import {Hson} from "hson-live/hson";\nconst hostValue = "native";\nconst doc = Hson.document`';
-  const nested = '<main hson:part data:renamed=%{input} <i for:renamed=^{renamed} <b per:key:renamed=^{renamed.children} title=^{renamed.kind}/> <p title="^{renamed?}"/>/> <p title=^{renamed}/>/>';
+  const nested = '<hson:part:main data:renamed=%{input} <i for:renamed=^{renamed} <b per:key:renamed=^{renamed.children} title=^{renamed.kind}/> <p title="^{renamed?}"/>/> <p title=^{renamed}/>/>';
   const reports: string[] = [];
   for (const [name, text] of [
     ['bindings.hson', canonical], ['bindings.md', '# Markdown\n```hson\n' + canonical + '\n```\nOutside ^{blocks}'],
@@ -150,7 +150,7 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
   }}}, vscode.ConfigurationTarget.Workspace);
   try {
     for (const [name, source] of [
-      ['ordinary.hson','<main data-flag/>\n'+ordinarySibling], ['ordinary-marked.hson','<main hson:part/>\n'+ordinarySibling],
+      ['ordinary.hson','<main data-flag/>\n'+ordinarySibling], ['ordinary-marked.hson','<hson:part:main/>\n'+ordinarySibling],
       ['closed.hson',[invalidSibling,'// 😀',iteratorColumn,'<aside attr="'].join('\n').replaceAll('\n','\r\n')],
       ['hole.ts','import {Hson} from "hson-live/hson";\nconst child = Hson.document`<b/>`;\n'
         +'const doc = Hson.document`<aside ${child}/>\n'+iteratorColumn+'`;'],
@@ -286,11 +286,11 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
   await open(project, 'tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, target: 'ESNext', module: 'NodeNext', moduleResolution: 'NodeNext', skipLibCheck: true, types: [],
     paths: { 'hson-live': [join(root, 'src/index.ts')], 'hson-live/hson': [join(root, 'src/hson-authoring.ts')], 'hson-live/livemap': [join(root, 'src/api/livemap/index.ts')] } }, include: ['*.ts'] }));
   await open(project, 'package.json', '{"type":"module"}');
-  const contractText = 'import {Hson} from "hson-live/hson"; export const contract = Hson.document`<main hson:part data:model=%{payload} <p title=^{model.title}/>/>';
+  const contractText = 'import {Hson} from "hson-live/hson"; export const contract = Hson.document`<hson:part:main data:model=%{payload} <p title=^{model.title}/>/>';
   const contract = await open(project, 'contract.ts', contractText + '`;');
   const source = 'import {Hson} from "hson-live/hson"; import {hsonLiveMap} from "hson-live/livemap"; import {contract} from "./contract.js";\n'
     + 'const loc = hsonLiveMap.create({page:{document:Hson.document`<hson-part lib:at=components/x/>`}, components:{parts:{x:{document:contract}}}});\n'
-    + 'const components = {heading:{document:"<h1 hson:part/>"}} as const; const other = hsonLiveMap.locus.create({components:{parts:components}});\ncomponents.heading; other.parts.components.heading;';
+    + 'const components = {heading:{document:"<hson:part:h1/>"}} as const; const other = hsonLiveMap.locus.create({components:{parts:components}});\ncomponents.heading; other.parts.components.heading;';
   const app = await open(project, 'app.ts', source);
   await vscode.window.showTextDocument(app);
   let related: vscode.Diagnostic | undefined;

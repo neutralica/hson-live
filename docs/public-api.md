@@ -166,7 +166,7 @@ writes or disposal.
 
 ### 6. Parts — deferred authored invocation
 
-Admit `{ components: { parts: { heading: { document: '<h2 hson:part "%{content}"/>' } } } }`
+Admit `{ components: { parts: { heading: { document: '<hson:part:h2 "%{content}"/>' } } } }`
 and select the member through `map.parts.must("components").at(["heading"])`.
 Its `.write({ content: "Hello" })` returns detached `HsonAuthored` connector source.
 Receiving admission resolves the immutable definition in the receiving owner and

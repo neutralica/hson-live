@@ -10,8 +10,8 @@ import { opaque_document_stylesheet } from "../../src/internal/css/opaque-styles
 import { review_admission_management } from "./h0b-review-admission-management.mts";
 
 const parts = { parts: {
-  leaf: { document: '<button hson:part @:root/>' },
-  panel: { document: '<section hson:part @:root <hson-part lib:at=leaf/>/>' },
+  leaf: { document: '<hson:part:button @:root/>' },
+  panel: { document: '<hson:part:section @:root <hson-part lib:at=leaf/>/>' },
 } } as const;
 const page = { document: '<main @:root <hson-part @:slot lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/>/>' };
 function initial() { return hsonLiveMap.create({ parts, initial: { json: 0 } }); }

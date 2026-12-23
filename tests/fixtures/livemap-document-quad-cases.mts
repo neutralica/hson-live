@@ -56,11 +56,11 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     const duplicate = '<div @:same <section <button @:same/>/>/>';
     assert.throws(() => hsonLiveMap.create({ page: { document: duplicate } }), /duplicate.*QUAD/i);
     assert.throws(() => hsonLiveMap.create({ parts: { parts: {
-      invalid: { document: '<div hson:part @:same <section <button @:same/>/>/>' },
+      invalid: { document: '<hson:part:div @:same <section <button @:same/>/>/>' },
     } } }), /duplicate.*QUAD/i);
     const map = hsonLiveMap.create({ parts: { parts: {
-      first: { document: '<div hson:part <button @:same "First"/>/>' },
-      second: { document: '<div hson:part <button @:same "Second"/>/>' },
+      first: { document: '<hson:part:div <button @:same "First"/>/>' },
+      second: { document: '<hson:part:div <button @:same "Second"/>/>' },
     } }, page: { document: '<main <hson-part @:a lib=parts lib:at=first/><hson-part @:b lib=parts lib:at=second/>/>' } });
     assert.match(map.doc.must("page").q("a")!.q("same")!.snap()!, /First/);
     assert.match(map.doc.must("page").q("b")!.q("same")!.snap()!, /Second/);
@@ -140,7 +140,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     const connector = Hson.document`<hson-part @:content lib=parts lib:at=content/>`;
     const shell = Hson.document`<html <head/> <body <main ${connector}/>/>/>`;
     const html = doc(hsonLiveMap.create({
-      parts: { parts: { content: { document: Hson.document`<article hson:part @:article "Body"/>` } } },
+      parts: { parts: { content: { document: Hson.document`<hson:part:article @:article "Body"/>` } } },
       page: { document: shell },
     }));
     assert.ok(html.q('content'));
@@ -373,7 +373,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
   });
   check("recursive Part composition preserves shell QUADs and leaves Part addresses local", () => {
     const map = authored({ layout: { document: '<main @:page <hson-part lib=parts lib:at=header/> <hson-part lib=parts lib:at=header/>/>' },
-      parts: { parts: { header: { document: '<header hson:part @:header <hson-part lib:at=button/>/>' }, button: { document: '<button hson:part @:button "Go"/>' } } } });
+      parts: { parts: { header: { document: '<hson:part:header @:header <hson-part lib:at=button/>/>' }, button: { document: '<hson:part:button @:button "Go"/>' } } } });
     const source = subject(doc(map, "layout"), "page"), original = map.parts.must("parts").root();
     const ledger = enumerate_livemap_issued_quids(internal_livemap_aggregate_authority(map).identityEpoch().issued());
     const page = compose_livemap_document_internal(map, "layout", "result");

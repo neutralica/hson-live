@@ -190,8 +190,8 @@ test("protected substitutions bound provisional depth without dropping reached g
   const prefix = 'import { Hson } from "hson-live"; const x = Hson.part`';
   const hole = '${["<", "«", "}"]}';
   const bodies = [
-    '<div hson:part event:go={<hson:event on:formdata str:f=^{formdata:get("em' + hole + 'ail")} ..>} <b/>/>',
-    '<div hson:part num:d=?{local:DISTANCE(?{state «x' + hole + '»}) OR 0} <b/>/>',
+    '<hson:part:div event:go={<hson:event on:formdata str:f=^{formdata:get("em' + hole + 'ail")} ..>} <b/>/>',
+    '<hson:part:div num:d=?{local:DISTANCE(?{state «x' + hole + '»}) OR 0} <b/>/>',
   ];
   for (const [index, body] of bodies.entries()) {
     const fileName = "/protected.ts";

@@ -134,7 +134,7 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
   });
   check("nested q writes obey the immutable governing Document Schema", () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "nav" content <repeat <tag "button" content "empty">>>>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.create({ parts: { parts: { nav: part('<nav hson:part <button @:buttonOne/>/>') } },
+    const map = hsonLiveMap.create({ parts: { parts: { nav: part('<hson:part:nav <button @:buttonOne/>/>') } },
       page: { document: '<main <hson-part @:nav lib=parts lib:at=nav/>/>', schema } });
     const doc = page(map), child = doc.q("nav")!.q("buttonOne")!, before = doc.snap(), rev = map.rev;
     assert.throws(() => child.replace(hsonTransform.fromHson('<aside/>').toNode().$_content[0]!));

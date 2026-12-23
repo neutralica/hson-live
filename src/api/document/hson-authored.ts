@@ -13,7 +13,8 @@ import type { HsonSourceProvenanceBuilder } from "../../internal/hson-source-pro
 
 /** @internal No owner or identity issuance: declarations belong to this one operation. */
 export function qualify_authored_document_source(source: string, quads: Map<HsonNode, string>, provenance?: HsonSourceProvenanceBuilder): HsonNode {
-  const { tokens } = tokenize_authored_part(source, provenance, undefined, "Hson.document");
+  const { tokens, style } = tokenize_authored_part(source, provenance, undefined, "Hson.document");
+  if (style !== undefined) throw new TypeError("A Part stylesheet requires complete Part admission.");
   const root = assemble_hson_source(tokens, split_attrs_meta, { allowTopLevelDocumentText: true }, provenance, false,
     (node, declaration) => { quads.set(node, declaration.value); });
   return qualify_hson_document_root(root);
@@ -33,6 +34,9 @@ export function assemble_authored_document(tokens: Tokens[], values: readonly (r
 }
 
 /** @internal Brand only qualified authored output, never canonical output. */
-export function serialize_authored_document(root: HsonNode, quads: ReadonlyMap<HsonNode, string>, inlineEvents = false): HsonAuthored {
-  return serialize_hson_authored_document_content(root, quads, inlineEvents) as HsonAuthored;
+export function serialize_authored_document(root: HsonNode, quads: ReadonlyMap<HsonNode, string>, inlineEvents = false, style?: string): HsonAuthored {
+  const source = serialize_hson_authored_document_content(root, quads, inlineEvents);
+  if (style === undefined) return source as HsonAuthored;
+  if (root.$_content.length !== 1) throw new TypeError("A Part stylesheet requires one complete Part declaration.");
+  return (source.slice(0, -2) + " <hson:style {" + style + "}/>/>") as HsonAuthored;
 }

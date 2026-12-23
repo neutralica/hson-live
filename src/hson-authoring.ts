@@ -23,7 +23,7 @@ import { nominal_schema_compilation } from "./internal/hson-schema/compiled-hand
 import { schema_template_with_imports } from "./internal/hson-schema/authored/compile-source.js";
 import { parse_authored_query } from "./internal/authored-queries.js";
 import { qualify_part_definition } from "./internal/part-definition-validation.js";
-import { tokenize_authored_part } from "./internal/authored-part-source.js";
+import { read_authored_part_css, tokenize_authored_part } from "./internal/authored-part-source.js";
 import { parse_named_document_event } from "./internal/authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "./internal/hson-declarative.js";
 export { ANY_DATA, ANY_DOCUMENT } from "./api/schema/hson-schema.js";
@@ -159,11 +159,12 @@ function data_parse(input: string | TemplateStringsArray, ...substitutions: read
 function document_tag(strings: TemplateStringsArray, ...substitutions: readonly DocumentSubstitution[]): HsonAuthored {
   const template = reconstruct_hson_interpolated_template(strings, substitutions);
   const quads = new Map<HsonNode, string>();
-  const { tokens } = tokenize_authored_part(template.source, undefined, { slots: template.slots, substitutions }, "Hson.document");
+  const { tokens, style } = tokenize_authored_part(template.source, undefined, { slots: template.slots, substitutions }, "Hson.document");
   const values = interpolation_values(template.source, tokens, substitutions, "document", quads);
   try {
     const root = assemble_authored_document(tokens, values, quads);
-    return serialize_authored_document(root, quads, true);
+    if (style !== undefined) read_authored_part_css(style);
+    return serialize_authored_document(root, quads, true, style);
   } catch (cause) {
     if (is_transform_error(cause)) throw cause;
     _throw_transform_err("composed Hson.document value failed admission", "Hson.document", undefined, cause,
@@ -173,25 +174,34 @@ function document_tag(strings: TemplateStringsArray, ...substitutions: readonly 
 
 /** Capture a complete Part and lower its named inline Events in authored order. */
 function part_tag(strings: TemplateStringsArray, ...substitutions: readonly DocumentSubstitution[]):
-  Readonly<{document: HsonAuthored; events?: Readonly<Record<string, HsonEventSource>>}> {
-  const template = reconstruct_hson_interpolated_template(strings, substitutions);
+  Readonly<{document: HsonAuthored; css?: import("./core/style.types.js").CssMap; events?: Readonly<Record<string, HsonEventSource>>}> {
+  const template = whole_declaration_template(strings, substitutions);
   const quads = new Map<HsonNode, string>();
-  const { tokens, events, parsed } = tokenize_authored_part(template.source, undefined,
+  const { tokens, events, parsed, style } = tokenize_authored_part(template.source, undefined,
     template.slots.length ? { slots: template.slots, substitutions } : undefined);
   const values = interpolation_values(template.source, tokens, substitutions, "document", quads);
   const root = assemble_authored_document(tokens, values, quads);
   qualify_part_definition(root, parsed);
   const document = serialize_authored_document(root, quads);
-  return Object.freeze({document, ...(events.size ? {events: Object.freeze(Object.fromEntries(events))} : {})});
+  return Object.freeze({document, ...(style === undefined ? {} : {css: read_authored_part_css(style)}),
+    ...(events.size ? {events: Object.freeze(Object.fromEntries(events))} : {})});
+}
+
+/** A whole declaration slot delegates directly to the receiving family reader. */
+function whole_declaration_template(strings: TemplateStringsArray, substitutions: readonly DocumentSubstitution[]) {
+  const template = reconstruct_hson_interpolated_template(strings, substitutions);
+  const candidate = substitutions[0];
+  return template.slots.length === 1 && !template.source.trim() && typeof candidate === "string"
+    ? { source: candidate, slots: [] } : template;
 }
 
 /** Validate one authored Event declaration, preserving the raw source. */
-function event_tag(strings: TemplateStringsArray): HsonEventSource {
-  if (arguments.length > 1) {
-    _throw_transform_err("Hson.event requires a substitution-free tagged template.", "Hson.event", undefined, undefined,
+function event_tag(strings: TemplateStringsArray, ...substitutions: readonly DocumentSubstitution[]): HsonEventSource {
+  const { source, slots } = whole_declaration_template(strings, substitutions);
+  if (slots.length) {
+    _throw_transform_err("Hson.event requires literal source or one whole Event declaration.", "Hson.event", undefined, undefined,
       { code: HSON_TAGGED_TEMPLATE_REQUIRED, stage: "template-admission" });
   }
-  const { source } = reconstruct_hson_interpolated_template(strings, []);
   dispatch_hson_declaration(recognize_hson_declaration(source), {
     "hson:event": text => parse_named_document_event(text, "Hson.event"),
   }, "hson:event");
@@ -199,12 +209,12 @@ function event_tag(strings: TemplateStringsArray): HsonEventSource {
 }
 
 /** Validate a reusable Query declaration, preserving authored source coordinates. */
-function query_tag(strings: TemplateStringsArray): HsonQuerySource {
-  if (arguments.length > 1) {
-    _throw_transform_err("Hson.query requires a substitution-free tagged template.", "Hson.query", undefined, undefined,
+function query_tag(strings: TemplateStringsArray, ...substitutions: readonly DocumentSubstitution[]): HsonQuerySource {
+  const { source, slots } = whole_declaration_template(strings, substitutions);
+  if (slots.length) {
+    _throw_transform_err("Hson.query requires literal source or one whole Query declaration.", "Hson.query", undefined, undefined,
       { code: HSON_TAGGED_TEMPLATE_REQUIRED, stage: "template-admission" });
   }
-  const { source } = reconstruct_hson_interpolated_template(strings, []);
   parse_authored_query(source);
   return source as HsonQuerySource;
 }

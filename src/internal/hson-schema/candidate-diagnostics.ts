@@ -316,7 +316,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
     }
     if (isDefinition && document.admission === "qualified" && document.librarySourceAdmission === "qualified" && document.partDeclarations.every(flag => !flag.root)) {
-      report(document.definitionRoot, "HSON_PART_DECLARATION_MISSING", "Part definition root requires the hson:part flag.");
+      report(document.definitionRoot, "HSON_PART_DECLARATION_MISSING", "Part definition root requires a <hson:part:element …/> declaration.");
     }
     for (const flag of document.optionalStructures) {
       if (flag.issue !== undefined) report(flag.location, "HSON_PART_OPTIONAL_INVALID", flag.issue);

@@ -106,7 +106,7 @@ async function grammarHarness() {
 const { tokenize, has, hasScope, createRegistry } = await grammarHarness();
 
 await test("GFX02 element header highlighting", async () => {
-  const graphics = await tokenize("source.hson", '<div hson:part #meter .panel .interactive\n  --intensity=^{intensity} --distance="?{track «distance» OR 0}"/>');
+  const graphics = await tokenize("source.hson", '<hson:part:div #meter .panel .interactive\n  --intensity=^{intensity} --distance="?{track «distance» OR 0}"/>');
   for (const value of ["meter", "panel", "interactive"]) {
     assert.ok(has(graphics, value, "entity.other.attribute-name.shorthand.hson"));
     assert.ok(!has(graphics, value, "constant.language.flag.hson"));
@@ -120,7 +120,7 @@ await test("GFX02 element header highlighting", async () => {
 });
 
 await test("GFX02 R4 highlights flush-left header terms and comment-separated assignments", async () => {
-  const tokens = await tokenize("source.hson", '<div hson:part\n#meter\n.panel\n--distance // note\n// next line\n=^{distance}\n--color="red"/>');
+  const tokens = await tokenize("source.hson", '<hson:part:div\n#meter\n.panel\n--distance // note\n// next line\n=^{distance}\n--color="red"/>');
   for (const term of ["meter", "panel"]) {
     assert.ok(has(tokens, term, "entity.other.attribute-name.shorthand.hson"), term);
     assert.ok(!has(tokens, term, "constant.language.flag.hson"), term);
@@ -134,7 +134,7 @@ await test("GFX02 R4 highlights flush-left header terms and comment-separated as
 
 await test("GFX02 R7 retains pending assignment across comment trivia", async () => {
   for (const assignment of ["--first=// after", "--first// before\n= // after"]) {
-    const source = '<div hson:part\n' + assignment + '\n// next\n\n^{distance}// trailing\n.second\n--third="red"/>';
+    const source = '<hson:part:div\n' + assignment + '\n// next\n\n^{distance}// trailing\n.second\n--third="red"/>';
     const tokens = await tokenize("source.hson", source);
     for (const name of ["--first", "--third"]) {
       assert.ok(has(tokens, name, "entity.other.attribute-name.custom-property.hson"), name);
@@ -160,7 +160,7 @@ await test("GFX02 R10 highlights whole assignment operands and the remaining hea
   ];
   for (const [operand, sample, scope] of cases) {
     for (const assignment of ["--first=// after", "--first// before\n= // after"]) {
-      const source = '<div hson:part\n' + assignment + '\n// next\n\n' + operand
+      const source = '<hson:part:div\n' + assignment + '\n// next\n\n' + operand
         + '// trailing\n#id .panel --next="blue" title="caption"/>';
       const tokens = await tokenize("source.hson", source);
       assert.ok(has(tokens, "--first", "entity.other.attribute-name.custom-property.hson"), source);
@@ -510,7 +510,7 @@ await test("Editor grammar", async () => {
   }
   process.stdout.write("ok - native standalone and Markdown bracket metadata excludes quoted names and multiline strings\n");
 
-  const partDeclaration = await tokenize('source.hson', '<button hson:part disabled/>');
+  const partDeclaration = await tokenize('source.hson', '<hson:part:button disabled/>');
   assert.ok(has(partDeclaration, 'hson:part', 'keyword.declaration.part.hson'));
   assert.ok(has(partDeclaration, ':', 'punctuation.separator.attribute.hson'));
 
@@ -696,7 +696,7 @@ await test("Editor grammar", async () => {
     assert.ok(!hasScope(retired, 'entity.other.attribute-name.sending.hson'), form);
   }
 
-  const referenceExample = `<div class="column" hson:part part:optional
+  const referenceExample = `<hson:part:div class="column" part:optional
   data:blocks=%{someBlocks}
   <hson-part for:each=^{blocks} lib:at=^{each.kind} :block:data=^{each}/>
 />`;
@@ -761,7 +761,7 @@ await test("Editor grammar", async () => {
       }
       if (value.includes('%{')) assert.ok(has(tokens, 'member', 'variable.parameter.incoming.hson'));
     }
-    const simple = await tokenize(scope, wrapped('<p hson:part str:title=%title data:value=^slide.title?/>'));
+    const simple = await tokenize(scope, wrapped('<hson:part:p str:title=%title data:value=^slide.title?/>'));
     assert.ok(has(simple, '%', 'keyword.operator.interpolation.percent.hson'));
     assert.ok(has(simple, 'title', 'variable.parameter.incoming.hson'));
     assert.ok(has(simple, '^', 'keyword.operator.interpolation.caret.hson'));

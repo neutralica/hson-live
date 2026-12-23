@@ -377,7 +377,7 @@ test("private retirements publish progress while equal Query output keeps the in
         row: Hson.query`<hson:query ?{source «rows.0»}>`,
         label: Hson.query`<hson:query ?{read/row «label»}>`,
       } },
-      parts: { parts: { pane: { document: Hson.document`<main hson:part <p "?{read/label}"/>/>` } } },
+      parts: { parts: { pane: { document: Hson.document`<hson:part:main <p "?{read/label}"/>/>` } } },
       page: { document: Hson.document`<hson-part @:pane lib:at=parts/pane/>` },
     });
     const a = core(map), registry = a.hostedRegistry(), authority = a.hostedPosition().authority;
@@ -420,7 +420,7 @@ test("private retirements publish progress while equal Query output keeps the in
 test("flat and scoped equal element edits reach both claimed and unclaimed receivers", () => {
   for (const scoped of [false, true]) for (const observed of [false, true]) {
     const map = scoped ? hsonLiveMap.create({
-      parts: { parts: { aside: { document: Hson.document`<aside hson:part/>` } } },
+      parts: { parts: { aside: { document: Hson.document`<hson:part:aside/>` } } },
       page: { document: Hson.document`<main <button/> <button/> <hson-part lib:at=parts/aside/>/>` },
     }) : hsonLiveMap.create({ page: { document: "<main <button/> <button/>/>" } });
     const target = { kind: "path" as const, path: validate_document_path([0, 0, 1, 0, 0, 0]) };

@@ -9,7 +9,7 @@ import { action_document } from "../../dist/internal/action-document.js";
 import { application_hosting } from "../../dist/internal/application-admission.js";
 import { deck } from "./hson-queries-deck.mts";
 
-const counterPart = Hson.document`<main @:counter hson:part num:n=%{amount}
+const counterPart = Hson.document`<hson:part:main @:counter num:n=%{amount}
   <output id="count" "^{n}"/>
   <button type="button" id="inc" event:increment "Increment"/>
 />`;

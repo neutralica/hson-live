@@ -29,7 +29,7 @@ export const fallback = {
   caption: {text: "waiting", order: "waiting", origin: "origin waiting", countOnly: "count waiting"},
 };
 
-export const panel = {document: Hson.document`<section hson:part
+export const panel = {document: Hson.document`<hson:part:section
   <output id="draft-seed" hidden "?{seed «draft»}"/>
   <output id="policy" hidden "?{seed «policy»}"/>
   <output id="related-authority" "?{other «text»}"/>

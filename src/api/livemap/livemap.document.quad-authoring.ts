@@ -5,7 +5,7 @@ import type { AuthoredQuadDeclaration } from "../transform/token.types.js";
 import { assemble_hson_source } from "../transform/parsers/parse-hson-source.js";
 import { split_attrs_meta } from "../transform/utils/hson-utils/split-attrs-meta.js";
 import { HsonSourceProvenanceBuilder } from "../../internal/hson-source-provenance/hson-source-provenance.js";
-import { tokenize_authored_part } from "../../internal/authored-part-source.js";
+import { read_authored_part_css, tokenize_authored_part } from "../../internal/authored-part-source.js";
 import type { PartEvents } from "../../internal/part-events.js";
 import { normalize_document_root } from "./livemap.document.js";
 import { validate_document_path } from "./livemap.document.path.js";
@@ -30,11 +30,11 @@ export function register_document_quad_declaration(names: Map<string, AuthoredQu
 /** Private authored source admission, preserving scanner diagnostics and occurrence evidence. @internal */
 export function parse_authored_document_library(
   source: string,
-  provenance = new HsonSourceProvenanceBuilder(),
-): Readonly<{ root: HsonNode; declarations: readonly DocumentQuadAdmission[]; events?: PartEvents }> {
+  provenance = new HsonSourceProvenanceBuilder(), legacyPart = false,
+): Readonly<{ root: HsonNode; declarations: readonly DocumentQuadAdmission[]; events?: PartEvents; css?: ReturnType<typeof read_authored_part_css> }> {
   const names = new Map<string, AuthoredQuadDeclaration>();
   const subjects = new WeakMap<HsonNode, string>();
-  const { tokens, parsed } = tokenize_authored_part(source, provenance, undefined, "LiveMap.authored-document");
+  const { tokens, parsed, style } = tokenize_authored_part(source, provenance, undefined, "LiveMap.authored-document", legacyPart);
   const root = normalize_document_root(assemble_hson_source(tokens, split_attrs_meta,
     { allowTopLevelDocumentText: true }, provenance, false, (node, declaration) => {
       if (!is_ordinary_element_node(node)) fail_quad_declaration("QUAD subject must be an ordinary document element", declaration, "HSON_LIBRARY_QUAD_INELIGIBLE");
@@ -53,5 +53,6 @@ export function parse_authored_document_library(
     }
   }
   if (declarations.length !== names.size) throw new Error("Authored QUAD occurrence was lost during document admission.");
-  return Object.freeze({ root, declarations: Object.freeze(declarations), ...(parsed.size === 0 ? {} : { events: parsed }) });
+  return Object.freeze({ root, declarations: Object.freeze(declarations), ...(parsed.size === 0 ? {} : { events: parsed }),
+    ...(style === undefined ? {} : {css: read_authored_part_css(style)}) });
 }

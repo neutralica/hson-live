@@ -18,7 +18,7 @@ await test("reviewed hosted release binds policy, receiver and application befor
 const custom = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "html" attrs <props <data-example <optional <exact "PRIVATE_RULE_CONTROL">>>>>');
 const visible = marker => ({document: '<main' + marker + ' "Visible"/>', access: "shared"});
 const auth = ({requested}) => requested;
-const part = Hson.document\`<main hson:part data-p14-ignition="authored" <button type="button" event:captured "Visible"/>/>\`;
+const part = Hson.document\`<hson:part:main data-p14-ignition="authored" <button type="button" event:captured "Visible"/>/>\`;
 const event = Hson.event\`<hson:event on:click str:argument_value="TEST_CAPTURE_SENTINEL" {host:TEST_PRIVATE_ACTION(<'value' ^{argument_value}>)}>\`;
 const defaultLoc = hsonLiveMap.locus.create({
   page: { document: '<hson-part lib:at=ui/main/>', access: "shared" },

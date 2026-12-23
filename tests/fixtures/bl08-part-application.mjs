@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 
-export const pick = Hson.part`<button hson:part str:label=%{label}
+export const pick = Hson.part`<hson:part:button str:label=%{label}
   event:select={ <hson:event on:click str:argument_label=^{label} num:argument_x=^{click.clientX} {local:SELECT(^{argument_label} ^{argument_x})}
     pend {local:OBSERVE(^{label} ^{settlement.status})}
     ok {local:OBSERVE(^{args.0} ^{settlement.status} ^{result})}
@@ -12,7 +12,7 @@ export const pick = Hson.part`<button hson:part str:label=%{label}
   event:second={<hson:event on:click {local:PING()}>}
   "^{label}"
 />`;
-export const panel = {document: Hson.document`<section hson:part
+export const panel = {document: Hson.document`<hson:part:section
   <hson-part @:left lib:at=ui/pick :label:str="Left"/>
   <hson-part @:right lib:at=ui/pick :label:str="Right"/>
   <output id="left" "?{answers «left»}"/>
@@ -23,7 +23,7 @@ export const panel = {document: Hson.document`<section hson:part
   <output id="left-second" "?{answers «leftSecond»}"/>
   <span id="progress" "?{progress}"/>
 />`};
-export const preview = Hson.part`<aside hson:part
+export const preview = Hson.part`<hson:part:aside
   <button id="preview" event:preview={<hson:event on:click {local:PREVIEW()}>} "Preview"/>
   <div id="document-input" <p "seed"/>/>
   <div id="document-result" <p "Document waiting"/>/>

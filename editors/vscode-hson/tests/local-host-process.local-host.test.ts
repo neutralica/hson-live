@@ -551,10 +551,10 @@ let allowClick = true;
 let allowInformation = true;
 let received: unknown;
 const locus = hsonLiveMap.locus.create({
-  ui: { parts: { button: Hson.part\`<button hson:part id="go"
+  ui: { parts: { button: Hson.part\`<hson:part:button id="go"
     event:go={<hson:event on:click num:x=^{click.clientX} :x:num=^{x} {local:CLICK(^{x} false)}
       when={^{click.detail} IS 1} :last:num=^{x}>} "Go: ?{go «x» OR 0}"/>\`,
-    hostText: Hson.part\`<output hson:part id="host-sample" "Hosted: ?{page/submit «n» OR 0}"/>\`,
+    hostText: Hson.part\`<hson:part:output id="host-sample" "Hosted: ?{page/submit «n» OR 0}"/>\`,
   } },
   page: {
     document: Hson.document\`<html <head/> <body <hson-part lib:at=ui/button/> <hson-part lib:at=ui/hostText/>/>/>\`,
@@ -682,8 +682,8 @@ const locus = hsonLiveMap.locus.create({
     mirror: Hson.query\`<hson:query ?{view/title}>\`,
   }},
   ui: {parts: {
-    title: Hson.part\`<h1 hson:part "?{view/title}"/>\`,
-    mirror: Hson.part\`<p hson:part "?{view/mirror}"/>\`,
+    title: Hson.part\`<hson:part:h1 "?{view/title}"/>\`,
+    mirror: Hson.part\`<hson:part:p "?{view/mirror}"/>\`,
   }},
   page: {document: Hson.document\`<html <head/> <body <hson-part lib:at=ui/title/> <hson-part lib:at=ui/mirror/>/>/>\`, access:"shared"},
 }, {authorizeProjection: ({requested, localActions}) => ({...requested,
@@ -823,7 +823,7 @@ const locus = hsonLiveMap.locus.create({
     packet: Hson.query\`<hson:query ?{page/move}>\`,
     y: Hson.query\`<hson:query ?{view/packet «y» OR 0}>\`,
   }},
-  ui: {parts: { tracker: Hson.part\`<main hson:part num:distance=?{view/distance OR 0}
+  ui: {parts: { tracker: Hson.part\`<hson:part:main num:distance=?{view/distance OR 0}
     <p id="tracker" "?{caption «label»} ?{page/move «x» OR 0}, Y: ?{page/move «y» OR 0}. Pair: ?{view/pair «1»}. Distance: ^{distance}."/>
     <p id="y" "?{view/y}"/>
   />\` }},
@@ -972,7 +972,7 @@ const locus = hsonLiveMap.locus.create({
 export const application = hsonLiveHost.create({name:"coordinates",dispose:()=>locus.dispose()});
 application.GET("/",locus.doc.must("page"));
 `;
-    writeFileSync(entry, source(`coordinates: Hson.part\`<p hson:part "${text}"/>\``));
+    writeFileSync(entry, source(`coordinates: Hson.part\`<hson:part:p "${text}"/>\``));
     const {httpUrl: url} = await controller.start(await resolved(root));
     assert.ok(url);
     const { withChrome } = await import(pathToFileURL(join(repositoryRoot, "scripts/pilot/chrome.mjs")).href);
@@ -995,8 +995,8 @@ application.GET("/",locus.doc.must("page"));
     await controller.stop();
     assert.doesNotMatch(output.join("\n"), /omitted local Action ""/);
     const forwarded = (caption: string) => source(`
-      coordinates: Hson.part\`<section hson:part <hson-part lib:at=ui/label ${caption}/>/>\`,
-      label: Hson.part\`<p hson:part "%{caption}"/>\`,
+      coordinates: Hson.part\`<hson:part:section <hson-part lib:at=ui/label ${caption}/>/>\`,
+      label: Hson.part\`<hson:part:p "%{caption}"/>\`,
     `);
     writeFileSync(entry, forwarded(`:caption:str="${text}"`));
     const {httpUrl: forwardedUrl} = await controller.start(await resolved(root));
@@ -1041,7 +1041,7 @@ let continuity = true, information = true, execute = true;
 const row = label => ({label, left: "A", right: "X: 0 / B"});
 const locus = hsonLiveMap.locus.create({
   data: {json: {rows: [row("A"), row("B")]}},
-  ui: {parts: {rows: Hson.part\`<section hson:part data:rows=?{data «rows»}
+  ui: {parts: {rows: Hson.part\`<hson:part:section data:rows=?{data «rows»}
     <article for:row=^{rows} <span "^{row.label}"/>
       <button class="later" event:later={<hson:event on:click num:n=^{click.detail} :n:num=^{n} debounce=300 {local:TRACK(^{n})} :final:num=^{n}>} "?{later «n» OR 0}"/>
       <button class="once" event:once={<hson:event on:click num:n=^{click.detail} once :n:num=^{n} throttle=1000 {local:TRACK(^{n})}>} "?{once «n» OR 0}"/>

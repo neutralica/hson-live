@@ -12,7 +12,7 @@ async function until(condition, message) {
 export async function checkAuthoredEventTiming() {
   const map = hsonLiveMap.create({
     parts: { parts: { input: {
-      document: '<input hson:part event:record/>',
+      document: '<hson:part:input event:record/>',
       events: { record: "<hson:event on:input preventDefault str:argument_value=^{input.target.value} debounce=35 once {local:RECORD(<'value' ^{argument_value}>)}>" },
     } } },
     page: { document: "<main <hson-part lib:at=parts/input/><hson-part lib:at=parts/input/><hson-part lib:at=parts/input/><hson-part lib:at=parts/input/><hson-part lib:at=parts/input/>/>" },

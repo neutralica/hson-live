@@ -76,12 +76,12 @@ test("reviewed Event argument decoding retains exact positional and named Data",
 });
 
 test("Complete Parts lower inline Events into separate one-shot hosted destinations", {timeout: 45_000}, async () => {
-  assert.throws(() => Hson.part`<section hson:part
+  assert.throws(() => Hson.part`<hson:part:section
     <button event:pick={<hson:event on:click {local:SELECT()}>}/>
     <button event:pick={<hson:event on:click {local:SELECT()}>}/>
   />`, /duplicate inline/i);
   assert.throws(() => Hson.part`<button event:go={<hson:event on:click {local:SELECT()}>}/>`, /definition root/i);
-  assert.throws(() => Hson.part`<button hson:part event:go={<hson:event on:click str:argument_label=^{missing} {local:SELECT(<'label' ^{argument_label}>)}>}/>`, /missing|binding/i);
+  assert.throws(() => Hson.part`<hson:part:button event:go={<hson:event on:click str:argument_label=^{missing} {local:SELECT(<'label' ^{argument_label}>)}>}/>`, /missing|binding/i);
   const specimen = await import(fixture);
   const directory = await mkdtemp(join(process.cwd(), ".bl08-parts-"));
   let host;

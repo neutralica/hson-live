@@ -1,6 +1,6 @@
 import { STR_TAG } from "../../core/constants.js";
 import { part_bare_operand, part_css_associations, part_literal_sigils } from "../../internal/part-scalar-source.js";
-import { is_part_data_qualifier, is_part_receiving_attribute, part_argument_name, part_scoped_text_references } from "../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_DECLARATION_PREFIX, is_part_data_qualifier, is_part_receiving_attribute, part_argument_name, part_scoped_text_references } from "../../internal/part-placeholder.js";
 import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
@@ -16,7 +16,7 @@ import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../core/projected-value-graph.js";
-import { is_ordered_projected_object, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { is_ordered_projected_object, ordered_projected_object, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { opaque_document_stylesheet } from "../../internal/css/opaque-stylesheet.js";
 import { merge_part_stylesheets } from "../../internal/css/part-stylesheet.js";
 import { encode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
@@ -26,6 +26,8 @@ import { admit_authored_livemap_document, admit_public_livemap_root } from "./li
 import { prepare_livemap_root } from "./livemap.document.js";
 import { decode_document_quads } from "./livemap.document.quad.js";
 import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
+import { tokenize_authored_part } from "../../internal/authored-part-source.js";
+import { assemble_authored_document, serialize_authored_document } from "../document/hson-authored.js";
 
 /** Portable owner contract, independent of application names and Schema. @internal */
 export type DataLibraryValidation = "hson-part-collection-v1";
@@ -44,10 +46,33 @@ export function assert_part_members_preserved(library: string, baseline: Ordered
   const next = new Map(is_ordered_projected_object(candidate) ? candidate.entries : []);
   for (const [name, definition] of baseline.entries) {
     const value = next.get(name);
-    if (value === undefined || !ordered_projected_value_equal(definition, value)) {
+    if (value === undefined || !ordered_projected_value_equal(definition, value)
+      && !(operation === "restore" && matches_migrated_part(definition, value))) {
       throw immutable_part_error(library, name, operation);
     }
   }
+}
+
+/** Restoration can retain a saved flag spelling after the configured source moves to a Part head. */
+function matches_migrated_part(configured: OrderedProjectedValue, saved: OrderedProjectedValue): boolean {
+  if (!is_ordered_projected_object(configured) || !is_ordered_projected_object(saved)) return false;
+  const source = (member: typeof configured) => member.entries.find(([key]) => key === "document")?.[1];
+  const before = source(saved), after = source(configured);
+  if (typeof before !== "string" || typeof after !== "string" || !after.includes("<" + PART_DECLARATION_PREFIX)) return false;
+  if (!ordered_projected_value_equal(
+    ordered_projected_object(configured.entries.filter(([key]) => key !== "document")),
+    ordered_projected_object(saved.entries.filter(([key]) => key !== "document")))) return false;
+  const previous = tokenize_authored_part(before, undefined, undefined, "Part restoration", true);
+  const open = previous.tokens[0];
+  if (open?.kind !== "OPEN" || !open.rawAttrs.some(attr => attr.name === PART_DECLARATION
+    && !before.startsWith(PART_DECLARATION_PREFIX, attr.start.index))) return false;
+  const current = tokenize_authored_part(after);
+  if (previous.style !== undefined || current.style !== undefined) return false;
+  const serialize = (tokens: typeof previous.tokens) => {
+    const quads = new Map<HsonNode, string>();
+    return serialize_authored_document(assemble_authored_document(tokens, [], quads), quads, true);
+  };
+  return serialize(previous.tokens) === serialize(current.tokens);
 }
 
 /** The only Part value supported by this cut. Absence of CSS differs from empty CSS. @internal */
@@ -88,9 +113,9 @@ export function assert_data_library_validation(validation: DataLibraryValidation
  * authored QUAD coordinates never enter a runtime identity overlay.
  * @internal
  */
-export function validate_part_collection(value: OrderedProjectedValue, parseEvent?: typeof parse_part_event): readonly ValidatedPart[] {
+export function validate_part_collection(value: OrderedProjectedValue, parseEvent?: typeof parse_part_event, legacyPart = false): readonly ValidatedPart[] {
   if (!is_ordered_projected_object(value)) throw new TypeError("Part collection requires a string-keyed data object.");
-  return Object.freeze(value.entries.map(([key, member]) => validate_part_member(key, member, parseEvent)));
+  return Object.freeze(value.entries.map(([key, member]) => validate_part_member(key, member, parseEvent, legacyPart)));
 }
 
 /** A completed append-only transition admits every new member, including unused ones. @internal */
@@ -102,15 +127,15 @@ export function validate_part_additions(baseline: OrderedProjectedValue, candida
 }
 
 /** Admission-time contract only; lexical/receiving analysis remains at use time. @internal */
-export function validate_part_member(key: string, member: OrderedProjectedValue, parseEvent?: typeof parse_part_event): ValidatedPart {
-  const part = read_part_member_source(key, member, parseEvent);
+export function validate_part_member(key: string, member: OrderedProjectedValue, parseEvent?: typeof parse_part_event, legacyPart = false): ValidatedPart {
+  const part = read_part_member_source(key, member, parseEvent, legacyPart);
   validate_part_definition_flags(part.root, part.events);
   if (part.events !== undefined) analyze_part_definition(part.root, undefined, part.events);
   return part;
 }
 
 /** Read the declared fields and Document shape before checking attachment and lexical contracts. @internal */
-export function read_part_member_source(key: string, member: OrderedProjectedValue, parseEvent?: typeof parse_part_event): ValidatedPart {
+export function read_part_member_source(key: string, member: OrderedProjectedValue, parseEvent?: typeof parse_part_event, legacyPart = false): ValidatedPart {
   assert_hson_identifier_name(key, "Part");
   if (!is_ordered_projected_object(member)) throw new TypeError("Part requires a data record.");
   const fields = new Map(member.entries);
@@ -119,7 +144,7 @@ export function read_part_member_source(key: string, member: OrderedProjectedVal
     name !== "document" && name !== "css" && name !== "stylesheet" && name !== "events")) {
     throw new TypeError("Part requires an authored document and accepts optional css, stylesheet and events; member Schema is unsupported.");
   }
-  const authored = parse_authored_document_library(source);
+  const authored = parse_authored_document_library(source, undefined, legacyPart);
   const root = admit_authored_livemap_document(authored.root, "Part document");
   const element = root.$_content[0];
   if (root.$_content.length !== 1 || !is_ordinary_element_node(element) || element.$_tag.toLowerCase() === "hson-part") {
@@ -147,7 +172,7 @@ export function read_admitted_part_member(member: OrderedProjectedValue | undefi
   if (!is_ordered_projected_object(member)) throw new Error("Invalid admitted Part definition.");
   const fields = new Map(member.entries), source = fields.get("document");
   if (typeof source !== "string") throw new Error("Invalid admitted Part source.");
-  const authored = parse_authored_document_library(source);
+  const authored = parse_authored_document_library(source, undefined, true);
   return interpret_part_source(key, fields, authored, authored.root);
 }
 
@@ -160,7 +185,9 @@ function interpret_part_source(key: string, fields: ReadonlyMap<string, OrderedP
   const names = new Set(authored.declarations.map(item => item.name));
   const records: DocumentCssRecord[] = [];
   if (typeof rawSheet === "string") records.push(opaque_document_stylesheet(rawSheet));
-  if (fields.has("css")) records.push(structured_part_stylesheet(materialize_projected_value(fields.get("css")!), names));
+  if (fields.has("css") && authored.css !== undefined) throw new TypeError("A Part accepts one structured CSS contribution.");
+  const structured = fields.has("css") ? materialize_projected_value(fields.get("css")!) : authored.css;
+  if (structured !== undefined) records.push(structured_part_stylesheet(structured, names));
   const css = records.length ? encode_portable_document_stylesheet(merge_part_stylesheets(records)) : undefined;
   const rawEvents = fields.get("events");
   const separate = rawEvents === undefined ? undefined : read_part_events(rawEvents, parseEvent);
@@ -181,7 +208,7 @@ export function validate_data_library(root: HsonNode, mode: string, validation: 
   assert_data_library_validation(validation, mode);
   if (validation === undefined) return undefined;
   const admitted = admit_public_livemap_root(root, "data", "Part collection");
-  return validate_part_collection(projected_value_from_hson_node(admitted));
+  return validate_part_collection(projected_value_from_hson_node(admitted), undefined, true);
 }
 
 /** Owned graph and immutable value used for composition and installation. @internal */
@@ -211,7 +238,7 @@ export function assert_shareable_part_definition(definition: unknown): void {
 
 export function assert_shareable_authored_part_source(source: unknown): void {
   if (typeof source !== "string" || !source.includes("?")) return;
-  const pending = [parse_authored_document_library(source).root];
+  const pending = [parse_authored_document_library(source, undefined, true).root];
   const check = (value: unknown, escaped?: ReadonlySet<number>) => {
     if (typeof value === "string" && value.includes("?{")
       && part_scoped_text_references(value, escaped).some(reference => "library" in reference)) {

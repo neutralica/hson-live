@@ -236,7 +236,7 @@ async function runAssertions(): Promise<void> {
     assert.ok(decode(document, result, hsonSemanticLegend).some(token => token.type === 'hsonType'));
   }
   fresh.dispose();
-  const taxonomy = 'import { Hson } from "hson-live/hson";\r\nexport const parts = { card: Hson.document`<section hson:part data:blocks="%{blocks}" <hson-part lib:at=^{block.kind.0}/> <list [1,2]> />` };';
+  const taxonomy = 'import { Hson } from "hson-live/hson";\r\nexport const parts = { card: Hson.document`<hson:part:section data:blocks="%{blocks}" <hson-part lib:at=^{block.kind.0}/> <list [1,2]> />` };';
   const taxonomyUri = vscode.Uri.file(join(workspace, 'taxonomy.ts'));
   await vscode.workspace.fs.writeFile(taxonomyUri, Buffer.from(taxonomy));
   const taxonomyDocument = await vscode.workspace.openTextDocument(taxonomyUri);

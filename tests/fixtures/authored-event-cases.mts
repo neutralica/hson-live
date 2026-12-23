@@ -38,12 +38,12 @@ import { native_placement_family, NATIVE_LISTENER_TARGETS } from "../../src/inte
 import { native_origin_rule } from "../../src/internal/native-event-profiles.ts";
 
 const advance = "<hson:event once stopProp document capture passive preventDefault stopImmediateProp on:click num:argument_step=3 {host:ADVANCE_SLIDE(<'step' ^{argument_step}>)}>";
-const literal = { document: Hson.document`<button hson:part event:advance id="literal" "Next"/>`,
+const literal = { document: Hson.document`<hson:part:button event:advance id="literal" "Next"/>`,
   events: { advance } } satisfies LiveMapDocumentPart;
-const typed = { document: Hson.document`<section hson:part data:args=%{args}
+const typed = { document: Hson.document`<hson:part:section data:args=%{args}
   <button event:advance class="one"/> <button event:advance class="two"/>/>`,
   events: { advance: "<hson:event on:click data:argument_panel=^{args} {local:OPEN_PANEL(<'panel' ^{argument_panel}>)}>" } } satisfies LiveMapDocumentPart;
-const incoming = { document: Hson.document`<button hson:part event:advance id="incoming"/>`,
+const incoming = { document: Hson.document`<hson:part:button event:advance id="incoming"/>`,
   events: { advance: "<hson:event on:click str:argument_title=%{text} {local:OPEN_PANEL(<'title' ^{argument_title}>)}>" } } satisfies LiveMapDocumentPart;
 const withoutInput = { ...literal, events: { advance: "<hson:event window capture preventDefault on:click {local:RESET_PANEL()}>" } };
 const collection = { parts: { literal, typed, incoming, withoutInput } };
@@ -105,8 +105,8 @@ function explicitObjectPlan(fields: readonly (readonly DataValueInput[])[], pref
 }
 
 function authored_attachment_order_cases(): void {
-  const raw = '<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>';
-  const normalized = Hson.document`<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>`;
+  const raw = '<hson:part:button str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>';
+  const normalized = Hson.document`<hson:part:button str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>`;
   assert.match(normalized, /str:z=.* str:a=.* event:z event:b event:a/);
   const connector = Hson.document`<hson-part lib:at=parts/example :z:str="Z" :a:str="A"/>`;
   assert.match(connector, /:z:str="Z" :a:str="A"/);
@@ -130,10 +130,10 @@ function authored_attachment_order_cases(): void {
 
 function structured_construction_cases(): void {
   const example = {
-    document: Hson.document`<button hson:part obj:card=%{card} event:advance/>`,
+    document: Hson.document`<hson:part:button obj:card=%{card} event:advance/>`,
     events: { advance: "<hson:event on:click obj:argument_packet={<forwarded ^{card} nullValue null>} {local:ADVANCE(<'packet' ^{argument_packet}>)}>" },
   };
-  const document = Hson.document`<section hson:part str:title=%{heading}
+  const document = Hson.document`<hson:part:section str:title=%{heading}
     <hson-part lib:at=parts/example :card:obj={<'title' ^{title} 'list' «true, null»>}/>
   />`;
   assert.match(document, /:card:obj=\{<'title'/);
@@ -209,7 +209,7 @@ function terminal_outcome_source_cases(): void {
 function authored_source_tag_cases(): void {
   const tagged = Hson.event`<hson:event on:input once str:argument_title=^{args.title} data:argument_value=^{input.target.value} {local:OPEN_PANEL(<'title' ^{argument_title} 'value' ^{argument_value}>)}>`;
   const ordinary = "<hson:event on:input once str:argument_title=^{args.title} data:argument_value=^{input.target.value} {local:OPEN_PANEL(<'title' ^{argument_title} 'value' ^{argument_value}>)}>";
-  const part = { document: Hson.document`<button hson:part data:args=%{args} event:advance/>`,
+  const part = { document: Hson.document`<hson:part:button data:args=%{args} event:advance/>`,
     events: { advance: tagged } } satisfies LiveMapDocumentPart;
   const admit = (member: LiveMapDocumentPart) => hsonLiveMap.create({
     parts: { parts: { example: member } },
@@ -335,7 +335,7 @@ function grammar_cases() {
   });
   const missing = advance.replace('num:argument_step=3', "num:argument_step=^{undeclared}");
   assert.throws(() => admit(missing), error => read_transform_error_details(error)?.source?.index === missing.indexOf("^{undeclared}"));
-  assert.throws(() => admit(advance, "<button hson:part event:unknown/>"), /Missing Part event declaration/);
+  assert.throws(() => admit(advance, "<hson:part:button event:unknown/>"), /Missing Part event declaration/);
   assert.throws(() => hsonLiveMap.create({ parts: { parts: { missing: {
     document: literal.document,
   } } } }), /requires a governed Part's events collection/);
@@ -348,10 +348,10 @@ function grammar_cases() {
   const normalized = Hson.document`<button event:advance="event:advance"/>`;
   assert.equal(normalized, valued);
   assert.equal(Hson.document`<button event:advance="${"event:advance"}"/>`, valued);
-  const inert = admit(advance, Hson.document`<main hson:part ${normalized}/>`);
+  const inert = admit(advance, Hson.document`<hson:part:main ${normalized}/>`);
   assert.deepEqual(descriptors(inert), []);
   assert.match(inert.doc.page.render(), /event:advance="event:advance"/);
-  const mixed = admit(advance, Hson.document`<button hson:part event:phase="ready" event:advance/>`);
+  const mixed = admit(advance, Hson.document`<hson:part:button event:phase="ready" event:advance/>`);
   assert.equal(descriptors(mixed)[0]?.attrs?.["event:phase"], "ready");
   const bare = Hson.document`<button event:advance/>`;
   assert.equal(bare, "<button event:advance/>");
@@ -369,19 +369,19 @@ function grammar_cases() {
   assert.equal(Hson.document.fromNode(observed), valued);
   assert.equal(source.toHson().serialize(), bare);
   assert.equal(hsonTransform.fromNode(hsonTransform.fromHson("<button disabled/>").toNode()).toHson().serialize(), "<button disabled/>");
-  const readmitted = admit(advance, Hson.document`<main hson:part ${serialized}/>`);
+  const readmitted = admit(advance, Hson.document`<hson:part:main ${serialized}/>`);
   assert.deepEqual(descriptors(readmitted), []);
   assert.match(readmitted.doc.page.render(), /event:advance="event:advance"/);
-  assert.equal(descriptors(admit(advance, Hson.document`<main hson:part ${bare}/>`)).length, 1);
+  assert.equal(descriptors(admit(advance, Hson.document`<hson:part:main ${bare}/>`)).length, 1);
 
   const oracle = { launcher: "authored-event-cases", caseId: "public graph provenance" };
   const authored = "<button disabled event:advance/>";
   const closure = assertCanonicalClosure({ ...oracle, ingress: "hson-source", source: authored, cycles: 3 });
-  const controls = Hson.document`<main hson:part ${Hson.document`<section ${closure.serialized}/>`}/>`;
+  const controls = Hson.document`<hson:part:main ${Hson.document`<section ${closure.serialized}/>`}/>`;
   assert.equal(descriptors(admit(advance, controls)).length, 1);
   const serialize = (node: HsonNode) => assertCanonicalClosure({ ...oracle, ingress: "canonical-node", node }).serialized;
   const assertInert = (fragment: string, route: string) => {
-    const candidate = admit(advance, Hson.document`<main hson:part ${Hson.document`<section ${fragment}/>`}/>`);
+    const candidate = admit(advance, Hson.document`<hson:part:main ${Hson.document`<section ${fragment}/>`}/>`);
     assert.equal(descriptors(candidate).length, 0, route);
     assert.match(candidate.doc.page.render(), /event:advance="event:advance"/, route);
   };
@@ -414,8 +414,8 @@ function grammar_cases() {
   assertInert(hsonTransform.fromBinary(source.toBinary().serialize()).toHson().serialize(), "Binary transport");
   assertInert(hsonTransform.fromTrustedHtml(source.toHtml().serialize()).toHson().serialize(), "HTML transport");
 
-  assert.throws(() => admit(advance, "<button hson:part event:unknown/>"), error =>
-    read_transform_error_details(error)?.source?.index === "<button hson:part ".length);
+  assert.throws(() => admit(advance, "<hson:part:button event:unknown/>"), error =>
+    read_transform_error_details(error)?.source?.index === "<hson:part:button ".length);
   const qualified = descriptors(admit(advance.replace("ADVANCE_SLIDE", "deck-advance")));
   assert.equal(qualified[0]?.key, "deck-advance");
   assert.throws(() => admit(advance.replace("host:ADVANCE_SLIDE", "host:")), /governed Action identifier/);
@@ -423,7 +423,7 @@ function grammar_cases() {
   assert.throws(() => hsonLiveHost.create({ name: "reserved-document-action", actions: {
     "document.attrs.set": { target: "host", authority: "locus", handler() {} },
   } }), /reserved Application Action name "document\.attrs\.set"/);
-  assert.throws(() => admit(advance, '<div hson:part <hson-part event:advance lib:at=literal/>/>'), /ordinary Part element/);
+  assert.throws(() => admit(advance, '<hson:part:div <hson-part event:advance lib:at=literal/>/>'), /ordinary Part element/);
   assert.throws(() => hsonLiveMap.create({ parts: collection, page: { document: "<button event:advance/>" } }), /governed Part/);
   assert.throws(() => hsonTransform.fromHson("<hson:event/>").toNode(), /reserved/);
   assert.throws(() => plan_browser_realization(parse_authored_document_library(bare).root), /must be composed/);
@@ -437,7 +437,7 @@ function grammar_cases() {
 }
 
 function event_reference_ranges() {
-  const document = '<button hson:part data:args=%{args} event:advance/>';
+  const document = '<hson:part:button data:args=%{args} event:advance/>';
   const expression = "^{args.missing}";
   const declaration = `<hson:event on:click
   data:item=${expression} {local:OPEN_PANEL(<'item' ^{item?}>)}>`;
@@ -477,7 +477,7 @@ function event_reference_comments() {
   const compose = (local: string, incoming: string, newline: string, label = ' :label:str="Ready"') =>
     hsonLiveMap.create({
       parts: { parts: { card: {
-        document: '<button hson:part data:record=%{record} str:text=%{label?} event:advance/>',
+        document: '<hson:part:button data:record=%{record} str:text=%{label?} event:advance/>',
         events: { advance: `<hson:event on:click
           data:input=${local}// comment with < and >
           str:title=${incoming} {local:OPEN_PANEL(<'input' ^{input?} 'title' ^{title?}>)}// another comment${newline}>` },
@@ -497,9 +497,9 @@ function event_reference_comments() {
 
 function forwarded_event_cases() {
   const map = hsonLiveMap.create({ parts: { parts: {
-    leaf: { document: '<button hson:part part:optional data:args=%{args} event:advance/>',
+    leaf: { document: '<hson:part:button part:optional data:args=%{args} event:advance/>',
       events: { advance: "<hson:event on:click num:argument_value=^{args.value?} {local:OPEN_PANEL(<'value' ^{argument_value?}>)}>" } },
-    wrap: { document: '<main hson:part data:model=%{model?} <hson-part lib:at=leaf :args:data=^{model?}/>/>' },
+    wrap: { document: '<hson:part:main data:model=%{model?} <hson-part lib:at=leaf :args:data=^{model?}/>/>' },
   } }, page: { document: '<hson-part lib=parts lib:at=wrap :model:data={<value -0>}/>' } });
   assert.ok(descriptors(map)[0]?.data?.equals(Hson.data.from({ value: -0 })));
   assert.doesNotThrow(() => map.parts.parts.leaf.write());
@@ -513,7 +513,7 @@ function forwarded_event_cases() {
 
 function iterator_event_arguments() {
   const events = { advance: "<hson:event on:click data:argument_slide=^{row} num:argument_index=^{i} str:argument_title=\"Slide ^{i}: ^{row.title}\" str:argument_caption=%{caption?} str:argument_note=^{row.note?} {local:SELECT(<'slide' ^{argument_slide} 'index' ^{argument_index} 'title' ^{argument_title} 'caption' ^{argument_caption?} 'note' ^{argument_note?}>)}>" };
-  const slide = { document: '<section hson:part str:label=%{caption?} data:rows=%{slides} <button for:row:i=^{rows} event:advance/>/>', events } satisfies LiveMapDocumentPart;
+  const slide = { document: '<hson:part:section str:label=%{caption?} data:rows=%{slides} <button for:row:i=^{rows} event:advance/>/>', events } satisfies LiveMapDocumentPart;
   const make = (rows: string, caption = '') => hsonLiveMap.create({
     parts: { parts: { slide } },
     page: { document: `<hson-part lib:at=parts/slide ${caption} :slides:data={${rows}}/>` },
@@ -532,7 +532,7 @@ function iterator_event_arguments() {
   assert.throws(() => make('[<title true note 5>]'), /Event argument "argument_note" requires a str value/);
   assert.throws(() => make('[<title <> >]'), /interpolation requires a primitive/);
   assert.throws(() => hsonLiveMap.create({ parts: { parts: {
-    button: { document: '<button hson:part doc:fragment=%{fragment} event:advance/>',
+    button: { document: '<hson:part:button doc:fragment=%{fragment} event:advance/>',
       events: { advance: "<hson:event on:click data:argument_fragment=^{fragment} {local:SELECT(<'fragment' ^{argument_fragment}>)}>" } },
   } } }), /Document bindings cannot be sent/);
 }
@@ -581,7 +581,7 @@ async function submission_event_cases() {
   assert.throws(() => parse_named_document_event(source('{null}', "bool")), /bare Boolean or a whole typed reference/);
   assert.throws(() => parse_named_document_event(source('{<x "y">}', "arr")), /Expected a arr/);
   const captured = (row: unknown) => hsonLiveMap.create({
-    parts: { parts: { form: { document: '<form hson:part data:row=%{row} event:go/>',
+    parts: { parts: { form: { document: '<hson:part:form data:row=%{row} event:go/>',
       events: { go: "<hson:event on:formdata arr:argument_tags=^{row.tags} bool:argument_ready=^{row.ready} bool:argument_exists=^{formdata:has(\"tag\")} {local:SAVE(<'tags' ^{argument_tags} 'ready' ^{argument_ready} 'exists' ^{argument_exists}>)}>" } } } },
     page: { document: Hson.document`<hson-part lib:at=parts/form :row:data={${Reflect.apply(Hson.data.from, Hson.data, [row]).toHson()}}/>` },
   });
@@ -592,7 +592,7 @@ async function submission_event_cases() {
   const submit = "<hson:event on:submit str:argument_id=^{submit.target.id} str:argument_button=^{submit.submitter.name?} {local:SAVE(<'id' ^{argument_id} 'button' ^{argument_button?}>)}>";
   const formdata = "<hson:event on:formdata str:argument_email=^{formdata:get(\"email\")} arr:argument_tags=^{formdata:getAll(\"tag\")} bool:argument_upload=^{formdata:has(\"upload\")} str:argument_id=^{formdata.target.id} bool:argument_flag=false arr:argument_list={[true,null,<n -0>]} {local:SAVE(<'email' ^{argument_email} 'tags' ^{argument_tags} 'upload' ^{argument_upload} 'id' ^{argument_id} 'flag' ^{argument_flag} 'list' ^{argument_list}>)}>";
   const authored = hsonLiveMap.create({
-    parts: { parts: { form: { document: '<form hson:part event:submit event:formdata/>', events: { submit, formdata } } } },
+    parts: { parts: { form: { document: '<hson:part:form event:submit event:formdata/>', events: { submit, formdata } } } },
     page: { document: '<hson-part lib:at=parts/form/>', events: { formdata } },
   });
   const writable = hsonLiveMap.create({ page: { document: "<form/>" } });
@@ -666,7 +666,7 @@ async function native_event_cases() {
   const keyup = "<hson:event on:key:up num:argument_location=^{key.location} data:argument_composing=^{key.isComposing} {host:KEYUP(<'location' ^{argument_location} 'composing' ^{argument_composing}>)}>";
   const input = "<hson:event on:input str:argument_tag=^{input.target.tagName} str:argument_note=^{row.note?} data:argument_id=^{input.target.id} str:argument_name=^{input.target.name} str:argument_type=^{input.target.type} data:argument_value=^{input.target.value} data:argument_checked=^{input.target.checked} {local:INPUT(<'tag' ^{argument_tag} 'note' ^{argument_note?} 'id' ^{argument_id} 'name' ^{argument_name} 'type' ^{argument_type} 'value' ^{argument_value} 'checked' ^{argument_checked}>)}>";
   const change = "<hson:event on:change str:argument_value=^{change.target.value} {host:CHANGE(<'value' ^{argument_value}>)}>";
-  const control = { document: '<main hson:part data:rows=%{rows} <button for:row=^{rows} event:move event:down event:release event:cancel event:shortcut event:keyup event:input event:change/>/>',
+  const control = { document: '<hson:part:main data:rows=%{rows} <button for:row=^{rows} event:move event:down event:release event:cancel event:shortcut event:keyup event:input event:change/>/>',
     events: { move, down, release, cancel, shortcut, keyup, input, change } } satisfies LiveMapDocumentPart;
   const startup = { parts: { parts: { control } } };
   const rows = '[<value -0 note "ready">,<value 2>]';
@@ -715,7 +715,7 @@ async function native_event_cases() {
   const admit = (document: string, action: string) => hsonLiveMap.create({ parts: { parts: {
     control: { ...control, document, events: { move: action } },
   } } });
-  const button = '<button hson:part event:move/>';
+  const button = '<hson:part:button event:move/>';
   for (const property of ['pointer', 'pointer.twisT', 'pointer.clientX.foo', 'pointer.0']) {
     assert.throws(() => admit(button, move.replace('pointer.movementX', property)), /Unsupported pointer Event lookup/);
   }
@@ -725,21 +725,21 @@ async function native_event_cases() {
     assert.throws(() => admit(button, move.replace('on:pointer:move', selector)), /Unsupported Event selector/);
   }
   assert.throws(() => admit(button, move.replace('on:pointer:move', 'on:click')), /native pointer binding requires/);
-  const conflict = '<button hson:part data:pointer=%{stored} event:move "^{pointer.label}"/>';
+  const conflict = '<hson:part:button data:pointer=%{stored} event:move "^{pointer.label}"/>';
   assert.throws(() => admit(conflict, move), error => {
     assert.match(String(error), /Rename the Part local or its iterator alias/);
     assert.equal(read_transform_error_details(error)?.related?.find(item => item.role === "event-attachment")?.source.index, conflict.indexOf("event:move"));
     return true;
   });
-  assert.throws(() => admit('<main hson:part data:rows=%{rows} <button for:pointer=^{rows} event:move/>/>',
+  assert.throws(() => admit('<hson:part:main data:rows=%{rows} <button for:pointer=^{rows} event:move/>/>',
     "<hson:event on:pointer:move {local:MOVE()}>"), /Part local "pointer" conflicts/);
 
-  const lexical = admit('<main hson:part data:rows=%{rows} num:stored=%{pointer} <b for:pointer=^{rows} "^{pointer.label}"/> <button event:move/>/>',
+  const lexical = admit('<hson:part:main data:rows=%{rows} num:stored=%{pointer} <b for:pointer=^{rows} "^{pointer.label}"/> <button event:move/>/>',
     "<hson:event on:pointer:move num:argument_x=^{pointer.clientX} data:argument_copy=%{pointer?} {local:MOVE(<'x' ^{argument_x} 'copy' ^{argument_copy?}>)}>");
   lexical.admit({ page: { document: lexical.parts.parts.control.write({ rows: [{ label: "ordinary" }], pointer: -0 }) } });
   assert.match(lexical.doc.must("page").render(), /<b>ordinary<\/b>/);
   assert.ok(read(projectedState(lexical))[0]?.get("eventArgs")?.equals(explicitObjectPlan([["x","num","pointer","clientX"], ["copy","data",-0]])));
-  const click = admit('<button hson:part data:pointer=%{stored} event:move/>',
+  const click = admit('<hson:part:button data:pointer=%{stored} event:move/>',
     "<hson:event on:click num:argument_x=^{pointer.clientX} {local:MOVE(<'x' ^{argument_x}>)}>");
   click.admit({ page: { document: click.parts.parts.control.write({ stored: { clientX: -0 } }) } });
   assert.ok(descriptors(click)[0]?.data?.equals(Hson.data.from({ x: -0 })));
@@ -754,18 +754,18 @@ async function native_event_cases() {
   assert.throws(() => admit(button, keyboard.replace('key.code', 'keyboard.key')), /Missing Part local declaration "keyboard"/);
   assert.throws(() => admit(button, keyboard.replace('on:key:down', 'on:pointer:up')), /native key binding requires on:key:down or on:key:up/);
   assert.throws(() => admit(button, move.replace('on:pointer:move', 'on:key:up')), /native pointer binding requires/);
-  const local = '<button hson:part data:key=%{stored} event:move "^{key.code}"/>';
+  const local = '<hson:part:button data:key=%{stored} event:move "^{key.code}"/>';
   assert.throws(() => admit(local, keyboard), /Part local "key" conflicts/);
-  assert.throws(() => admit('<main hson:part data:rows=%{rows} <button for:row:key=^{rows} event:move/>/>',
+  assert.throws(() => admit('<hson:part:main data:rows=%{rows} <button for:row:key=^{rows} event:move/>/>',
     "<hson:event on:key:up {local:SHORTCUT()}>"), /Part local "key" conflicts/);
   const nonKeyboard = admit(local, "<hson:event on:pointer:cancel num:argument_id=^{pointer.pointerId} str:argument_code=^{key.code} {local:CANCEL(<'id' ^{argument_id} 'code' ^{argument_code}>)}>");
   nonKeyboard.admit({ page: { document: nonKeyboard.parts.parts.control.write({ stored: { code: "stored" } }) } });
   assert.match(nonKeyboard.doc.must("page").render(), /stored/);
   assert.ok(read(projectedState(nonKeyboard))[0]?.get("eventArgs")?.equals(explicitObjectPlan([['id', 'num', 'pointer', 'pointerId'], ['code', 'str', 'stored']])));
-  const lexicalKeyboard = admit('<button hson:part num:stored=%{key} event:move/>', keyboard);
+  const lexicalKeyboard = admit('<hson:part:button num:stored=%{key} event:move/>', keyboard);
   lexicalKeyboard.admit({ page: { document: lexicalKeyboard.parts.parts.control.write({ key: -0 }) } });
   assert.ok(read(projectedState(lexicalKeyboard))[0]?.get("eventArgs")?.equals(explicitObjectPlan([['code', 'str', 'key', 'code'], ['copy', 'data', -0]])));
-  const ordinaryKeyboard = admit('<button hson:part data:keyboard=%{stored} event:move/>',
+  const ordinaryKeyboard = admit('<hson:part:button data:keyboard=%{stored} event:move/>',
     "<hson:event on:key:down str:argument_pressed=^{key.key} str:argument_saved=^{keyboard.key} str:argument_label=\"saved: ^{keyboard.key}\" {local:SHORTCUT(<'pressed' ^{argument_pressed} 'saved' ^{argument_saved} 'label' ^{argument_label}>)}>");
   ordinaryKeyboard.admit({ page: { document: ordinaryKeyboard.parts.parts.control.write({ stored: { key: "saved" } }) } });
   assert.ok(read(projectedState(ordinaryKeyboard))[0]?.get("eventArgs")?.equals(explicitObjectPlan([
@@ -783,9 +783,9 @@ async function native_event_cases() {
   assert.throws(() => admit(button, change.replace("str:argument_value", "str:argument_value=^{change.target.id} str:argument_value")), /Duplicate/);
   assert.throws(() => admit(button, change.replace("on:change", "on:input")), /native change binding requires on:change/);
   assert.throws(() => admit(button, change.replace("change.target", "input.target")), /native input binding requires on:input/);
-  const changeLocal = '<button hson:part data:change=%{stored} event:move/>';
+  const changeLocal = '<hson:part:button data:change=%{stored} event:move/>';
   assert.throws(() => admit(changeLocal, change), /Part local "change" conflicts/);
-  assert.throws(() => admit('<main hson:part data:rows=%{rows} <button for:input=^{rows} event:move/>/>',
+  assert.throws(() => admit('<hson:part:main data:rows=%{rows} <button for:input=^{rows} event:move/>/>',
     "<hson:event on:input {local:INPUT()}>"), /Part local "input" conflicts/);
   const otherFamily = admit(changeLocal, "<hson:event on:input str:argument_value=^{input.target.value} str:argument_stored=^{change.target.value} {local:INPUT(<'value' ^{argument_value} 'stored' ^{argument_stored}>)}>");
   otherFamily.admit({ page: { document: otherFamily.parts.parts.control.write({ stored: { target: { value: "composed" } } }) } });
@@ -1325,7 +1325,7 @@ async function obsolete_action_ingress_cases(): Promise<void> {
   assert.throws(() => hsonLiveMap.create({ page: { ...document, events: { go: source } } }), obsolete);
   assert.throws(() => hsonLiveMap.locus.create({ page: { ...document, events: { go: source } } }), obsolete);
   assert.throws(() => hsonLiveMap.create({
-    parts: { parts: { button: { document: "<button hson:part event:go/>",
+    parts: { parts: { button: { document: "<hson:part:button event:go/>",
       events: { go: "<hson:event on:click local:GO>" } } } },
     page: { document: "<hson-part lib:at=parts/button/>" },
   }), obsolete);
@@ -1417,7 +1417,7 @@ function native_selector_cases(): void {
     assert.throws(() => read_event_argument_plan(event, [["x", "data", family, property]]), /Invalid canonical event argument plan operand/);
   }
   assert.throws(() => hsonLiveMap.create({ parts: { parts: { row: {
-    document: '<button hson:part data:click=%{position} event:check/>',
+    document: '<hson:part:button data:click=%{position} event:check/>',
     events: { check: "<hson:event on:click num:argument_x=^{click.clientX} {local:RUN(<'x' ^{argument_x}>)}>" },
   } } } }), /Part local "click" conflicts with the native click binding/);
 }

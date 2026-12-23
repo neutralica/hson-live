@@ -37,7 +37,7 @@ async function until(ready: () => boolean) {
 export async function mixed_publications() {
   const locus = hsonLiveMap.locus.create({
     page: { access: "shared", document: "<main <section <button/> <span/>/> <hson-part lib:at=parts/anchor/>/>" },
-    parts: { access: "private", parts: { anchor: { document: Hson.document`<i hson:part/>` } } },
+    parts: { access: "private", parts: { anchor: { document: Hson.document`<hson:part:i/>` } } },
   }, { authorizeProjection: ({ requested }) => requested });
   const binding = bind_locus_http(locus, { endpoint: "/mixed" });
   const http = hsonLiveMap.echo.transport.http({ endpoint: "http://witness.test/mixed",

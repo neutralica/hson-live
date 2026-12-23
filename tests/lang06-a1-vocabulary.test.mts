@@ -14,5 +14,5 @@ test("closed system metadata rejects incomplete and unknown names", () => {
   for (const source of ['<span metadata:row/>', '<span foo:part:optional/>', '<span particle:optional/>', '<span at="components/subtitle"/>']) {
     assert.doesNotThrow(() => document(source), source);
   }
-  assert.doesNotThrow(() => Hson.part`<span hson:part data:sub=%{sub} <span part:optional .unit "^{sub.unit?}"/>/>`);
+  assert.doesNotThrow(() => Hson.part`<hson:part:span data:sub=%{sub} <span part:optional .unit "^{sub.unit?}"/>/>`);
 });

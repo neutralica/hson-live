@@ -26,7 +26,7 @@ const selected = (map: ReturnType<typeof hsonLiveMap.create>) => map.queries.rea
 const snapshotState = (locus: ReturnType<typeof hsonLiveMap.locus.create>) => locus.cut({ data: ["deckState"], documents: ["page"] });
 
 test("portable Part Event restoration reauthorizes exact ordered sites with new runtime registrations", () => {
-  const part = Hson.part`<button hson:part
+  const part = Hson.part`<hson:part:button
     event:one={<hson:event on:click {local:RUN()}>}
     event:two={<hson:event on:click {local:RUN()}>}
   />`;
@@ -128,15 +128,15 @@ test("trusted Part spelling preserves maintenance after direct and portable Locu
   for (const encodedOpening of [false, true]) {
     for (const unusedLiteral of [false, true]) {
       const caption = encodedOpening
-        ? String.raw`<output hson:part "Current: ?\u007Bmetrics/current}"/>`
-        : '<output hson:part "Current: ?{metrics/current}"/>';
+        ? String.raw`<hson:part:output "Current: ?\u007Bmetrics/current}"/>`
+        : '<hson:part:output "Current: ?{metrics/current}"/>';
       const definitions = {
         values: { access: "private", json: { index: 1 } },
         metrics: { queries: { current: Hson.query`<hson:query ?{values «index»}>` } },
         labels: { access: "private", parts: {
           caption: { document: caption },
-          literal: { document: String.raw`<em hson:part "\u003F{undeclared/literal}"/>` },
-          ...(unusedLiteral ? { unused: { document: '<p hson:part "?{metrics/current}"/>' } } : {}),
+          literal: { document: String.raw`<hson:part:em "\u003F{undeclared/literal}"/>` },
+          ...(unusedLiteral ? { unused: { document: '<hson:part:p "?{metrics/current}"/>' } } : {}),
         } },
         page: { access: "shared", document: '<main <hson-part lib:at=labels/caption/> <hson-part lib:at=labels/literal/>/>' },
       } as const;
@@ -246,7 +246,7 @@ test("restore rejects a stripped maintained text namespace", () => {
   const map = hsonLiveMap.create({
     d: { json: { title: "Visible" } },
     parts: { parts: {
-      card: { document: Hson.document`<section hson:part <p @:title "?{d «title»}"/>/>` },
+      card: { document: Hson.document`<hson:part:section <p @:title "?{d «title»}"/>/>` },
     } },
     page: { document: Hson.document`<hson-part @:card lib:at=parts/card/>` },
   });
@@ -260,8 +260,8 @@ test("restore rejects a stripped maintained text namespace", () => {
 
 function resourceDefinitions(kind: "static" | "text" | "structural", styled = true) {
   const document = kind === "structural"
-    ? '<button hson:part event:act num:n=?{model «count»} title="Number ^{n}" "Read"/>'
-    : kind === "text" ? '<button hson:part event:act "Read ?{model «count»}"/>' : '<button hson:part event:act "Read"/>';
+    ? '<hson:part:button event:act num:n=?{model «count»} title="Number ^{n}" "Read"/>'
+    : kind === "text" ? '<hson:part:button event:act "Read ?{model «count»}"/>' : '<hson:part:button event:act "Read"/>';
   return {
     model: { json: { count: 1, memo: "initial" } },
     parts: { parts: { button: { document,
@@ -478,8 +478,8 @@ test("an independently displaced anonymous text carrier refuses even inside an a
   const definitions = {
     model: { json: { heading: "Initial" } },
     parts: { parts: {
-      card: { document: '<section hson:part <h2 "?{model «heading»}"/> <p "Body"/> <hson-part lib:at=parts/label/>/>' },
-      label: { document: '<span hson:part "Nested ?{model «heading»}"/>' },
+      card: { document: '<hson:part:section <h2 "?{model «heading»}"/> <p "Body"/> <hson-part lib:at=parts/label/>/>' },
+      label: { document: '<hson:part:span "Nested ?{model «heading»}"/>' },
     } },
     page: { document: '<main <hson-part lib:at=parts/card @:card/> <aside "Sibling"/>/>' },
   };
@@ -585,7 +585,7 @@ test("restoring nested siblings authenticates the enclosing authored alias chain
   const base = resourceDefinitions("structural");
   const control = base.parts.parts.button;
   const outer = (side: "left" | "right") => ({
-    document: '<section hson:part data-side="' + side + '" <h2 "?{model «heading»}"/>'
+    document: '<hson:part:section data-side="' + side + '" <h2 "?{model «heading»}"/>'
       + ' <hson-part lib:at=parts/' + side + ' @:control/> <p @:outside <em "Unaffected"/>/>/>',
   });
   const definitions = {

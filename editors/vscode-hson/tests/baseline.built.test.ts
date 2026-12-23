@@ -30,19 +30,19 @@ async function run(): Promise<void> {
   const tokens = (text: string, fileName = "/workspace/baseline.ts") => hson_highlights(grammar, fileName, text);
   check("complete Part diagnostics use the runtime inline Event grammar and host ranges", () => {
     const prefix = 'import { Hson as Alias } from "hson-live";\r\nconst component = Alias.part`';
-    const part = "<button hson:part str:label=%{label}\r\n event:go={<hson:event on:click str:argument_label=^{label} num:argument_x=^{click.clientX} {local:GO(<'label' ^{argument_label} 'x' ^{argument_x}>)}>} \"^{label}\"/>";
+    const part = "<hson:part:button str:label=%{label}\r\n event:go={<hson:event on:click str:argument_label=^{label} num:argument_x=^{click.clientX} {local:GO(<'label' ^{argument_label} 'x' ^{argument_x}>)}>} \"^{label}\"/>";
     const issues = (text: string) => produce_document_diagnostics({ fileName: "/workspace/complete.ts", languageId: "typescript", text });
     assert.deepEqual(issues(prefix + part + "`;"), []);
     const invalid = prefix + part.replace("click.clientX", "click.noSuchField") + "`;";
     const [diagnostic] = issues(invalid);
     assert.equal(diagnostic?.code, "HSON_EVENT_REFERENCE_INVALID");
     assert.equal(invalid.slice(diagnostic?.range.start, diagnostic?.range.end), "^{click.noSuchField}");
-    const duplicate = prefix + "<main hson:part <button event:go={<hson:event on:click {local:GO()}>}/><button event:go={<hson:event on:click {local:GO()}>}/>/>`;";
+    const duplicate = prefix + "<hson:part:main <button event:go={<hson:event on:click {local:GO()}>}/><button event:go={<hson:event on:click {local:GO()}>}/>/>`;";
     const [repeated] = issues(duplicate);
     assert.equal(repeated?.code, "HSON_EVENT_DECLARATION_INVALID");
     assert.equal(repeated?.range.start, duplicate.lastIndexOf("event:go"));
     assert.equal(repeated?.related[0]?.range.start, duplicate.indexOf("event:go"));
-    const reused = prefix + "<main hson:part title=\"${\"hello\"}\" <b event:go={<hson:event on:click {local:GO()}>}/><i event:go/>/>`;";
+    const reused = prefix + "<hson:part:main title=\"${\"hello\"}\" <b event:go={<hson:event on:click {local:GO()}>}/><i event:go/>/>`;";
     assert.deepEqual(issues(reused), []);
     const repeatedFlag = reused.replace("<i event:go/>", "<i event:go event:go/>");
     const [flag] = issues(repeatedFlag);
@@ -54,7 +54,7 @@ async function run(): Promise<void> {
   });
   check("GFX02 tagged diagnostics and highlighting share header admission", () => {
     const prefix = 'import { Hson } from "hson-live";\nconst part = Hson.part`';
-    const header = '<div hson:part #meter .panel .interactive num:value=%{value} --distance=^{value}/>';
+    const header = '<hson:part:div #meter .panel .interactive num:value=%{value} --distance=^{value}/>';
     const input = prefix + header + "`;";
     const issues = (text: string) => produce_document_diagnostics({fileName: "/workspace/gfx02.ts", languageId: "typescript", text});
     assert.deepEqual(issues(input), []);
@@ -68,7 +68,7 @@ async function run(): Promise<void> {
     }
   });
   check("a framed inline Event keeps exact diagnostics while its Part is unfinished", () => {
-    const prefix = 'import { Hson } from "hson-live";\r\nconst component = Hson.part`<button hson:part // 🧪\r\n';
+    const prefix = 'import { Hson } from "hson-live";\r\nconst component = Hson.part`<hson:part:button // 🧪\r\n';
     const invalid = prefix + "event:go={<hson:event on:click num:argument_x=^{click.noSuchField} {local:GO(<'x' ^{argument_x}>)}>}";
     const issues = (text: string) => produce_document_diagnostics({fileName: "/workspace/editing.ts", text, languageId: "typescript"});
     assert.deepEqual(issues(invalid).map(issue => [issue.code, invalid.slice(issue.range.start, issue.range.end)]),
@@ -97,7 +97,7 @@ async function run(): Promise<void> {
   });
   check("Part-local executable syntax diagnostics preserve CRLF and astral offsets", () => {
     const prefix = 'import { Hson } from "hson-live";\r\nconst text = "🌱";\r\nconst row = Hson.part`';
-    const body = '<p hson:part str:label=%{title} str:status=?{local:FORMAT(^{label}) OR "waiting"} "^{status}"/>';
+    const body = '<hson:part:p str:label=%{title} str:status=?{local:FORMAT(^{label}) OR "waiting"} "^{status}"/>';
     const issues = (text: string) => produce_document_diagnostics({ fileName: "/workspace/standing.ts", languageId: "typescript", text });
     assert.deepEqual(issues(prefix + body + "`;"), []);
     const broken = (prefix + body + "`;").replace(' OR "waiting"', " OR");
@@ -109,8 +109,8 @@ async function run(): Promise<void> {
     assert.doesNotThrow(() => Hson.document`<button :model:data="one" data:model="two" disabled/>`);
     assert.doesNotThrow(() => Hson.document`<hson-part lib:at=leaf :model:data="<x 1>"/>`);
     assert.throws(() => Hson.document`<hson-part lib:at=leaf model:data="<x 1>"/>`, { code: "HSON_PART_DIRECTION_INVALID" });
-    assert.doesNotThrow(() => Hson.part`<section hson:part data:model=%{model} "^{model.0} ^{model.\"0\"}"/>`);
-    assert.throws(() => Hson.part`<section hson:part data:model=%{model} "^{model[0]}"/>`, /Invalid Part placeholder/);
+    assert.doesNotThrow(() => Hson.part`<hson:part:section data:model=%{model} "^{model.0} ^{model.\"0\"}"/>`);
+    assert.throws(() => Hson.part`<hson:part:section data:model=%{model} "^{model[0]}"/>`, /Invalid Part placeholder/);
   });
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
@@ -184,7 +184,7 @@ async function run(): Promise<void> {
     }
   });
   check("Part declaration has a distinct declaration scope and semantic token", () => {
-    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<button hson:part disabled title="Save"/>`;';
+    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<hson:part:button disabled title="Save"/>`;';
     const declaration = tokens(text).filter(token => text.slice(token.range.start, token.range.end) === 'hson');
     assert.equal(declaration.length, 1);
     assert.equal(declaration[0]!.type, 'hsonDeclaration');
@@ -192,17 +192,17 @@ async function run(): Promise<void> {
     assert.ok(tokens(text).some(token => text.slice(token.range.start, token.range.end) === 'disabled' && token.scopes.includes('constant.language.flag.hson')));
   });
   check("standalone declarations diagnose form and placement without guessing ownership", () => {
-    for (const text of ['<p hson:part="hson:part"/>', '<p HSON:PART/>', '<main <p hson:part/>/>', '<hson-part hson:part/>']) {
+    for (const text of ['<p hson:part="hson:part"/>', '<p HSON:PART/>', '<main <hson:part:p/>/>', '<hson:part:hson-part/>']) {
       const diagnostics = produce_document_diagnostics({ languageId: 'hson', fileName: '/workspace/part.hson', text });
       assert.equal(diagnostics.length, 1);
       assert.equal(diagnostics[0]!.code, 'HSON_PART_DECLARATION_INVALID');
       assert.equal(diagnostics[0]!.range.start, text.toLowerCase().indexOf('hson:part'));
     }
-    for (const body of ['<main ${fragment} <p hson:part/>/>', '<p hson:part="${value}"/>']) {
+    for (const body of ['<main ${fragment} <hson:part:p/>/>', '<p hson:part="${value}"/>']) {
       const text = 'import { Hson } from "hson-live/hson"; Hson.document`' + body + '`;';
       assert.ok(produce_document_diagnostics({ languageId: 'typescript', fileName: '/workspace/part.ts', text }).some(issue => issue.code === 'HSON_PART_DECLARATION_INVALID'));
     }
-    for (const text of ['<p/>', '<p hson:part/>']) assert.deepEqual(produce_document_diagnostics({ languageId: 'hson', fileName: '/workspace/part.hson', text }), []);
+    for (const text of ['<p/>', '<hson:part:p/>']) assert.deepEqual(produce_document_diagnostics({ languageId: 'hson', fileName: '/workspace/part.hson', text }), []);
   });
   check("authored QUAD highlighting retains declaration positions around protected expressions", () => {
     const text = 'import { Hson } from "hson-live/hson"; Hson.document`<main @:main ${fragment} <hson-part @:content lib=parts lib:at=content/>/>`;';

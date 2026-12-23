@@ -334,7 +334,7 @@ const P = Hson.schema\`<hson:schema:document any>\`;
 const loc = hsonLiveMap.locus.create({
   deck: { json: { name: "Ada", values: [1] }, schema: S },
   page: { document: Hson.document\`<main "body"/>\`, schema: P, access: "shared" },
-  components: { parts: { submit: { document: Hson.document\`<button hson:part "submit"/>\` }, snap: { document: Hson.document\`<span hson:part/>\` } } },
+  components: { parts: { submit: { document: Hson.document\`<hson:part:button "submit"/>\` }, snap: { document: Hson.document\`<hson:part:span/>\` } } },
 });
 const selected = loc.data.must("deck", S);
 const optional = loc.data("deck", S);
@@ -833,11 +833,11 @@ check("rejected Part producers retain source errors without receiving Schema con
     }
     // Repair only the producer: valid forward composition still proves a real
     // mismatch, and then the expected realized element clears that mismatch.
-    const repaired = source.replace(producer, 'Hson.document`<p hson:part/>`');
+    const repaired = source.replace(producer, 'Hson.document`<hson:part:p/>`');
     test.edit("index.ts", repaired);
     const failures = test.errors("index.ts").filter(error => error.code === 95002);
     assert.equal(failures.length, 0, messages(failures));
-    test.edit("index.ts", repaired.replace('<p hson:part/>', '<h1 hson:part/>'));
+    test.edit("index.ts", repaired.replace('<hson:part:p/>', '<hson:part:h1/>'));
     assert.deepEqual(test.errors("index.ts"), []);
   }
   test.service.dispose();

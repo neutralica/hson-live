@@ -15,10 +15,10 @@ export async function exerciseDenseTextContinuity() {
   const map = hsonLiveMap.create({
     source: {json: {...fields, rows: ["fixed"], caption: "Keep"}},
     parts: {parts: {
-      view: {document: `<article hson:part data:rows=?{source «rows»}
+      view: {document: `<hson:part:article data:rows=?{source «rows»}
         <i for:item=^{rows} "^{item}"/> <input/> <button event:act "Act"/> ${text}/>`,
         css: {color: "navy"}, events: {act: "<hson:event on:click once {host:ACT()}>"}},
-      separate: {document: '<aside hson:part <b part:optional "?{source «caption»}"/>/>'},
+      separate: {document: '<hson:part:aside <b part:optional "?{source «caption»}"/>/>'},
     }},
     page: {document: '<main <hson-part lib:at=parts/view/> <hson-part lib:at=parts/separate/>/>'},
   });
@@ -78,7 +78,7 @@ export async function exerciseReviewedReassociation() {
   const map = hsonLiveMap.create({
     source: {json: {rows: [{id: "a"}, {id: "b"}]}},
     parts: {parts: {view: {
-      document: `<main hson:part data:rows=?{source «rows»}
+      document: `<hson:part:main data:rows=?{source «rows»}
         <article for:item:slot=^{rows}
           <button id="button-^{item.id}" event:slot event:item event:pending "Act"/>
           <input id="draft-^{item.id}"/>

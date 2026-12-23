@@ -10,9 +10,9 @@ import { make_portable_aggregate_commit } from "../../src/api/livemap/livemap.ho
 import { admit_projected_value } from "../../src/core/projected-value-admission.js";
 import { PARTS_FACADE_RESERVED } from "../../src/internal/parts-facade.js";
 
-const heading = { document: Hson.document`<h1 hson:part "Initial"/>`, stylesheet: "h1{color:red}" } as const;
-const replacement = { document: '<h2 hson:part "Replacement"/>', stylesheet: "h2{color:blue}" } as const;
-const definitions = { components: { parts: { heading, submit: { document: "<button hson:part/>" } } } };
+const heading = { document: Hson.document`<hson:part:h1 "Initial"/>`, stylesheet: "h1{color:red}" } as const;
+const replacement = { document: '<hson:part:h2 "Replacement"/>', stylesheet: "h2{color:blue}" } as const;
+const definitions = { components: { parts: { heading, submit: { document: "<hson:part:button/>" } } } };
 
 export async function parts_member_cases() {
   await locus_observation_lifetime_cases();
@@ -76,21 +76,21 @@ export async function parts_member_cases() {
 
   for (const invalid of [
     { kind: "data", document: "<p/>" }, { document: 3 },
-    { document: "<p hson:part/><p/>" }, { document: "<p" },
-    { document: "<p hson:part/>", stylesheet: 1 },
-    { document: "<p hson:part/>", schema: undefined },
+    { document: "<hson:part:p/><p/>" }, { document: "<p" },
+    { document: "<hson:part:p/>", stylesheet: 1 },
+    { document: "<hson:part:p/>", schema: undefined },
   ]) {
     const capture = map.capture();
     assert.throws(() => Reflect.apply(member.replace, undefined, [invalid]));
     assert.deepEqual(map.capture(), capture);
     assert.throws(() => map.batch(writer => {
-      writer.parts.components.submit.set({ document: '<button hson:part "valid prefix"/>' });
+      writer.parts.components.submit.set({ document: '<hson:part:button "valid prefix"/>' });
       Reflect.apply(writer.parts.components.heading.replace, undefined, [invalid]);
     }));
     assert.deepEqual(map.capture(), capture);
   }
   const opaqueStylesheet = hsonLiveMap.create({ components: { parts: {
-    malformedText: { document: "<p hson:part/>", stylesheet: "p {" },
+    malformedText: { document: "<hson:part:p/>", stylesheet: "p {" },
   } } });
   assert.equal(opaqueStylesheet.parts.components.malformedText.snap()?.stylesheet, "p {");
   let expired: (() => unknown)[] = [];
@@ -159,7 +159,7 @@ export async function parts_member_cases() {
     assert.deepEqual(location.snap(), heading); assert.deepEqual(retainedRead!.snap(), heading);
     const capture = locus.cut().libs;
     await assert.rejects(locus.stage(writer => {
-      writer.parts.components.submit.set({ document: "<button hson:part/>" });
+      writer.parts.components.submit.set({ document: "<hson:part:button/>" });
       Reflect.apply(writer.parts.components.heading.set, undefined, [{ kind: "data" }]);
     }));
     assert.deepEqual(locus.cut().libs, capture);

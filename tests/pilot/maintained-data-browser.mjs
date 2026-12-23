@@ -6,7 +6,7 @@ export function run() {
   const map = hsonLiveMap.create({
     pos: { hson: "<x 0 y 0>" },
     view: { hson: '<name "Pointer" x ?{pos «x»} y ?{pos «y»} visible true>' },
-    ui: { parts: { xy: { document: '<output hson:part "?{view «x»},?{view «y»}"/>' } } },
+    ui: { parts: { xy: { document: '<hson:part:output "?{view «x»},?{view «y»}"/>' } } },
     page: {
       document: "<hson-part lib:at=ui/xy/>",
       events: { move: "<hson:event on:pointer:move window passive num:argument_x=^{pointer.clientX} num:argument_y=^{pointer.clientY} {local:TRACK(<'x' ^{argument_x} 'y' ^{argument_y}>)}>" },

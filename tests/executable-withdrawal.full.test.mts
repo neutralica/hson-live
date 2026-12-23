@@ -32,9 +32,9 @@ function fixture(pending: () => Promise<string>) {
     words: { hson: '<caption ?{local:CAPTION(?{mirror «title»}) OR "Waiting"}>' },
     stable: { json: { count: 1 } },
     ui: { parts: {
-      shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part lib:at=ui/title/> <hson-part lib:at=ui/optional/>/>' },
-      title: { document: '<output hson:part "?{view/title}"/>' },
-      optional: { document: '<aside hson:part <em part:optional "?{view/title}"/>/>' },
+      shell: { document: '<hson:part:main <header @:banner "Stable"/> <hson-part lib:at=ui/title/> <hson-part lib:at=ui/optional/>/>' },
+      title: { document: '<hson:part:output "?{view/title}"/>' },
+      optional: { document: '<hson:part:aside <em part:optional "?{view/title}"/>/>' },
     } },
     page: { document: "<hson-part @:shell lib:at=ui/shell/>" },
   }, authoring);
@@ -188,10 +188,10 @@ test("accepted executable selection and fallback each retire the displaced equal
       active: Hson.query`<hson:query data:items=?{rows «items»} num:selected=?{choice «index»} <pick for::index=^{items} where={^{index} IS ^{selected}}>>`,
     } },
     ui: { parts: {
-      shell: { document: `<main hson:part <header @:banner "Stable"/>
+      shell: { document: `<hson:part:main <header @:banner "Stable"/>
         <hson-part @:detail lib:at=ui/detail :row:data=?{view/active}/><aside part:optional "?{rows «extra»}"/>
       />` },
-      detail: { document: '<article hson:part data:row=%{row} <input/> <p "^{row.title}"/>/>' },
+      detail: { document: '<hson:part:article data:row=%{row} <input/> <p "^{row.title}"/>/>' },
     } },
     page: { document: "<hson-part @:shell lib:at=ui/shell/>" },
   }, authoring);

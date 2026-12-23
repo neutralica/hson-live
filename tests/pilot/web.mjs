@@ -7,7 +7,7 @@ import { withChrome } from "../../scripts/pilot/chrome.mjs";
 const locus = hsonLiveMap.locus.create({
   page: { document: '<html <head/> <body <h1 "Useful SSR"/> <input id="draft" value="default"/> <hson-part lib:at=controls/count/>/>/>',
     access: "shared" },
-  controls: { parts: { count: { document: '<button hson:part id="count" event:count "Count"/>',
+  controls: { parts: { count: { document: '<hson:part:button id="count" event:count "Count"/>',
     events: { count: `<hson:event on:click
       num:x=^{click.clientX}
       {host:COUNT(^{x} false)}

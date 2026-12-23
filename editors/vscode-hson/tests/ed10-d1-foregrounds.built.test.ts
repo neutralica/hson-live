@@ -10,11 +10,11 @@ import { local_hson_schema_symbols, schema_reference_at, schema_target_at } from
 import { readPaletteState } from "../src/construct-palette.js";
 
 const grammarPromise = load_hson_grammar(resolve(__dirname, ".."));
-const part = '<section hson:part data:rows=%{wire} <li for:rows:ix=^{rows} "^{rows.kind} ^{ix}"/>'
+const part = '<hson:part:section data:rows=%{wire} <li for:rows:ix=^{rows} "^{rows.kind} ^{ix}"/>'
   + ' <li for:rows=^{rows} "^{rows}"/> "^{rows.kind?} ^{unknown}"/>';
 const child = '<hson:event on:pointer:move num:y=^{pointer.clientX} when={^{y} IS 0}'
   + ' :move:num=^{y} :prior:num=^{seed} {local:SAVE(<\'value\' ^{y}>)}>';
-const outer = '<output hson:part num:seed=?{state «n»} num:input=%{wire}'
+const outer = '<hson:part:output num:seed=?{state «n»} num:input=%{wire}'
   + ' event:move={' + child + '}'
   + ' num:d=?{local:DISTANCE(^{input} ?{move «move» OR ?{state «n»}}) OR 0}'
   + ' "^{d} ^{seed}"/>';
@@ -61,7 +61,7 @@ test("Part reads retain use identity through iterator shadowing, source order an
       assert.equal(span.foregroundFrom, undefined);
     }
   }
-  for (const body of [part.slice(0, -2), '<p hson:part data:x=%{a} doc:x=%{b} "^{x}"/>']) {
+  for (const body of [part.slice(0, -2), '<hson:part:p data:x=%{a} doc:x=%{b} "^{x}"/>']) {
     const input = document(body);
     const at = body.lastIndexOf("^{") + 2;
     assert.equal(binding_definition_at(bindings.get(input), at), undefined);
@@ -127,7 +127,7 @@ test("nested Event and executable roles survive in mixed, tagged, explicit Docum
     const hole = text.indexOf("${");
     if (hole >= 0) assert.ok(spans.every(({range}) => range.end <= hole || range.start >= hole + 8));
   }
-  const collision = '<section hson:part num:x=%{wire} event:go={ <hson:event on:click num:x=1 :out:num=^{x}> }/>';
+  const collision = '<hson:part:section num:x=%{wire} event:go={ <hson:event on:click num:x=1 :out:num=^{x}> }/>';
   for (const tag of [undefined, "part", "document"]) for (const body of [collision, collision.slice(0, -2)]) {
     const input = document(body, tag);
     const at = input.text.indexOf("^{x}") + 2;

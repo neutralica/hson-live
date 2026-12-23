@@ -6,29 +6,29 @@ const locus = hsonLiveMap.locus.create({
   ], detail: {} } },
   parts: { parts: {
     slots: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:open "Slot ^{slot}"/> <span "^{item.label}"/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:open "Slot ^{slot}"/> <span "^{item.label}"/>/>/>',
       events: { open: "<hson:event on:click num:argument_slot=^{slot} debounce=750 once {host:OPEN(<'slot' ^{argument_slot}>)}>" },
     },
     items: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Open"/> <span "^{item.label}"/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Open"/> <span "^{item.label}"/>/>/>',
       events: { open: "<hson:event on:click str:argument_itemId=^{item.id} {host:OPEN(<'itemId' ^{argument_itemId}>)}>" },
     },
     mixed: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:bySlot event:byItem "Open"/> <span "^{item.label}"/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:bySlot event:byItem "Open"/> <span "^{item.label}"/>/>/>',
       events: {
         bySlot: "<hson:event on:click num:argument_slot=^{slot} once {host:OPEN(<'slot' ^{argument_slot}>)}>",
         byItem: "<hson:event on:click str:argument_itemId=^{item.id} debounce=750 {host:OPEN(<'itemId' ^{argument_itemId}>)}>",
       },
     },
     shell: {
-      document: `<main hson:part data:detail=?{source «detail»}
+      document: `<hson:part:main data:detail=?{source «detail»}
         <hson-part lib:at=parts/fixed/>
         <hson-part lib:at=parts/detail :title:str=^{detail.title?}/>
       />`,
       css: {color: "navy"},
     },
     fixed: {
-      document: '<section id="fixed" hson:part <button id="pin" event:pin "Pin"/> <button id="use" event:use "Use"/>/>',
+      document: '<hson:part:section id="fixed" <button id="pin" event:pin "Pin"/> <button id="use" event:use "Use"/>/>',
       css: {color: "maroon"},
       events: {
         pin: "<hson:event on=\"Pin\" once {host:PIN()}>",
@@ -36,7 +36,7 @@ const locus = hsonLiveMap.locus.create({
       },
     },
     detail: {
-      document: '<aside id="detail" hson:part part:optional str:title=%{title?} <p part:optional "^{title?}"/>/>',
+      document: '<hson:part:aside id="detail" part:optional str:title=%{title?} <p part:optional "^{title?}"/>/>',
       css: {color: "teal"},
     },
   } },

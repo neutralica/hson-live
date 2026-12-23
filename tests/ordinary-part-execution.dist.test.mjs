@@ -17,8 +17,8 @@ test("Part Event reads qualify fields and reject Library collisions or unsupport
   const event = 'event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}';
   const definitions = (body, move) => ({
     ui: {parts: {
-      meter: {document: `<output hson:part ${event} ${body}/>`},
-      child: {document: '<b hson:part num:x=%{x} "^{x}"/>'},
+      meter: {document: `<hson:part:output ${event} ${body}/>`},
+      child: {document: '<hson:part:b num:x=%{x} "^{x}"/>'},
     }},
     page: {document: "<hson-part lib:at=ui/meter/>"},
     ...(move === undefined ? {} : {move: {json: {x: move}}}),

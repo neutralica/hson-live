@@ -4,12 +4,12 @@ import type { LocusActionContext, LocusDataLocation, ReadDataLocation } from "hs
 import type { Echo } from "hson-live/echo";
 
 const definitions = { components: { parts: {
-  heading: { document: Hson.document`<h1 hson:part/>` },
-  submit: { document: Hson.document`<button hson:part/>` },
-  snap: { document: "<p hson:part/>" },
-  call: { document: "<p hson:part/>" },
-  __defineGetter__: { document: "<p hson:part/>" },
-  then: { document: "<p hson:part/>" },
+  heading: { document: Hson.document`<hson:part:h1/>` },
+  submit: { document: Hson.document`<hson:part:button/>` },
+  snap: { document: "<hson:part:p/>" },
+  call: { document: "<hson:part:p/>" },
+  __defineGetter__: { document: "<hson:part:p/>" },
+  then: { document: "<hson:part:p/>" },
 } } } as const;
 const map = hsonLiveMap.create(definitions);
 const parts = map.parts.components;
@@ -21,8 +21,8 @@ parts.heading.at(["stylesheet"]).snap() satisfies string | undefined;
 parts.heading.at(["kind"]).snap();
 parts.heading.watch(value => value?.document satisfies string | undefined);
 parts.heading.asObject()?.object.keys();
-parts.heading.set({ document: "<h1 hson:part/>", stylesheet: "h1{color:red}" });
-parts.heading.replace({ document: "<h2 hson:part/>" });
+parts.heading.set({ document: "<hson:part:h1/>", stylesheet: "h1{color:red}" });
+parts.heading.replace({ document: "<hson:part:h2/>" });
 parts.heading.delete();
 parts.call.snap(); // Parts facades are objects, not functions.
 parts.snap() satisfies LiveMapPartCollection;
@@ -86,14 +86,14 @@ uncertain.parts.components?.heading;
 
 const locus = hsonLiveMap.locus.create(definitions);
 locus.parts.components.heading.snap() satisfies LiveMapDocumentPart | undefined;
-void locus.parts.components.heading.set({ document: "<h1 hson:part/>", stylesheet: "" });
+void locus.parts.components.heading.set({ document: "<hson:part:h1/>", stylesheet: "" });
 void locus.stage(writer => {
-  writer.parts.components.heading.replace({ document: "<h3 hson:part/>" });
+  writer.parts.components.heading.replace({ document: "<hson:part:h3/>" });
   // @ts-expect-error Stages have no observation API.
   writer.parts.components.heading.snap();
 });
 map.batch(writer => {
-  writer.parts.components.heading.set({ document: "<h1 hson:part/>", stylesheet: "" });
+  writer.parts.components.heading.set({ document: "<hson:part:h1/>", stylesheet: "" });
   writer.parts.components.heading.asObject().object.setMany({ document: "<h3/>" });
   // @ts-expect-error Stage expiration is not bypassed by standalone document realization.
   writer.parts.components.heading.render();
@@ -334,8 +334,8 @@ ANY_DATA.certify(undefined);
 
 // Document edits return the aggregate stream, including CSS installation/retirement.
 const optionalParts = hsonLiveMap.create({ parts: { parts: {
-  optional: { document: Hson.document`<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>`, stylesheet: 'p{color:red}' },
-  ordinary: { document: Hson.document`<b hson:part/>`, stylesheet: 'b{color:blue}' },
+  optional: { document: Hson.document`<hson:part:p part:optional data:d="%{payload}" "^{d.title}"/>`, stylesheet: 'p{color:red}' },
+  ordinary: { document: Hson.document`<hson:part:b/>`, stylesheet: 'b{color:blue}' },
 } }, page: { document: Hson.document`<main <i/>/>` } });
 const replacementCommit = optionalParts.doc.must('page').document.content.replace({ kind: 'path', path: [0, 0] }, 0,
   { $_tag: 'hson-part', $_attrs: { lib: 'parts', at: 'optional', ':payload:data': '<>' }, $_content: [] });

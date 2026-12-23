@@ -10,7 +10,7 @@ export const hostedActionPage = {
   access: 'shared',
 };
 export const hostedActionPart = {
-  document: `<form hson:part
+  document: `<hson:part:form
     <input id="scout-input" name="query" event:input/>
     <div id="scout-editable" contenteditable="true" event:input/>
     <button id="scout-unregistered" type="button" event:unregistered "Unregistered"/>

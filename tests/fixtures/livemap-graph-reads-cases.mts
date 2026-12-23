@@ -279,8 +279,8 @@ export async function livemap_graph_read_cases(check: Check): Promise<void> {
 
   await check("selected Part members and installed interaction descriptors agree after updates", () => {
     const map = hsonLiveMap.create({ components: { parts: {
-      button: {document:'<button hson:part title="%{title}"/>'},
-      unused: {document:'<section hson:part/>'},
+      button: {document:'<hson:part:button title="%{title}"/>'},
+      unused: {document:'<hson:part:section/>'},
     } }, page: {document:'<main <button/>/>'} });
     assert.equal(map.parts.components.button.kind(), "object");
     assert.equal(typeof map.parts.components.button.write({title:"Read"}), "string");

@@ -442,7 +442,7 @@ await test("canonical Echo seeds retain authored editing on client-local Librari
   const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const seeds = local_initializers({
     localPage: { document: "<main <i/>/>" },
-    localParts: { parts: { item: { document: '<button hson:part "Local"/>' } } },
+    localParts: { parts: { item: { document: '<hson:part:button "Local"/>' } } },
   });
   for (const fresh of [true, false]) {
     const client = compose_client_portable_aggregate_internal(snapshot, fresh ? seeds : []);

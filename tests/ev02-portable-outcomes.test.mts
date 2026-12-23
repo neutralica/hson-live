@@ -27,7 +27,7 @@ install_fake_document();
 function composed(event: string) {
   const lexical = event.includes("^{privateLabel}");
   return hsonLiveMap.create({
-    parts: { parts: { form: { document: `<button hson:part event:send id="form"${lexical ? ' str:privateLabel=%{label}' : ""}/>`,
+    parts: { parts: { form: { document: `<hson:part:button event:send id="form"${lexical ? ' str:privateLabel=%{label}' : ""}/>`,
       events: { send: event } } } },
     page: { document: `<html <head/> <body <hson-part lib:at=parts/form${lexical ? ' :label:str="private-operand"' : ""}/>/>/>` },
   });

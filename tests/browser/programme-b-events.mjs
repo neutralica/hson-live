@@ -22,12 +22,12 @@ export async function checkProgrammeBEvents() {
     positions: { hson: "<x ?{page/track «x»} y ?{page/track «y»}>" },
     view: { queries: { position: Hson.query`<hson:query ?{page/track «x» OR 100}>` } },
     ui: { parts: {
-      meter: Hson.part`<div hson:part
+      meter: Hson.part`<hson:part:div
         event:position={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}
         "X: ?{position «x» OR 0}"
       />`,
       separateMeter: {
-        document: '<section hson:part event:position "X: ?{position «x» OR 0}"/>',
+        document: '<hson:part:section event:position "X: ?{position «x» OR 0}"/>',
         events: { position: "<hson:event on:pointer:move :x:num=^{pointer.clientX}>" },
       },
     } },
@@ -189,7 +189,7 @@ export async function checkProgrammeBEvents() {
   await checkDynamicEventRows(true);
 
   const fixedRows = hsonLiveMap.create({parts: {parts: {rows: {
-    document: '<section hson:part data:rows=%{rows} <div for:row=^{rows} event:track "X: ?{track «x» OR 0}"/>/>',
+    document: '<hson:part:section data:rows=%{rows} <div for:row=^{rows} event:track "X: ?{track «x» OR 0}"/>/>',
     events: {track: "<hson:event on:pointer:move :x:num=^{pointer.clientX}>"},
   }}}});
   fixedRows.admit({page: {document: fixedRows.parts.parts.rows.write({rows: [1, 2]})}});
@@ -203,7 +203,7 @@ export async function checkProgrammeBEvents() {
 
   const repeated = (text = "") => ({
     parts: {parts: {meter: {
-      document: `<section hson:part <div event:track/> <div event:track/> ${text}/>`,
+      document: `<hson:part:section <div event:track/> <div event:track/> ${text}/>`,
       events: {track: "<hson:event on:pointer:move :x:num=^{pointer.clientX}>"},
     }}},
     page: {document: "<main <hson-part lib:at=parts/meter/>/>"},
@@ -243,10 +243,10 @@ export async function checkDynamicEventRows(nested = false) {
     + ' <button class="once" event:once "Once"/>'
     + ' <button class="capture" event:capture "Captured: ?{capture «label» OR 0}"/>';
   const parts = nested ? {
-    rows: {document: '<section hson:part data:rows=?{data «rows»} <hson-part for:row=^{rows} lib:at=ui/row :row:data=^{row}/> />'},
-    row: {document: `<article hson:part data:row=%{row} ${body}/>`, events},
+    rows: {document: '<hson:part:section data:rows=?{data «rows»} <hson-part for:row=^{rows} lib:at=ui/row :row:data=^{row}/> />'},
+    row: {document: `<hson:part:article data:row=%{row} ${body}/>`, events},
   } : {
-    rows: {document: `<section hson:part data:rows=?{data «rows»} <article for:row=^{rows} ${body}/> />`, events},
+    rows: {document: `<hson:part:section data:rows=?{data «rows»} <article for:row=^{rows} ${body}/> />`, events},
   };
   const map = hsonLiveMap.create({
     data: {json: {rows: [row("A"), row("B"), row("C")]}},

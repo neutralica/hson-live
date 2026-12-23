@@ -6,13 +6,13 @@ import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
 
 const activeObject = Hson.query`<hson:query ?{scoreboard «blue»}>`;
-const caller = Hson.document`<article hson:part
+const caller = Hson.document`<hson:part:article
   data:slide=?{presentation/activeObject}
   str:title=^{slide.title}
   <hson-part lib:at=score/title :caption:str=^{title}/>
 />`;
-const subtitle = Hson.document`<h3 hson:part "Score ?{scoreboard «points»} / ?{scoreboard «points»}"/>`;
-const capturedText = Hson.document`<p hson:part data:slide=%{slide} str:title=^{slide.title} "^{title}"/>`;
+const subtitle = Hson.document`<hson:part:h3 "Score ?{scoreboard «points»} / ?{scoreboard «points»}"/>`;
+const capturedText = Hson.document`<hson:part:p data:slide=%{slide} str:title=^{slide.title} "^{title}"/>`;
 
 function fixture() {
   const map = hsonLiveMap.create({
@@ -20,7 +20,7 @@ function fixture() {
     presentation: { queries: { activeObject } },
     score: { parts: {
       caller: { document: caller },
-      title: { document: Hson.document`<h2 hson:part str:caption=%{caption} "^{caption}"/>` },
+      title: { document: Hson.document`<hson:part:h2 str:caption=%{caption} "^{caption}"/>` },
       direct: { document: subtitle },
       capture: { document: capturedText },
     } },
@@ -60,7 +60,7 @@ test("direct Data object arguments and escaped or host-resolved question sigils 
     d: { json: { slide: { title: "?{noRescan}" }, score: true } },
     parts: { parts: {
       title: { document: capturedText },
-      literal: { document: Hson.document`<p hson:part "\u003f{escape} ${text} ?{d «${"score"}»} ?{d «score»}"/>` },
+      literal: { document: Hson.document`<hson:part:p "\u003f{escape} ${text} ?{d «${"score"}»} ?{d «score»}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part lib:at=parts/title :slide:data=?{d «slide»}/> <hson-part lib:at=parts/literal/>/>` },
   });
@@ -125,7 +125,7 @@ test("a hosted source-only write publishes the maintained text successor", async
 
 test("nested quoted arguments preserve repeated live operands and exact path keys", () => {
   const fake = "?{d «secret»}";
-  const outer = Hson.document`<section hson:part str:title=?{d «title»}
+  const outer = Hson.document`<hson:part:section str:title=?{d «title»}
     <hson-part lib:at=parts/child :caption:str="^{title} ^{title} ?{d «\"a^{literal}.b\"»}"/>
     <hson-part lib:at=parts/literal :text:str="${fake}"/>
   />`;
@@ -133,8 +133,8 @@ test("nested quoted arguments preserve repeated live operands and exact path key
     d: { json: { title: "first", "a^{literal}.b": "exact", secret: "authority-only" } },
     parts: { parts: {
       outer: { document: outer },
-      child: { document: Hson.document`<h2 hson:part str:caption=%{caption} "^{caption}"/>` },
-      literal: { document: Hson.document`<p hson:part "%{text}"/>` },
+      child: { document: Hson.document`<hson:part:h2 str:caption=%{caption} "^{caption}"/>` },
+      literal: { document: Hson.document`<hson:part:p "%{text}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part lib:at=parts/outer/>/>` },
   });
@@ -147,8 +147,8 @@ test("nested quoted arguments preserve repeated live operands and exact path key
 
 test("maintained operands remain prohibited in inline handlers and style bodies", () => {
   for (const document of [
-    Hson.document`<p hson:part onclick="?{input «value»}" "text"/>`,
-    Hson.document`<section hson:part <style "?{input «value»}"/>/>`,
+    Hson.document`<hson:part:p onclick="?{input «value»}" "text"/>`,
+    Hson.document`<hson:part:section <style "?{input «value»}"/>/>`,
   ]) {
     assert.throws(() => hsonLiveMap.create({
       input: { json: { value: "placeholder" } },
@@ -160,7 +160,7 @@ test("maintained operands remain prohibited in inline handlers and style bodies"
 
 test("host text cannot introduce a lexical read of a live local", () => {
   const fake = "^{secret}";
-  const item = Hson.document`<p hson:part str:secret=?{d «note»} "${fake} ^{${"secret"}} ^{secret}"/>`;
+  const item = Hson.document`<hson:part:p str:secret=?{d «note»} "${fake} ^{${"secret"}} ^{secret}"/>`;
   const map = hsonLiveMap.create({
     d: { json: { note: "visible" } },
     parts: { parts: { item: { document: item } } },
@@ -174,17 +174,17 @@ test("quoted scalar passage produces text while a bare scalar operand retains it
     d: { json: { n: -0 } },
     parts: { parts: {
       outer: { document },
-      inner: { document: Hson.document`<h2 hson:part str:x=%{caption} "^{x}"/>` },
+      inner: { document: Hson.document`<hson:part:h2 str:x=%{caption} "^{x}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part lib:at=parts/outer/>/>` },
   });
-  const map = compose(Hson.document`<section hson:part num:n=?{d «n»}
+  const map = compose(Hson.document`<hson:part:section num:n=?{d «n»}
     <hson-part lib:at=parts/inner :caption:str="^{n}"/>
   />`);
   assert.match(map.doc.must("page").hson(), /<h2 "-0"\/>/);
   map.data.must("d").at(["n"]).set(4);
   assert.match(map.doc.must("page").hson(), /<h2 "4"\/>/);
-  assert.throws(() => compose(Hson.document`<section hson:part num:n=?{d «n»}
+  assert.throws(() => compose(Hson.document`<hson:part:section num:n=?{d «n»}
     <hson-part lib:at=parts/inner :caption:str=^{n}/>
   />`), /requires a str value/);
 });
@@ -192,22 +192,22 @@ test("quoted scalar passage produces text while a bare scalar operand retains it
 test("Part.write preserves literal scalar arguments through a later authored invocation", () => {
   const map = hsonLiveMap.create({
     d: { json: { key: "private-value" } },
-    parts: { parts: { child: { document: Hson.document`<p hson:part "%{caption}"/>` } } },
+    parts: { parts: { child: { document: Hson.document`<hson:part:p "%{caption}"/>` } } },
   });
   const invocation = map.parts.must("parts").child.write({ caption: "?{d «key»}" });
-  map.admit({ outer: { parts: { wrap: { document: Hson.document`<section hson:part ${invocation}/>` } } },
+  map.admit({ outer: { parts: { wrap: { document: Hson.document`<hson:part:section ${invocation}/>` } } },
     page: { document: Hson.document`<main <hson-part lib:at=outer/wrap/>/>` } });
   assert.match(map.doc.must("page").render(), /\?\{d «key»\}/);
   assert.doesNotMatch(map.doc.must("page").render(), /private-value/);
 });
 
 test("maintained Part source cannot enter a shared Library", async () => {
-  const maintained = { item: { document: Hson.document`<p hson:part "?{d «key»}"/>` } } as const;
-  const staticParts = { item: { document: Hson.document`<p hson:part "\u003f{d «key»}"/>` } } as const;
+  const maintained = { item: { document: Hson.document`<hson:part:p "?{d «key»}"/>` } } as const;
+  const staticParts = { item: { document: Hson.document`<hson:part:p "\u003f{d «key»}"/>` } } as const;
   assert.throws(() => hsonLiveMap.locus.create({
     d: { json: { key: "private-value" } }, parts: { parts: maintained, access: "shared" },
   }), /requires a private collection/);
-  const encodedOpening = { item: { document: String.raw`<p hson:part "?\u007bd «key»}"/>` } } as const;
+  const encodedOpening = { item: { document: String.raw`<hson:part:p "?\u007bd «key»}"/>` } } as const;
   assert.throws(() => hsonLiveMap.locus.create({
     d: { json: { key: "private-value" } }, parts: { parts: encodedOpening, access: "shared" },
   }), /requires a private collection/);
@@ -223,8 +223,8 @@ test("inferred maintained sends use the selected Part interface and retain atomi
   const map = hsonLiveMap.create({
     state: { json: { summary: { title: "first" }, status: false } },
     components: { parts: {
-      host: { document: Hson.document`<main hson:part <hson-part lib:at=heading :info=?{state «summary»} :flag=?{state «status»}/>/>` },
-      heading: { document: Hson.document`<h1 hson:part obj:details=%{info} "^{details.title} %{flag}"/>` },
+      host: { document: Hson.document`<hson:part:main <hson-part lib:at=heading :info=?{state «summary»} :flag=?{state «status»}/>/>` },
+      heading: { document: Hson.document`<hson:part:h1 obj:details=%{info} "^{details.title} %{flag}"/>` },
     } },
     page: { document: Hson.document`<hson-part lib:at=components/host/>` },
   });
@@ -245,9 +245,9 @@ test("inferred maintained sends refuse unknown, duplicate, Document and dynamica
   const create = (document: ReturnType<typeof Hson.document>) => hsonLiveMap.create({
     state: { json: { title: "first", target: "heading" } },
     components: { parts: {
-      heading: { document: Hson.document`<h1 hson:part str:title=%{title} "^{title}"/>` },
-      draft: { document: Hson.document`<main hson:part doc:body=%{title} <hson-part ^{body}/>/>` },
-      host: { document: Hson.document`<main hson:part str:target=?{state «target»} <hson-part lib:at=^{target} :title=?{state «title»}/>/>` },
+      heading: { document: Hson.document`<hson:part:h1 str:title=%{title} "^{title}"/>` },
+      draft: { document: Hson.document`<hson:part:main doc:body=%{title} <hson-part ^{body}/>/>` },
+      host: { document: Hson.document`<hson:part:main str:target=?{state «target»} <hson-part lib:at=^{target} :title=?{state «title»}/>/>` },
     } },
     page: { document },
   });

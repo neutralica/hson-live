@@ -260,7 +260,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     frame.srcdoc=selected.render();const loaded=new Promise(resolve=>frame.onload=resolve);document.body.append(frame);await loaded;
     const doc=frame.contentDocument,root=doc.documentElement,continued=hsonLiveTree.attach(selected, { adopt: root });
     const priorElements=[root,...root.querySelectorAll('*')],parent=[0,0,1,0];
-    addParts(map,'runtimeParts',{x:{document:'<section hson:part id="runtime-part" <button id="runtime-button" "Runtime"/>/>',css:{'& button':{color:'rgb(90,91,92)'}}}});
+    addParts(map,'runtimeParts',{x:{document:'<hson:part:section id="runtime-part" <button id="runtime-button" "Runtime"/>/>',css:{'& button':{color:'rgb(90,91,92)'}}}});
     const runtimeConnector=hsonTransform.fromHson('<hson-part lib=runtimeParts lib:at=x/>').toNode().$_content[0];
     const namespace=runtime_for_tree(continued.currentRoot()),foreignRuntimeId='23456789a';
     namespace.issuedQuids.add(foreignRuntimeId);
@@ -292,7 +292,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     const read = (doc, element) => { const css = doc.defaultView.getComputedStyle(element); return [css.color, css.paddingLeft]; };
     for (const staged of [false, true]) {
       const map = hsonLiveMap.create({ parts: { parts: {
-        x: { document:'<button hson:part id="live"/>', css:{color:'rgb(10,20,30)',paddingLeft:'13px'} },
+        x: { document:'<hson:part:button id="live"/>', css:{color:'rgb(10,20,30)',paddingLeft:'13px'} },
       } }, page: { document:'<html <head/> <body <button id="live"/> <button id="outside"/>/>/>' } });
       const selected = map.doc.must('page'), frame = document.createElement('iframe');
       frame.srcdoc = selected.render(); const loaded = new Promise(resolve => frame.onload = resolve);

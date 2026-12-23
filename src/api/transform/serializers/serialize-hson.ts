@@ -1,5 +1,5 @@
 import { is_css_custom_property } from "../../../core/css-custom-property.js";
-import { PART_DECLARATION, is_part_iterator_attribute, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_DECLARATION_PREFIX, is_part_iterator_attribute, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
 import { inferred_part_argument_name, is_part_maintained_attribute, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
 import { part_bare_operand, part_css_associations, part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { is_part_coordinate_operand } from "../../../internal/part-coordinates.js";
@@ -175,7 +175,7 @@ function emitAttrsAndMeta(
   authored: boolean,
   inlineEvents = false,
 ): string {
-  const entries = Object.entries(node.$_attrs ?? {});
+  const entries = Object.entries(node.$_attrs ?? {}).filter(([key]) => !authored || key !== PART_DECLARATION);
   const connector = node.$_tag.toLowerCase() === "hson-part";
   const isFlag = ([key, value]: readonly [string, unknown]): boolean =>
     is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : key !== "style" && key !== "id" && key !== "class"
@@ -513,7 +513,8 @@ function emitStandardNode(
   ctx: SerializeContext,
 ): string {
   const pad = indent(ctx, depth);
-  const tag = serialize_hson_tag_name(node.$_tag);
+  const tag = ctx.authoredQuad !== undefined && Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION)
+    ? PART_DECLARATION_PREFIX + node.$_tag : serialize_hson_tag_name(node.$_tag);
   const meta = effectiveMeta(node.$_tag, node.$_meta, ctx.options.exactRuntimeIdentity);
   const quid = meta?.[HSON_META_QUID];
   if (quid !== undefined && !is_persisted_quid(quid)) {

@@ -22,7 +22,7 @@ const move=`<hson:event on:pointer:move window passive
   num:x=^{pointer.clientX}
   num:y=^{pointer.clientY} throttle=16
   :x:num=^{x} :y:num=^{y}>`;
-const readout='<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>';
+const readout='<hson:part:output <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>';
 const pointer=()=>({
   pos:{hson:point},
   ui:{parts:{xy:{document:readout}}},
@@ -49,8 +49,8 @@ export async function executableQueryText() {
     input: {json: {title: "Deck"}},
     view: {queries: {title: Hson.query`<hson:query ?{local:WRITE(?{input «title»}) OR ?{input «title»}}>`}},
     ui: {parts: {
-      heading: Hson.part`<h1 hson:part "?{view/title}"/>`,
-      caption: Hson.part`<p hson:part "?{view/title}"/>`,
+      heading: Hson.part`<hson:part:h1 "?{view/title}"/>`,
+      caption: Hson.part`<hson:part:p "?{view/title}"/>`,
     }},
     page: {document: Hson.document`<main <hson-part lib:at=ui/heading/> <input value="initial"/>/>`},
     copy: {document: Hson.document`<aside <hson-part lib:at=ui/caption/>/>`},
@@ -105,10 +105,10 @@ const flat=()=>({pos:{hson:point},page:{document:"<main/>",events:{move:immediat
 
 function display(mode) {
   const views={
-    flat:'<output hson:part "x: ?{pos «x»} y: ?{pos «y»}"/>',
+    flat:'<hson:part:output "x: ?{pos «x»} y: ?{pos «y»}"/>',
     nested:readout,
-    pair:'<output hson:part <span part:optional "x: ?{pos «x»}"/> <span " y: ?{pos «y»}"/>/>',
-    iterated:'<output hson:part data:items=?{pos «items»} <span for:item=^{items} "x: ?{pos «x»} y: ?{pos «y»}"/>/>',
+    pair:'<hson:part:output <span part:optional "x: ?{pos «x»}"/> <span " y: ?{pos «y»}"/>/>',
+    iterated:'<hson:part:output data:items=?{pos «items»} <span for:item=^{items} "x: ?{pos «x»} y: ?{pos «y»}"/>/>',
   };
   const fallback=mode==="fallback";
   const iterated=mode==="iterated" || fallback;
@@ -118,7 +118,7 @@ function display(mode) {
     stable:{json:{text:"constant"}},
     ui:{parts:{
       xy:{document:views[fallback?"iterated":mode]},
-      other:{document:'<aside hson:part <span part:optional "?{stable «text»}"/>/>'},
+      other:{document:'<hson:part:aside <span part:optional "?{stable «text»}"/>/>'},
     }},
     page:{document:`<main <hson-part lib:at=ui/xy/> <input value="initial"/> <p "other"/> ${extra}/>`,
       events:{move:`<hson:event on:pointer:move window num:x=^{pointer.clientX} num:y=^{pointer.clientY} {local:TRACK(<'x' ^{x} 'y' ^{y}>)}>`}}
@@ -231,7 +231,7 @@ export function admission(){
   refused(()=>hsonLiveMap.create({...flat(),view:{hson:"<x ?{pos «x»}>"}}),/required source path/);
   refused(()=>hsonLiveMap.create({...flat(),calc:{queries:{x:Hson.query`<hson:query ?{pos «x»}>`}}}),/required source or path/);
   const defs=pointer();
-  defs.ui.parts.xy.document='<output hson:part "?{pos «x»}"/>';
+  defs.ui.parts.xy.document='<hson:part:output "?{pos «x»}"/>';
   refused(()=>hsonLiveMap.create(defs),/Required maintained Part path/);
   const mix=hsonLiveMap.create({...flat(),pos:{hson:'<visible true horizontal ?{page/move «y»} vertical ?{page/move «x»} data <flag true> nil null>'}});
   const tree=install(mix);
@@ -254,7 +254,7 @@ export function transfer(){
   defs.pos.schema=schema;
   defs.view={hson:'<point ?{pos}>',schema:Hson.schema`<hson:schema:data <root <'point' <'x' optional <number> 'y' optional <number max=50>>>>> `};
   defs.calc={queries:{p:Hson.query`<hson:query ?{view «point»}>`}};
-  defs.ui.parts.other={document:'<output hson:part <span part:optional "x: ?{calc/p «x»} y: ?{calc/p «y»}"/>/>'};
+  defs.ui.parts.other={document:'<hson:part:output <span part:optional "x: ?{calc/p «x»} y: ?{calc/p «y»}"/>/>'};
   defs.page.document="<main <hson-part lib:at=ui/xy/> <hson-part lib:at=ui/other/>/>";
   defs.page.events.move=immediate;
   const map=hsonLiveMap.create(defs), errors=[], observed=[];
@@ -495,7 +495,7 @@ export function interleavedQueries() {
   };
   inputs.output = { queries: { point: Hson.query`<hson:query ?{view «point»}>` } };
   inputs.display = { hson: "<pair ?{output/point}>" };
-  inputs.ui.parts.xy.document = '<output hson:part <span part:optional "x: ?{display «pair.x»} y: ?{display «pair.y»}"/>/>';
+  inputs.ui.parts.xy.document = '<hson:part:output <span part:optional "x: ?{display «pair.x»} y: ?{display «pair.y»}"/>/>';
   const required = { scalar: { hson: "<x ?{motion/latest «x»}>" } };
   refused(() => hsonLiveMap.create({ ...inputs, ...required }), /required source path/);
   const map = hsonLiveMap.create(inputs);
@@ -539,7 +539,7 @@ export async function completeIteratorContinuity() {
   for (const fault of [false, true]) {
     const map = hsonLiveMap.create({
       source: { json: { rows: [row, row, row] } },
-      parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <input/> <span "^{item.label}"/>/>/>' } } },
+      parts: { parts: { view: { document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} <input/> <span "^{item.label}"/>/>/>' } } },
       page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
     const tree = hsonLiveTree.attach(map.doc.page, { mount: document.body });
@@ -596,7 +596,7 @@ export async function resourceBearingIterator() {
     source: { json: { rows: [row("A"), row("B"), row("C")] } },
     parts: { parts: {
       view: {
-        document: '<main hson:part data:rows=?{source «rows»} <article for:item:i=^{rows} event:order <input/> <div class="scroller" <div class="long"/>/> <button class="once" event:once/> <button class="item" event:item/> <button class="later" event:later/> <button class="index" event:index/> <button class="throttle" event:throttle/> <button class="pending" event:pending/> <span "^{item.label}"/>/>/>',
+        document: '<hson:part:main data:rows=?{source «rows»} <article for:item:i=^{rows} event:order <input/> <div class="scroller" <div class="long"/>/> <button class="once" event:once/> <button class="item" event:item/> <button class="later" event:later/> <button class="index" event:index/> <button class="throttle" event:throttle/> <button class="pending" event:pending/> <span "^{item.label}"/>/>/>',
         events: {
           order: "<hson:event on:click window str:argument_name=^{item.label} {local:ORDER(<'name' ^{argument_name}>)}>",
           once: "<hson:event on:click once {local:ONCE()}>",
@@ -609,7 +609,7 @@ export async function resourceBearingIterator() {
         css: { '& .scroller': { height: '20px', overflowY: 'scroll' }, '& .long': { height: '140px' } },
       },
       footer: {
-        document: '<footer hson:part event:after/>',
+        document: '<hson:part:footer event:after/>',
         events: { after: "<hson:event on:click window {local:AFTER()}>" },
       },
     } },

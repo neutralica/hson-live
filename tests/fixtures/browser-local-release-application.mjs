@@ -1,6 +1,6 @@
 import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 
-const panel = Hson.document`<main hson:part data:rows=?{model «rows»}
+const panel = Hson.document`<hson:part:main data:rows=?{model «rows»}
   <button id="pick" type="button" event:pick "Select"/>
   <button id="result" type="button" event:result "Calculate"/>
   <input id="focus" type="text" event:focus/>

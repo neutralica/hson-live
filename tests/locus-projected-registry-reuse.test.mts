@@ -104,7 +104,7 @@ async function checkAcceptance() {
     assert.notEqual(projected_registry_digest(otherSelection), projected_registry_digest(plain));
     assert.equal(projected_registry_digest(otherSelection), uncached(otherSelection));
     const partsMap = hsonLiveMap.create({ components: { parts: {
-      button: { document: "<button hson:part/>" },
+      button: { document: "<hson:part:button/>" },
     } } });
     const partsEngine = internal_livemap_aggregate_authority(partsMap);
     const partsPolicy = make_locus_hosted_projection_policy(partsEngine.hostedRegistry(), partsEngine.hostedPosition().authority,

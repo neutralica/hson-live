@@ -11,7 +11,7 @@ const rgb = (hex: string) => "rgb(" + [1, 3, 5].map(offset => parseInt(hex.slice
 const source = ['<section title="attributeproof" "documentproof"/>',
   '<product "dataproof">', "<hson:event on:click {local:go()}>",
   '<hson:schema:document any>', '<hson:query ?{store «path»}>',
-  '<article hson:part data:row=%{row} "^{row}"/>'].join("\n");
+  '<hson:part:article data:row=%{row} "^{row}"/>'].join("\n");
 
 export async function checkInstalledAppearance(workspace: string, reloaded = false): Promise<void> {
   const settings = vscode.workspace.getConfiguration("hson.appearance");

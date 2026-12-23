@@ -6,7 +6,7 @@ import { produce_document_diagnostics } from "../src/document-diagnostics.js";
 import { structural_formatting_edits } from "../src/structural-editing.js";
 
 const move = '<hson:event on:pointer:move\n  throttle=16\n  :x:num=^{pointer.clientX}\n  :y:num=^{pointer.clientY}\n>';
-const partialPart = "<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}";
+const partialPart = "<hson:part:section\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}";
 
 function source(body: string, kind?: "event" | "part" | "document"): {
   text: string; fileName: string; languageId: "hson" | "typescript"; mixedScratchpad?: true;
@@ -110,7 +110,7 @@ test("independent outgoing operands and recovered sibling Events retain their ow
   const complete = invalid.replace("badX", "clientX").replace("badY", "clientY");
   for (const kind of [undefined, "event", "part", "document"] as const) {
     const wrap = (body: string) => kind === "part" || kind === "document"
-      ? '<article hson:part event:one={' + body + '} event:two={' + sibling + '}/>' : body;
+      ? '<hson:part:article event:one={' + body + '} event:two={' + sibling + '}/>' : body;
     const count = kind === "part" || kind === "document" ? 3 : 2;
     for (const newline of ["\n", "\r\n"]) {
       const input = source(wrap(invalid.replace(" :y", newline + " :y")), kind);

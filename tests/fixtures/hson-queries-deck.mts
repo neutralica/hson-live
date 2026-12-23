@@ -2,7 +2,7 @@ import { Hson } from "../../src/index.ts";
 
 // Deck's slide and column definitions with representative slides from its authored data.
 const slide = Hson.document`
-<section hson:part data:slide=%{slide} class="slide"
+<hson:part:section data:slide=%{slide} class="slide"
   <hson-part @:title part:optional lib:at=components/title :title:str=^{slide.title}/>
   <hson-part @:subtitle part:optional lib:at=components/subtitle :subtitle:str=^{slide.subtitle}/>
   <div class="columns"
@@ -14,7 +14,7 @@ const slide = Hson.document`
 />`;
 
 const column = Hson.document`
-<div @:column hson:part part:optional data:blocks=%{blocks} class="column"
+<hson:part:div @:column part:optional data:blocks=%{blocks} class="column"
   <hson-part for:each=^{blocks} lib:at=^{each.kind} :block:data=^{each}/>
 />`;
 
@@ -54,14 +54,14 @@ export const deck = {
   components: { access: "private", parts: {
     slide: { document: slide },
     column: { document: column },
-    title: { document: Hson.document`<h1 @:title hson:part "%{title}"/>` },
-    subtitle: { document: Hson.document`<h2 @:sub hson:part "%{subtitle}"/>` },
-    heading: { document: Hson.document`<h1 @:heading hson:part data:block=%{block} event:click "^{block.content}"/>`,
+    title: { document: Hson.document`<hson:part:h1 @:title "%{title}"/>` },
+    subtitle: { document: Hson.document`<hson:part:h2 @:sub "%{subtitle}"/>` },
+    heading: { document: Hson.document`<hson:part:h1 @:heading data:block=%{block} event:click "^{block.content}"/>`,
       css: { color: "navy" }, events: { click: Hson.event`<hson:event on:click {host:READ_BLOCK()}>` } },
-    paragraph: { document: Hson.document`<p @:paragraph hson:part data:block=%{block} "^{block.content}"/>` },
-    code: { document: Hson.document`<pre @:code hson:part data:block=%{block} <code language=^{block.language} "^{block.content}"/>/>` },
-    footer: { document: Hson.document`<footer @:footer hson:part "%{footer}"/>` },
-    navigation: { document: Hson.document`<nav @:nav hson:part id="navigation"
+    paragraph: { document: Hson.document`<hson:part:p @:paragraph data:block=%{block} "^{block.content}"/>` },
+    code: { document: Hson.document`<hson:part:pre @:code data:block=%{block} <code language=^{block.language} "^{block.content}"/>/>` },
+    footer: { document: Hson.document`<hson:part:footer @:footer "%{footer}"/>` },
+    navigation: { document: Hson.document`<hson:part:nav @:nav id="navigation"
       <button id="next" event:click "Next"/>
       <button id="invalid" event:click-invalid "Invalid"/>
       <button id="denied" event:click-denied "Denied"/>

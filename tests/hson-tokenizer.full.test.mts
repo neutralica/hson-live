@@ -128,7 +128,7 @@ check("declaration heads distinguish incomplete prefixes from malformed syntax",
 });
 
 check("editor framing retains multiline attributes and roots before an unfinished quote", () => {
-  const first = '<main hson:part data:x=%{x} <p title=^{x}/>/>', last = '<main hson:part "😀"/>';
+  const first = '<hson:part:main data:x=%{x} <p title=^{x}/>/>', last = '<hson:part:main "😀"/>';
   const multiline = '<aside title="a\r\nb <fake/> 😀"/>';
   const lf = '<aside title="c\nd"/>';
   const trivia = '\r\n// 😀 <ignored/>\r\n';
@@ -146,7 +146,7 @@ check("editor framing retains multiline attributes and roots before an unfinishe
 });
 
 check("escaped controls retain quote state until a literal quote and closer", () => {
-  const first = '<header "😀"/>', part = '<main hson:part data:x=%{x} <p title=^{x}/>/>';
+  const first = '<header "😀"/>', part = '<hson:part:main data:x=%{x} <p title=^{x}/>/>';
   const trivia = '\r\n// <ignored/>\r\n';
   for (const quote of ['"', "'"]) {
     const open = quote === '"' ? '<aside title="' : "<'aside";
@@ -177,7 +177,7 @@ check("escaped controls retain quote state until a literal quote and closer", ()
 });
 
 check("top-level bare tokens stop at lexical boundaries and never promote nested elements", () => {
-  const first = '<header "😀"/>', part = '<main hson:part/>', trivia = '\r\n// <ignored/>\r\n';
+  const first = '<header "😀"/>', part = '<hson:part:main/>', trivia = '\r\n// <ignored/>\r\n';
   for (const [bare, code] of [
     ['note', 'HSON_TRAILING_SOURCE'], ['*', 'HSON_TRAILING_SOURCE'],
     ['01', 'HSON_NUMBER_LEADING_ZERO'], ['1e999', 'HSON_NUMBER_NONFINITE'],
@@ -195,7 +195,7 @@ check("top-level bare tokens stop at lexical boundaries and never promote nested
 });
 
 check("editor framing recognizes delimiters only within a literal template segment", () => {
-  const part = '<main hson:part data:x=%{x} <p title=^{x}/>/>', child = Hson.document`<b/>`;
+  const part = '<hson:part:main data:x=%{x} <p title=^{x}/>/>', child = Hson.document`<b/>`;
   const ranges = (raw: readonly string[], expected: readonly string[]) => {
     const { source, slots } = scan_hson_template_segments(raw, Array(raw.length - 1).fill(child));
     let search = 0;
@@ -216,8 +216,8 @@ check("editor framing recognizes delimiters only within a literal template segme
   ranges([part + '/* note ' + part], [part]);
   ranges(['no', 'te' + part], [part]);
   ranges(['', part, ''], [part]);
-  assert.throws(() => Hson.document`/${child}/ note <main hson:part/>`, { code: "HSON_INTERPOLATION_POSITION_INVALID" });
-  assert.throws(() => Hson.document`/${child}*<main hson:part/>`, { code: "HSON_BLOCK_COMMENT_UNSUPPORTED" });
+  assert.throws(() => Hson.document`/${child}/ note <hson:part:main/>`, { code: "HSON_INTERPOLATION_POSITION_INVALID" });
+  assert.throws(() => Hson.document`/${child}*<hson:part:main/>`, { code: "HSON_BLOCK_COMMENT_UNSUPPORTED" });
   ranges(['<aside /', '* <small/>/>' + part], ['<aside /* <small/>/>', part]);
 
   ranges(['<aside ', '/>// <ignored/>\r\n', part], ['<aside />', part]);
@@ -231,7 +231,7 @@ ${child}<p/>`, '<aside\n  <b/>\n/>\n<b/>\n<p/>');
 });
 
 check("invalid operand diagnostics never set the editor's structural cursor", () => {
-  const part = '<main hson:part data:x=%{x} <p title=^{x}/>/>', earlier = '<header "😀"/>';
+  const part = '<hson:part:main data:x=%{x} <p title=^{x}/>/>', earlier = '<header "😀"/>';
   const original = "<aside a=^{bad'/> " + part + " '/>" + part;
   assert.deepEqual(completed_hson_element_ranges(original, []), [{ start: 0, end: 67 }, { start: 67, end: 112 }]);
   expect_transform_error(original, 'HSON_PART_REFERENCE_INVALID', { index: 9, line: 1, column: 10 });
@@ -273,7 +273,7 @@ check("invalid operand diagnostics never set the editor's structural cursor", ()
 });
 
 check("closed malformed content strings share quote framing with attributes", () => {
-  const part = '<main hson:part data:x=%{x} <p title=^{x}/>/>', earlier = '<header/>';
+  const part = '<hson:part:main data:x=%{x} <p title=^{x}/>/>', earlier = '<header/>';
   const malformed = '"a' + '\\' + '\n' + 'b"';
   assert.deepEqual(completed_hson_element_ranges(malformed + part, []), [{ start: 6, end: 51 }]);
   expect_transform_error(malformed + part, 'invalid-json-escape', { index: 2, line: 1, column: 3 });
@@ -289,7 +289,7 @@ check("closed malformed content strings share quote framing with attributes", ()
 });
 
 check("interpolation never completes an escape, reference key or closer across literal segments", () => {
-  const part = '<main hson:part data:x=%{x} <p title=^{x}/>/>';
+  const part = '<hson:part:main data:x=%{x} <p title=^{x}/>/>';
   for (const [raw, closedElement] of [
     [['"a\\', '"' + part], false],
     [['"a\\q', '\\" ' + part + '"', part], false],

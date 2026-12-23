@@ -9,11 +9,11 @@ export function ordinaryApplication(locusPolicy, authorizeAction) {
     details: { json: { privateDetail: "unrelated Data" }, access: "shared" },
     controls: { parts: {
       confirm: {
-        document: '<button hson:part id="confirm" type="submit" event:confirm "Confirm"/>',
+        document: '<hson:part:button id="confirm" type="submit" event:confirm "Confirm"/>',
         events: { confirm: "<hson:event on:click preventDefault {host:CONFIRM()}>" },
       },
       print: {
-        document: '<a hson:part id="print" href="/mounted/print" event:preview "Printable page"/>',
+        document: '<hson:part:a id="print" href="/mounted/print" event:preview "Printable page"/>',
         events: { preview: "<hson:event on:click once preventDefault stopImmediateProp str:argument_detail=\"preview-argument\" {local:PREVIEW_PRINT(<'detail' ^{argument_detail}>)}>" },
       },
     }, access: "shared" },

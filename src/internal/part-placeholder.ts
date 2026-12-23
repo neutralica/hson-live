@@ -14,6 +14,7 @@ import { read_bare_hson_scalar } from "../core/hson-number.js";
 
 export const PART_OPTIONAL = "part:optional";
 export const PART_DECLARATION = "hson:part";
+export const PART_DECLARATION_PREFIX = "hson:part:";
 export const PART_LOCAL_REFERENCE_MIGRATION = "Local Part references use ^{...}; replace the old #{...} spelling.";
 
 /** Closed metadata namespaces are distinct from user-named attributes and
@@ -353,6 +354,12 @@ export function part_direction_issue(tag: string, name: string, flag = false): s
     return `Part receiving declarations use type:local; replace ${JSON.stringify(name)} with ${JSON.stringify(`${suffix}:${name.slice(0, -suffix.length - 1)}`)}.`;
   }
   return undefined;
+}
+
+/** Quoted whole presentation can forward an established string binding. */
+export function inferred_part_reference(value: unknown, bare: boolean, escaped?: ReadonlySet<number>): PartReference | undefined {
+  if (typeof value !== "string" || escaped?.has(0) || !bare && !value.startsWith("^{")) return undefined;
+  return whole_part_reference(value);
 }
 
 /** A receiving declaration binds one incoming root, never a selected subtree. */

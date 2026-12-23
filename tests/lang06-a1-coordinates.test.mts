@@ -3,7 +3,7 @@ import test from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.js";
 
 test("qualified Part coordinates retain their authored form through producers", () => {
-  const definition = Hson.part`<p hson:part str:title=%{title} "^{title}"/>`;
+  const definition = Hson.part`<hson:part:p str:title=%{title} "^{title}"/>`;
   const map = hsonLiveMap.create({ components: { parts: { subtitle: definition } } });
   const source = map.parts.components.subtitle.write({ title: "Ready" });
   assert.match(source, /lib:at=components\/subtitle/);

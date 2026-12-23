@@ -47,7 +47,7 @@ function expectSegments(input: BindingDocument, spans: readonly ConstructSpan[],
 const colon = (role: ColonRole): Segment => [":", "punctuation.qualifier", role];
 
 test("AP-02–04 preserve independent grammar pieces across mixed, fenced and tagged hosts", async () => {
-  const part = '<section @:deck hson:part part:optional data:blocks=%{wire} <hson-part for::ix=^{blocks} lib:at=cards/slide :id:num=?{state «ix»}/>/>';
+  const part = '<hson:part:section @:deck part:optional data:blocks=%{wire} <hson-part for::ix=^{blocks} lib:at=cards/slide :id:num=?{state «ix»}/>/>';
   const event = '<hson:event on:key:down :x:num=42 :ok:bool=false {local:save()}>';
   const query = '<hson:query arr:r=?{rows} <pick for::ix=^{r} where={^{ix} IS 0}>>';
   const schema = "<hson:schema:data <def:Identifiable <'id' <number int min=0>> root ^{Identifiable}>>";
@@ -89,7 +89,7 @@ test("AP-02–04 preserve independent grammar pieces across mixed, fenced and ta
 });
 
 test("AP-07 and AP-09 split outer quotation, nested keys, fallbacks, and physical host ranges", async () => {
-  const part = String.raw`<'section' hson:part data:row=%{row} --amount="a ?{settings «size» OR "x\ny"} b" title="^{row.\"a b\"}" "^{row.0?}"/>`;
+  const part = String.raw`<hson:part:section data:row=%{row} --amount="a ?{settings «size» OR "x\ny"} b" title="^{row.\"a b\"}" "^{row.0?}"/>`;
   for (const host of ["mixed", "markdown", "ts", "tsx"] as const) {
     const input = document(part, host);
     const spans = await classified(input);
@@ -101,7 +101,7 @@ test("AP-07 and AP-09 split outer quotation, nested keys, fallbacks, and physica
     check([[".", "reference.separator"], ['\\"', "string.quotes"], ["a b", "reference.selector"], ['\\"', "string.quotes"], ["}", "reference.braces"]]);
     check([[".", "reference.separator"], ["0", "reference.index"], ["?", "reference.optional"], ["}", "reference.braces"]]);
   }
-  const body = String.raw`<section hson:part title="before \u0061 ` + '${({ignored: "<example>"})}' + '\r\nafter" "plain"/>';
+  const body = String.raw`<hson:part:section title="before \u0061 ` + '${({ignored: "<example>"})}' + '\r\nafter" "plain"/>';
   const input = document(body, "tsx");
   const spans = await classified(input);
   const hole = input.text.indexOf('${'), end = input.text.indexOf('}', hole + 20) + 1;
@@ -112,8 +112,8 @@ test("AP-07 and AP-09 split outer quotation, nested keys, fallbacks, and physica
 });
 
 test("escaped fallback boundaries, bare fallback values and cooked multiline source use reader ranges", async () => {
-  const escaped = String.raw`<a hson:part data:r=%{wire} title="?{r «\"a\"» OR \"x\"}" />`;
-  const numeric = '<a hson:part data:r=%{wire} title="?{r «a» OR 24}" />';
+  const escaped = String.raw`<hson:part:a data:r=%{wire} title="?{r «\"a\"» OR \"x\"}" />`;
+  const numeric = '<hson:part:a data:r=%{wire} title="?{r «a» OR 24}" />';
   for (const host of ["mixed", "markdown", "ts"] as const) {
     const input = document(escaped, host);
     expectSegments(input, await classified(input), [['\\"', "string.quotes"], ["x", "value.string"], ['\\"', "string.quotes"], ["}", "reference.braces"]]);
@@ -141,7 +141,7 @@ test("escaped fallback boundaries, bare fallback values and cooked multiline sou
 });
 
 test("AP-05, AP-06, AP-08 and AP-09 retain physical punctuation owners in nested and interrupted source", async () => {
-  const complete = '<output hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX} {local:save(?{row «"a b".0»} [1,2])}>}'
+  const complete = '<hson:part:output event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX} {local:save(?{row «"a b".0»} [1,2])}>}'
     + ' num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
   for (const body of [complete, complete.slice(0, -2)]) for (const host of ["mixed", "markdown", "ts"] as const) {
     const input = document(body, host);
@@ -179,7 +179,7 @@ test("LANG and GFX controls retain joined definitions, refinement targets, wildc
   expectSegments(schema, schemaSpans, [["true", "schema.operand"]]);
   assert.equal(schemaSpans.find(span => span.range.start === schema.text.indexOf("ref ^{Identifiable}") + 6)?.foregroundFrom, "schema.definition");
 
-  const forward = document('<div hson:part num:x=%{x} .first .second #id --scale=?{state «scale» OR 0}'
+  const forward = document('<hson:part:div num:x=%{x} .first .second #id --scale=?{state «scale» OR 0}'
     + ' <hson-part lib:at=lib/card :scale:num=^{x} :point:obj={<x ^{x} y 0>}/>/>', "mixed");
   const spans = await classified(forward);
   expectSegments(forward, spans, [[".", "attribute.name"], ["first", "attribute.name"]]);

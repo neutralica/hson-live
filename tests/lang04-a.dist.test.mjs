@@ -14,11 +14,11 @@ test("Hosted optional receiving roots admit, retire and readmit a forwarded Data
   const locus = hsonLiveMap.locus.create({
     source: {json: {current: {}, label: "unselected"}},
     ui: {parts: {
-      outer: {document: '<section hson:part obj:d=?{source «current»} <hson-part lib:at=leaf :payload:obj=^{d.member}/>/>'},
-      leaf: {document: '<p hson:part part:optional @:leaf obj:d=%{payload} "^{d.label}"/>'},
+      outer: {document: '<hson:part:section obj:d=?{source «current»} <hson-part lib:at=leaf :payload:obj=^{d.member}/>/>'},
+      leaf: {document: '<hson:part:p part:optional @:leaf obj:d=%{payload} "^{d.label}"/>'},
       peer: {
         events: {track: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX}>`},
-        document: '<i hson:part event:track num:x=?{track «x» OR 0} data-x=^{x} "?{source «label»}"/>',
+        document: '<hson:part:i event:track num:x=?{track «x» OR 0} data-x=^{x} "?{source «label»}"/>',
       },
     }},
     page: {access: "shared", document: '<html <head/> <body <main <hson-part lib:at=ui/outer/> <hson-part lib:at=ui/peer/>/>/>/>'},
@@ -175,7 +175,7 @@ test("Event packet proof applies to every resolved arm and receiving family", ()
   const page = {document: "<main/>", events: {
     sample: '<hson:event on="sample" :x:num=^{event.detail.x} :opt:num=^{event.detail.opt?} :body:data=^{event.detail.body}>',
   }};
-  const part = source => ({parts: {view: {document: `<output hson:part ${source}/>`}}});
+  const part = source => ({parts: {view: {document: `<hson:part:output ${source}/>`}}});
   for (const path of ['bogus', 'x.child', '0', '"0"']) {
     const read = `?{page/sample «${path}»}`;
     const choice = `?{page/sample «x» OR ?{page/sample «${path}» OR 0}}`;
@@ -190,16 +190,16 @@ test("Event packet proof applies to every resolved arm and receiving family", ()
     }
   }
   assert.throws(() => hsonLiveMap.create({page, view: {queries: {q: '<hson:query ?{page/missing «x» OR 0}>'}}}), /missing Query/);
-  const dynamic = '<section hson:part event:choose={<hson:event on="sample" :target:str=^{event.detail.target}>} '
+  const dynamic = '<hson:part:section event:choose={<hson:event on="sample" :target:str=^{event.detail.target}>} '
     + 'str:target=?{choose «target» OR "ui/a"} <hson-part lib:at=^{target}/>/>';
   assert.throws(() => hsonLiveMap.create({ui: {parts: {
-    dynamic: {document: dynamic}, a: {document: '<b hson:part "A"/>'},
+    dynamic: {document: dynamic}, a: {document: '<hson:part:b "A"/>'},
   }}, doc: {document: '<hson-part lib:at=ui/dynamic/>'}}), /requires a fixed Part connector selection/);
   assert.throws(() => hsonLiveMap.create({page, got: {hson: '<x ?{page/sample «x» OR 0}>'}}), /cannot use an informational Event in an OR selection/);
-  const qualifiedSelector = '<section hson:part str:target=?{view/target OR "ui/a"} <hson-part lib:at=^{target}/>/>';
+  const qualifiedSelector = '<hson:part:section str:target=?{view/target OR "ui/a"} <hson-part lib:at=^{target}/>/>';
   assert.throws(() => hsonLiveMap.create({page, view: {queries: {
     target: '<hson:query ?{page/sample «body.target» OR "ui/a"}>',
-  }}, ui: {parts: {dynamic: {document: qualifiedSelector}, a: {document: '<b hson:part "A"/>'}}},
+  }}, ui: {parts: {dynamic: {document: qualifiedSelector}, a: {document: '<hson:part:b "A"/>'}}},
   doc: {document: '<hson-part lib:at=ui/dynamic/>'}}), /requires a fixed Part connector selection/);
   const definition = {
     page, got: {hson: '<x ?{page/sample «x»}>'},

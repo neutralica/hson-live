@@ -1,4 +1,4 @@
-<tag hson:part
+<hson:part:tag
   data:slide="%{data}"
   data:slide2="${data2}"
   href="^{slide.href}"

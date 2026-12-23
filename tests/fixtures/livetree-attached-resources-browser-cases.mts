@@ -20,7 +20,7 @@ export async function attached_css_browser_cases(): Promise<{ name: string; pass
   const checks = [];
   const map = hsonLiveMap.create({
     page: { document: '<main <span id="n21-css" "sparse"/>/>' },
-    parts: { parts: { sample: { document: "<p hson:part/>", css: { color: "blue" } } } },
+    parts: { parts: { sample: { document: "<hson:part:p/>", css: { color: "blue" } } } },
   });
   const page = map.doc.must("page"), frame = document.createElement("iframe");
   document.body.append(frame);
@@ -54,7 +54,7 @@ export async function attached_css_browser_cases(): Promise<{ name: string; pass
       }
       refuses(() => css.anim.restart({ name: "safe", duration: "1s", playState: value }), "Accepted invalid animation CSS.");
       refuses(() => global.var.set("tokens", value), "Accepted invalid global variable.");
-      refuses(() => map.parts.must("parts").at(["sample"]).replace({ document: "<p hson:part/>",
+      refuses(() => map.parts.must("parts").at(["sample"]).replace({ document: "<hson:part:p/>",
         css: { color: "red", __before: { "--tokens": value } } }), "Accepted an invalid Part CSS replacement.");
       assert(sparse() && snapshot() === cssBefore && native.outerHTML === htmlBefore && JSON.stringify(map.capture()) === before
         && commits === 1 && map.rev === 1, "A rejected CSS operation changed admitted or native state.");

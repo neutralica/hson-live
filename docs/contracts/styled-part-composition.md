@@ -19,14 +19,13 @@ portable registry/topology state and is enforced on reconstruction as well as
 mutation. A lookalike ordinary data object is not a governed collection. Collection
 admission neither registers separate member Libraries nor issues runtime identity
 for Part definitions. The marker and low-level collection-admission helpers remain internal. Public admission is
-`{ components: { parts: { heading: { document: '<h2 hson:part "%{content}"/>' } } } }`.
+`{ components: { parts: { heading: { document: '<hson:part:h2 "%{content}"/>' } } } }`.
 The `document` property defines the member. The Parts Library and its members
 reject a supplemental `schema`, including an explicitly present undefined key.
-Every definition's single authored root requires the valueless `hson:part` flag.
-Missing, valued, nested, and connector declarations reject complete-candidate admission,
-including uninvoked and optional definitions. The declaration stays in stored source;
-governed realization strips it before canonical publication, HTML, DOM, or transport.
-It supplies no name, authority, Library selection, or identity. Definition admission
+Each definition has one authored `<hson:part:element …/>` root. The suffix
+supplies the native element name. Only the receiving Part machinery consumes
+the declaration, and realization publishes the ordinary element. The head
+supplies no Library selection or runtime identity. Definition admission
 validates record shape, authored structure, declaration placement, structured CSS,
 and stylesheet field types. Selected-source
 lexical/receiving analysis occurs at `.write()` or receiving composition; admitting an
@@ -106,7 +105,7 @@ import { Hson, hsonLiveMap } from "hson-live";
 
 const map = hsonLiveMap.create({
   components: { parts: {
-    heading: { document: '<h2 hson:part "%{content}"/>', css: { color: "navy" } },
+    heading: { document: '<hson:part:h2 "%{content}"/>', css: { color: "navy" } },
   } },
 });
 const invocation = map.parts.must("components").heading.write({ content: "Hello" });
@@ -135,6 +134,23 @@ definition snapshot nor a live binding. Staged writers have no `.write()`; ordin
 authoritative, and read-only whole-member handles do.
 
 ## Structured declarations and textual stylesheets
+
+Use an inline `hson:style` declaration as a direct child of the Part root,
+including after its last native child. The braces embed one literal HsonData
+object. The declaration contributes the same structured map as `css` and
+occupies no native child position.
+
+```ts
+const panelCss = Hson.data`<color "navy" '& > .title' <fontWeight 700>>`;
+const panel = Hson.part`
+  <hson:part:section .panel
+    <h2 .title "Title"/>
+    <hson:style {${panelCss}}/>
+  />
+`;
+```
+
+A Part accepts one structured contribution, either inline or through `css`.
 
 Import `CssMap` from `hson-live/livemap`.
 `css` accepts a structured map; use `stylesheet` for textual Part CSS. If both are
@@ -200,7 +216,7 @@ for reserved names and forwarding rules.
 const map = hsonLiveMap.create({
   components: { parts: {
     panel: { document: Hson.document`
-      <section hson:part data:model=%{payload} doc:extra=%{content}
+      <hson:part:section data:model=%{payload} doc:extra=%{content}
         <h2 "%{title}"/>
         <p "^{model.count}"/>
         <aside <hson-part ^{extra}/> />

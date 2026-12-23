@@ -45,7 +45,7 @@ function fixture(initial: JsonValue = [row, row, row], iterator = '<article for:
   return hsonLiveMap.create({
     source: { json: { rows: initial } },
     parts: { parts: { view: {
-      document: '<main hson:part data:rows=?{source «rows»} '+prefix+' '+iterator+' '+suffix+'/>',
+      document: '<hson:part:main data:rows=?{source «rows»} '+prefix+' '+iterator+' '+suffix+'/>',
       ...(styled && { css: { "& article": { color: "navy" } } }),
     } } },
     page: { document: '<hson-part @:view lib:at=parts/view/>' },
@@ -269,7 +269,7 @@ test("a resource-bearing object row renews only its changed capture after rename
   const map = hsonLiveMap.create({
     source: { json: { rows: { a: row, b: row } } },
     parts: { parts: { view: {
-      document: '<main hson:part data:rows=?{source «rows»} <article per:key:item=^{rows} <button event:item event:key/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article per:key:item=^{rows} <button event:item event:key/>/>/>',
       events: { item: "<hson:event on:click once {local:TAKE()}>", key: "<hson:event on:click str:argument_key=^{key} {local:TAKE(<'key' ^{argument_key}>)}>" },
       css: { color: "navy" },
     } } },
@@ -304,7 +304,7 @@ test("page and interactions without source see no row registration change on a p
   const map = hsonLiveMap.create({
     source: { json: { rows: [row, row, row] } },
     parts: { parts: { view: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:take/> <span "^{item.label}"/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} <button event:take/> <span "^{item.label}"/>/>/>',
       events: { take: "<hson:event on:click once {host:TAKE()}>" },
     } } },
     page: { document: '<hson-part lib:at=parts/view/>' },
@@ -364,10 +364,10 @@ async function filtered_capture_placement(placement: "direct" | "nested" | "opti
   const map = hsonLiveMap.create({
     source: { json: { rows: [member("PRIVATE_A"), member("PRIVATE_B"), member("PRIVATE_C")], noise: 0, footer: "static", kind: "rows" } },
     parts: { parts: {
-      summary: { document: '<footer hson:part "?{source «footer»}"/>' },
-      view: { document: `<main hson:part data:rows=?{source «rows»} ${placement === "dynamic" ? 'str:kind=?{source «kind»}' : ""} ${body}/>`,
+      summary: { document: '<hson:part:footer "?{source «footer»}"/>' },
+      view: { document: `<hson:part:main data:rows=?{source «rows»} ${placement === "dynamic" ? 'str:kind=?{source «kind»}' : ""} ${body}/>`,
         ...(placement === "direct" ? { events } : {}) },
-      rows: { document: `<div hson:part data:rows=%{rows} ${row}/>`, events },
+      rows: { document: `<hson:part:div data:rows=%{rows} ${row}/>`, events },
     } },
     page: { document: '<section <hson-part lib:at=parts/summary/> <hson-part @:view lib:at=parts/view/>/>' },
   });
@@ -503,11 +503,11 @@ test("an optional site substitution retires its binding independently of filtere
     const map = hsonLiveMap.create({
       source: { json: { a: { capture: "before" }, b: {} } },
       parts: { parts: {
-        view: { document: `<main hson:part data:a=?{source «a»} data:b=?{source «b»}
+        view: { document: `<hson:part:main data:a=?{source «a»} data:b=?{source «b»}
           <hson-part lib:at=parts/optional :present:data=^{a}/>
           <hson-part lib:at=parts/optional :present:data=^{b}/>
         />` },
-        optional: { document: '<button hson:part part:optional data:present=%{present} event:show "Equal"/>',
+        optional: { document: '<hson:part:button part:optional data:present=%{present} event:show "Equal"/>',
           events: { show: "<hson:event on:click str:argument_value=^{present.capture?} {host:SHOW(<'value' ^{argument_value?}>)}>" } },
       } },
       page: { document: '<hson-part lib:at=parts/view/>' },
@@ -541,11 +541,11 @@ test("hosted placement of a visible edit is independent of the shape of filtered
     const map = hsonLiveMap.create({
       source: { json: { secret, shown: "before", rows: [0] } },
       parts: { parts: {
-        view: { document: `<main hson:part data:secret=?{source «secret»} str:shown=?{source «shown»} data:rows=?{source «rows»}
+        view: { document: `<hson:part:main data:secret=?{source «secret»} str:shown=?{source «shown»} data:rows=?{source «rows»}
           <hson-part @:body lib:at=parts/body :secret:data=^{secret} :shown:str=^{shown}/>
           <i for:row=^{rows}/>
         />` },
-        body: { document: '<div hson:part data:secret=%{secret} str:shown=%{shown} <p title=^{shown}/> <button event:local "Act"/>/>',
+        body: { document: '<hson:part:div data:secret=%{secret} str:shown=%{shown} <p title=^{shown}/> <button event:local "Act"/>/>',
           events: { local: "<hson:event on:click data:argument_secret=^{secret} {local:PRIVATE(<'secret' ^{argument_secret}>)}>" } },
       } },
       page: { document: '<section <hson-part @:view lib:at=parts/view/>/>' },
@@ -583,14 +583,14 @@ test("hosted text and progress are independent of filtered writes with fixed Doc
         unrelated: { queries: { unused: Hson.query`<hson:query data:rows=?{source «rows»} num:ix=?{source «selection»}
           <pick for::i=^{rows} where={^{i} IS ^{ix}}>>` } },
         parts: { parts: {
-          view: { document: `<main hson:part data:arg=?{source «secret»} data:rows=?{source «rows»}
+          view: { document: `<hson:part:main data:arg=?{source «secret»} data:rows=?{source «rows»}
             <hson-part @:target lib:at=parts/target :arg:data=${example.optional ? "^{arg.hidden?}" : "^{arg}"}/>
             ${example.document ? '<hson-part @:panel lib:at=parts/panel :fragment:doc="<em/>"/>' : ""}
             <i for:item=^{rows}/>
           />` },
-          panel: { document: '<section hson:part doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
+          panel: { document: '<hson:part:section doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
           target: {
-            document: `<p hson:part ${example.optional ? "data:arg=%{arg?}" : "data:arg=%{arg} title=^{arg.label}"}
+            document: `<hson:part:p ${example.optional ? "data:arg=%{arg?}" : "data:arg=%{arg} title=^{arg.label}"}
               ${example.event ? "event:check" : ""} "?{source «shown»}"/>`,
             ...(example.event ? { events: { check: `<hson:event on:click once {host:CHECK(<'check' ${example.optional ? "^{arg?}" : "^{arg}"}>)}>` } } : {}),
           },
@@ -637,14 +637,14 @@ test("exact text replay leaves a changed typed item slot unqualified", async () 
       query: { queries: { active: Hson.query`<hson:query data:slides=?{source «slides»} num:ix=?{source «index»}
         <pick for::i=^{slides} where={^{i} IS ^{ix}}>>` } },
       parts: { parts: {
-        view: { document: `<main hson:part data:slides=?{source «slides»}
+        view: { document: `<hson:part:main data:slides=?{source «slides»}
           <hson-part @:readout lib:at=parts/readout :title:str=${readout}/>
           <hson-part @:slot lib:at=parts/slide :slide:data=${operand}/>
           <nav @:nav "Deck"/>
           <i for:item=^{slides} "^{item.label}"/>
         />` },
-        readout: { document: '<output hson:part str:title=%{title} "^{title}"/>' },
-        slide: { document: '<section hson:part data:slide=%{slide} <h1 "^{slide.title}"/>/>' },
+        readout: { document: '<hson:part:output str:title=%{title} "^{title}"/>' },
+        slide: { document: '<hson:part:section data:slide=%{slide} <h1 "^{slide.title}"/>/>' },
       } },
       page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
@@ -672,7 +672,7 @@ test("a moved maintained owner carries its registration across a filtered captur
     const map = hsonLiveMap.create({
       source: { json: { hidden: "PRIVATE_BEFORE", rows: [0] } },
       parts: { parts: { view: {
-        document: '<main hson:part str:hidden=?{source «hidden»} data:rows=?{source «rows»} <input @:draft/> <button for:row=^{rows} event:local "Act"/>/>',
+        document: '<hson:part:main str:hidden=?{source «hidden»} data:rows=?{source «rows»} <input @:draft/> <button for:row=^{rows} event:local "Act"/>/>',
         events: { local: "<hson:event on:click str:argument_hidden=^{hidden} {local:PRIVATE(<'hidden' ^{argument_hidden}>)}>" },
       } } },
       page: { document: '<section <hson-part @:view lib:at=parts/view/> <p "Sibling"/>/>' },
@@ -702,7 +702,7 @@ test("an opaque Query origin does not retire an editable row across unrelated wr
     query: { queries: { chosen: Hson.query`<hson:query data:sets=?{source «sets»} num:ix=?{source «index»}
       <pick for::i=^{sets} where={^{i} IS ^{ix}}>>` } },
     parts: { parts: { view: {
-      document: '<main hson:part data:rows=?{query/chosen «rows»} <button for:item=^{rows} event:click "^{item.text}"/> <p "?{source «display»}"/>/>',
+      document: '<hson:part:main data:rows=?{query/chosen «rows»} <button for:item=^{rows} event:click "^{item.text}"/> <p "?{source «display»}"/>/>',
       events: { click: "<hson:event on:click once {host:VISIT()}>" },
     } } },
     page: { document: '<hson-part @:view lib:at=parts/view/>' },
@@ -724,12 +724,12 @@ test("an unrelated edit does not infer retirement through a Document operand", (
       source: { json: { rows: [{ text: "Unchanged" }] } },
       unrelated: { json: { noise: 0 } },
       parts: { parts: {
-        view: { document: `<main hson:part data:rows=?{source «rows»}
+        view: { document: `<hson:part:main data:rows=?{source «rows»}
           <hson-part @:panel lib:at=parts/panel :fragment:doc="<em/>"/>
           <i for:item=^{rows} "^{item.text}"/>
           <button event:click "Act"/>
         />`, events: { click: "<hson:event on:click once {host:VISIT()}>" } },
-        panel: { document: '<section hson:part doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
+        panel: { document: '<hson:part:section doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
       } },
       page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
@@ -753,7 +753,7 @@ test("nested scalar ordinals follow their continuing parent through an outer mov
   const map = hsonLiveMap.create({
     source: { json: { rows: [{ children: [1, 2] }, { children: [1, 2] }] } },
     parts: { parts: { view: {
-      document: `<main hson:part data:rows=?{source «rows»}
+      document: `<hson:part:main data:rows=?{source «rows»}
         <div for:row=^{rows} <button for:child=^{row.children} event:click "Same"/>/>
       />`,
       events: { click: "<hson:event on:click once {host:VISIT()}>" },
@@ -884,7 +884,7 @@ test("a row with a separate maintained operand stays outside the initial eligibi
   const map = hsonLiveMap.create({
     source: { json: { rows: [row,row] } },
     other: { json: { title: "first" } },
-    parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <span "?{other «title»}"/>/>/>' } } },
+    parts: { parts: { view: { document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} <span "?{other «title»}"/>/>/>' } } },
     page: { document: '<hson-part @:view lib:at=parts/view/>' },
   });
   const move = publish_test_stage(map,w=>w.data.must("source").at(["rows"]).asArray().array.move(0,1),true);
@@ -896,7 +896,7 @@ test("a row with a separate maintained operand stays outside the initial eligibi
 test("a submitted equal Document write leaves an effective Data-only turn qualified", () => {
   const map = hsonLiveMap.create({
     source: { json: { rows: [row,row,row] } },
-    parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} "^{item.label}"/>/>' } } },
+    parts: { parts: { view: { document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} "^{item.label}"/>/>' } } },
     page: { document: '<section title="initial" <hson-part @:view lib:at=parts/view/>/>' },
   });
   const before = rows(authority(map));
@@ -916,7 +916,7 @@ test("direct typed initializers preserve array indexes and quoted numeric object
       : '<article per:key:item=^{rows} "^{key} ^{item.label}"/>';
     const map = hsonLiveMap.create({
       source: { json: { groups: [{ rows: [row,row] }], numbered: { "0": { rows: { first: row, second: row } } } } },
-      parts: { parts: { view: { document: `<main hson:part ${shape}:rows=?{source «${input}»} ${iterator}/>` } } },
+      parts: { parts: { view: { document: `<hson:part:main ${shape}:rows=?{source «${input}»} ${iterator}/>` } } },
       page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
     const before = rows(authority(map));
@@ -939,7 +939,7 @@ test("reviewed managed slots and source items retain their distinct ownership an
     const map = hsonLiveMap.create({
       source: { json: { rows: [{ id: "PRIVATE_A", label: "Same" }, { id: "PRIVATE_B", label: "Same" }], noise: 0 } },
       parts: { parts: { view: {
-        document: '<main hson:part data:rows=?{source «rows»} <article for:item:ordinal=^{rows} <button event:open/> <span "^{item.label}"/>/>/>',
+        document: '<hson:part:main data:rows=?{source «rows»} <article for:item:ordinal=^{rows} <button event:open/> <span "^{item.label}"/>/>/>',
         events: { open: scenario === "slot" ? "<hson:event on:click num:argument_slot=^{ordinal} {host:OPEN(<'slot' ^{argument_slot}>)}>"
           : "<hson:event on:click str:argument_itemId=^{item.id} {host:OPEN(<'itemId' ^{argument_itemId}>)}>" },
       } } },
@@ -1072,7 +1072,7 @@ test("reviewed item registrations reject missing lineage even when rendering and
     source: { json: { rows } },
     unrelated: { json: {} },
     parts: { parts: { view: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Same"/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Same"/>/>/>',
       events: { open: "<hson:event on:click str:argument_value=\"common\" debounce=100 once {host:OPEN(<'value' ^{argument_value}>)}>" },
     } } },
     page: { document: '<hson-part lib:at=parts/view/>' },
@@ -1118,7 +1118,7 @@ test("mixed reviewed Events reassociate by slot while the native row follows its
     const map = hsonLiveMap.create({
       source: {json: {rows: [{label: "Same", key: "PRIVATE_A"}, {label: "Same", key: "PRIVATE_B"}]}},
       parts: {parts: {view: {
-        document: `<main hson:part data:rows=?{source «rows»}
+        document: `<hson:part:main data:rows=?{source «rows»}
           <article for:item:slot=^{rows} <button event:slot ${separate ? "" : "event:item"} event:deferred "Slot"/>
             ${separate ? '<button event:item "Item"/>' : ""} <span "^{item.label}"/>/>
         />`,
@@ -1255,10 +1255,10 @@ test("editable selection retires a proven displaced item even when its interior 
     const map = hsonLiveMap.create({
       source: {json: {records: [record, record], noise: 0}},
       parts: {parts: {
-        view: {document: `<main hson:part <header @:fixed/> ${connector}
+        view: {document: `<hson:part:main <header @:fixed/> ${connector}
           <p part:optional "?{source «optional»}"/>
         />`},
-        detail: {document: '<section hson:part data:item=%{item} <input/> <p part:optional "^{item.label?}"/>/>'},
+        detail: {document: '<hson:part:section data:item=%{item} <input/> <p part:optional "^{item.label?}"/>/>'},
       }},
       page: {document: nested ? '<hson-part @:view lib:at=parts/view/>' : `<main <header @:fixed/> ${connector}/>`},
     });
@@ -1289,12 +1289,12 @@ test("indexed pick of an equally rendered record separates the readout from item
     query: {queries: {selection: Hson.query`<hson:query data:rows=?{source «rows»} num:selected=?{source «selected»}
       <pick for::index=^{rows} where={^{index} IS ^{selected}}>>`}},
     parts: {parts: {
-      view: {document: `<main hson:part
+      view: {document: `<hson:part:main
         <output @:readout "?{query/selection «label»}"/>
         <hson-part @:detail lib:at=parts/detail :row:data=?{query/selection}/>
         <aside part:optional "?{source «extra»}"/>
       />`},
-      detail: {document: '<article hson:part data:row=%{row} <input/> <p "^{row.label}"/>/>'},
+      detail: {document: '<hson:part:article data:row=%{row} <input/> <p "^{row.label}"/>/>'},
     }},
     page: {document: '<hson-part @:view lib:at=parts/view/>'},
   });
@@ -1320,17 +1320,17 @@ test("equal item displacement replaces its styled interior at the original casca
   const map = hsonLiveMap.create({
     source: {json: {rows: ["first", "second", "third"].map(style => ({label: "Same", style}))}},
     parts: {parts: {
-      view: {document: `<main hson:part
+      view: {document: `<hson:part:main
         <header @:readout/>
         <hson-part @:detail lib:at=parts/detail :row:data=?{source «rows.0»}/>
         <hson-part @:tail lib:at=parts/tail/>
         <aside part:optional "?{source «extra»}"/>
       />`},
-      detail: {document: '<article hson:part data:row=%{row} <input/> <p "^{row.label}"/> <hson-part lib:at=^{row.style}/> />'},
-      first: {document: '<section hson:part "Same"/>', css: {color: "red"}},
-      second: {document: '<section hson:part "Same"/>', css: {color: "green"}},
-      third: {document: '<section hson:part "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
-      tail: {document: '<footer hson:part "Tail"/>', css: {color: "blue"}},
+      detail: {document: '<hson:part:article data:row=%{row} <input/> <p "^{row.label}"/> <hson-part lib:at=^{row.style}/> />'},
+      first: {document: '<hson:part:section "Same"/>', css: {color: "red"}},
+      second: {document: '<hson:part:section "Same"/>', css: {color: "green"}},
+      third: {document: '<hson:part:section "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
+      tail: {document: '<hson:part:footer "Tail"/>', css: {color: "blue"}},
     }},
     page: {document: '<hson-part @:view lib:at=parts/view/>', stylesheet: "/* independent sheet */"},
   });
@@ -1363,17 +1363,17 @@ test("a displaced CSS block can change width beside interleaved independent CSS"
   const map = hsonLiveMap.create({
     source: {json: {details: ["red", "wide"].map(style => ({style})), tails: ["blue", "lime"].map(style => ({style}))}},
     parts: {parts: {
-      view: {document: `<main hson:part
+      view: {document: `<hson:part:main
         <header @:readout/>
         <hson-part @:detail lib:at=parts/detail :row:data=?{source «details.0»}/>
         <hson-part @:tail lib:at=parts/detail :row:data=?{source «tails.0»}/>
         <aside part:optional "?{source «extra»}"/>
       />`},
-      detail: {document: '<article hson:part data:row=%{row} <hson-part lib:at=^{row.style}/> />'},
-      red: {document: '<section hson:part "Same"/>', css: {color: "red"}},
-      wide: {document: '<section hson:part "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
-      blue: {document: '<section hson:part "Same"/>', css: {color: "blue"}},
-      lime: {document: '<section hson:part "Same"/>', css: {color: "lime"}},
+      detail: {document: '<hson:part:article data:row=%{row} <hson-part lib:at=^{row.style}/> />'},
+      red: {document: '<hson:part:section "Same"/>', css: {color: "red"}},
+      wide: {document: '<hson:part:section "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
+      blue: {document: '<hson:part:section "Same"/>', css: {color: "blue"}},
+      lime: {document: '<hson:part:section "Same"/>', css: {color: "lime"}},
     }},
     page: {document: '<hson-part @:view lib:at=parts/view/>'},
   });
@@ -1405,7 +1405,7 @@ test("a source-hidden mixed iterator has the same visible effect with or without
     const map = hsonLiveMap.create({
       source: {json: {rows: [{label: "Same", id: "PRIVATE_A"}, {label: "Same", id: "PRIVATE_B"}]}},
       parts: {parts: {view: {
-        document: '<main hson:part data:rows=?{source «rows»} <button for:item:slot=^{rows} event:slot event:item "^{item.label}"/>/>',
+        document: '<hson:part:main data:rows=?{source «rows»} <button for:item:slot=^{rows} event:slot event:item "^{item.label}"/>/>',
         events: {
           slot: "<hson:event on:click num:argument_slot=^{slot} {host:SLOT(<'slot' ^{argument_slot}>)}>",
           item: "<hson:event on:click str:argument_id=^{item.id} {host:ITEM(<'id' ^{argument_id}>)}>",
@@ -1444,7 +1444,7 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
   const map = hsonLiveMap.create({
     source: {json: {rows: [row,row]}},
     parts: {parts: {view: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "?{sample «n» OR 0}"/> <span "other"/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "?{sample «n» OR 0}"/> <span "other"/>/>/>',
       events: {sample: '<hson:event on:click num:n=^{click.detail} :n:num=^{n}>'},
     }}},
     page: {document: '<section <hson-part lib:at=parts/view/>/>'},
@@ -1529,7 +1529,7 @@ test("reviewed lexical slice changes publish as qualified placement-only progres
   const map = hsonLiveMap.create({
     source: {json: {rows: [{left: "A", right: "X: 0 / B"}, {left: "C", right: "D"}]}},
     parts: {parts: {view: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "^{item.left}: ?{sample «n» OR 0} / ^{item.right}"/>/>/>',
+      document: '<hson:part:main data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "^{item.left}: ?{sample «n» OR 0} / ^{item.right}"/>/>/>',
       events: {sample: '<hson:event on:click num:n=^{click.detail} :n:num=^{n}>'},
     }}},
     page: {document: '<section <hson-part lib:at=parts/view/>/>'},

@@ -11,7 +11,7 @@ import { document_stylesheet_rules, encode_portable_document_stylesheet } from '
 import { locus_map_internal } from '../../src/internal/governor-maps.ts';
 import type { CssMap } from '../../src/core/style.types.ts';
 
-const nav = '<nav hson:part <a @:previous/> <span @:current/> <a @:next/>/>';
+const nav = '<hson:part:nav <a @:previous/> <span @:current/> <a @:next/>/>';
 const style: CssMap = { color: 'red', borderRadius: { value: 50, unit: '%' },
   '& :is(a,span)': { textDecoration: 'none', _hover: { opacity: .5 } },
   __before: { color: 'blue' }, '@:current': { fontWeight: 'bold', '& > i': { color: 'green' }, _focus: { outline: '0' } },
@@ -24,7 +24,7 @@ function admit(css: unknown, document = nav) {
 }
 function realized() {
   return hsonLiveMap.create({ parts: { parts: { nav: { document: nav, stylesheet: ':scope{color:blue}', css: style },
-    outer: { document: '<section hson:part <hson-part lib:at=nav/>/>', css: { padding: 3 } } } },
+    outer: { document: '<hson:part:section <hson-part lib:at=nav/>/>', css: { padding: 3 } } } },
     page: { document: '<html <head/> <body <hson-part lib=parts lib:at=outer/> <hson-part lib=parts lib:at=nav/>/>/>' } });
 }
 export async function structured_css_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
@@ -68,11 +68,11 @@ export async function structured_css_cases(check: (name: string, run: () => void
     assert.equal(calls,0);
   });
   await check('missing, duplicate and nested-namespace targets fail before any runtime issuance', () => {
-    for (const document of ['<p hson:part/>','<p hson:part @:current <i @:current/>/>','<p hson:part <hson-part lib:at=child/>/>']) {
+    for (const document of ['<hson:part:p/>','<hson:part:p @:current <i @:current/>/>','<hson:part:p <hson-part lib:at=child/>/>']) {
       const m = hsonLiveMap.create(), a = authority(m); let calls=0;
       allocator(a.identityEpoch().owner,()=>{calls++;return '123456789';});
       const before=m.capture();
-      try { assert.throws(()=>m.admit({parts:{parts:{child:{document:'<i hson:part @:current/>'},nav:part({'@:current':{color:'red'}},document)}}} as never)); }
+      try { assert.throws(()=>m.admit({parts:{parts:{child:{document:'<hson:part:i @:current/>'},nav:part({'@:current':{color:'red'}},document)}}} as never)); }
       finally { allocator(a.identityEpoch().owner,undefined); }
       assert.equal(calls,0); assert.deepEqual(m.capture(),before);
     }

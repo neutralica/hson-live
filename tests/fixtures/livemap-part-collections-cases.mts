@@ -42,8 +42,8 @@ import { validate_document_path } from "../../src/api/livemap/livemap.document.p
 
 const css = '@layer base{}@layer theme{}@property --tone{syntax:"<color>";inherits:false;initial-value:red}@layer base{article{color:var(--tone)}@media (min-width:1px){article>span{display:block}}}@keyframes pulse{from{opacity:0}to{opacity:1}}article{animation:pulse 1s}';
 const parts = () => ({
-  "first-part": { document: '<article hson:part @:root <span @:label "First"/> <i/>/>', stylesheet: css },
-  "second_part": { document: '<a hson:part @:label href="/" "Second"/>', stylesheet: "" },
+  "first-part": { document: '<hson:part:article @:root <span @:label "First"/> <i/>/>', stylesheet: css },
+  "second_part": { document: '<hson:part:a @:label href="/" "Second"/>', stylesheet: "" },
 });
 const definition = (parts: LiveMapPartCollection) => ({ parts });
 const fixture = () => hsonLiveMap.create({ collection: definition(parts()) });
@@ -70,7 +70,7 @@ function atomic(map: LiveMap, run: () => unknown, pattern?: RegExp) {
 const graph = (value: unknown) => projected_value_to_hson_root(admit_projected_value(value));
 function invalidSnapshot(snapshot: LiveMapSnapshot): LiveMapSnapshot {
   return { ...snapshot, libraries: snapshot.libraries.map(entry => entry.name === "collection"
-    ? { ...entry, root: encode_hosted_root(graph({ good: { document: '<p hson:part/>' }, late: { document: '<p' } })) }
+    ? { ...entry, root: encode_hosted_root(graph({ good: { document: '<hson:part:p/>' }, late: { document: '<p' } })) }
     : entry) };
 }
 async function projection(map: LiveMap, names: readonly string[], privateNames: readonly string[] = []) {
@@ -126,7 +126,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
 
   await check("installed Parts reject direct, widened, replayed, and reconstructed Schema attachment atomically", () => {
-    const definitions = { collection: { parts: { p: { document: "<p hson:part/>" } } }, state: { json: 1 } } as const;
+    const definitions = { collection: { parts: { p: { document: "<hson:part:p/>" } } }, state: { json: 1 } } as const;
     const schema = Hson.schema`<hson:schema:data <root <'p' <'document' <string>>>>>` as HsonSchema<unknown, "data">;
     const ordinary = hsonLiveMap.create({ collection: { json: definitions.collection.parts }, state: { json: 1 } });
     const replay = { kind: "map" as const, changed: true, prevRev: 0, rev: 1,
@@ -153,49 +153,49 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       atomic(map, () => map.batch(writer => {
         const target = writer.parts.must(name);
         if (String(target.mode) === "document") throw Error("Expected data");
-        target.at(["p", "document"]).set('<p hson:part "discarded"/>');
+        target.at(["p", "document"]).set('<hson:part:p "discarded"/>');
         library.schema.use(schema);
       }));
-      library.at([]).asObject()!.object.setKey("newAfterRejection", { document: '<p hson:part "valid after rejection"/>', stylesheet: "p{color:red}" });
+      library.at([]).asObject()!.object.setKey("newAfterRejection", { document: '<hson:part:p "valid after rejection"/>', stylesheet: "p{color:red}" });
       map.batch(writer => { const target = writer.parts.must(name);
         if (String(target.mode) === "document") throw Error("Expected data");
-        target.at([]).object.setKey("stagedAfterRejection", { document: '<p hson:part "staged after rejection"/>' }); });
-      assert.equal(library.snap(["stagedAfterRejection", "document"]), '<p hson:part "staged after rejection"/>');
+        target.at([]).object.setKey("stagedAfterRejection", { document: '<hson:part:p "staged after rejection"/>' }); });
+      assert.equal(library.snap(["stagedAfterRejection", "document"]), '<hson:part:p "staged after rejection"/>');
       assert.equal(library.schema.get(), contract);
       assert.equal(data(map, "state").snap(), 1);
     }
   });
 
   await check("hosted, mirror, and client-local Parts retain the attachment restriction", async () => {
-    const map = hsonLiveMap.create({ collection: { parts: { p: { document: "<p hson:part/>" } } } });
+    const map = hsonLiveMap.create({ collection: { parts: { p: { document: "<hson:part:p/>" } } } });
     const mirror = restore_test_semantic_state(map);
     atomic(mirror, () => data(mirror).schema.use(ANY_DATA), /Part collections/);
     const snapshot = capture_selected_authority_projection_snapshot(map, await projection(map, ["collection"]));
-    const client = client_projection_map({ authority: snapshot, local: { local: { parts: { p: { document: "<p hson:part/>" } } } } });
+    const client = client_projection_map({ authority: snapshot, local: { local: { parts: { p: { document: "<hson:part:p/>" } } } } });
     atomic(client, () => data(client, "local").schema.use(ANY_DATA), /Part collections/);
     atomic(client, () => data(client).schema.use(ANY_DATA), /Shared|Locus authority/);
-    atomic(client, () => data(client, "local").at(["p"]).replace({ document: "<aside hson:part/>" }), /Immutable Part/);
+    atomic(client, () => data(client, "local").at(["p"]).replace({ document: "<hson:part:aside/>" }), /Immutable Part/);
     const locus = hsonLiveMap.locus.create({ "collection": { parts: {}, access: "shared" } });
     try {
       assert.equal("use" in locus.parts.must("collection").schema, false);
       const authorityMap = locus_map_internal(locus), before = owner(authorityMap).hostedPosition();
       atomic(authorityMap, () => data(authorityMap).schema.use(ANY_DATA));
       assert.deepEqual(owner(authorityMap).hostedPosition(), before);
-      await locus.parts.must("collection").at([]).replace({ p: { document: "<p hson:part/>" } });
-      await assert.rejects(locus.stage(writer => { writer.parts.must("collection").at(["p", "document"]).set("<aside hson:part/>"); }), /Immutable Part/);
+      await locus.parts.must("collection").at([]).replace({ p: { document: "<hson:part:p/>" } });
+      await assert.rejects(locus.stage(writer => { writer.parts.must("collection").at(["p", "document"]).set("<hson:part:aside/>"); }), /Immutable Part/);
     } finally { locus.dispose(); }
   });
 
   await check("reconstructed and hosted contracts cannot claim Parts plus a supplemental Schema", () => {
     const schema = Hson.schema`<hson:schema:data <root <'p' <'document' <string>>>>>` as HsonSchema<unknown, "data">;
-    const ordinary = hsonLiveMap.create({ collection: { json: { p: { document: "<p hson:part/>" } }, schema } });
+    const ordinary = hsonLiveMap.create({ collection: { json: { p: { document: "<hson:part:p/>" } }, schema } });
     const snapshot = ordinary.capture();
     const entries = snapshot.registry.libraries.map(entry => entry.scope === undefined ? { ...entry, validation } : entry);
     // The canonical registry owner rejects even internally reconstructed evidence.
     assert.throws(() => make_hosted_registry(entries.filter(entry => entry.scope === undefined)
       .map(entry => ({ name: entry.name, mode: entry.mode, validation, identity: {}, schema }))), /Part collections/);
     assert.throws(() => make_livemap_from_canonical_libraries_internal([{ name: "collection", family: "data", schema,
-      root: graph({ p: { document: "<p hson:part/>" } }), validation }]), /Part collections/);
+      root: graph({ p: { document: "<hson:part:p/>" } }), validation }]), /Part collections/);
     const forged = { ...snapshot, registry: { ...snapshot.registry, libraries: entries },
       libraries: snapshot.libraries.map(entry => entry.name === "collection" ? { ...entry, validation } : entry) };
     assert.throws(() => install_libraries_snapshot(forged), /Part collections|registry/i);
@@ -237,7 +237,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("invalid Part identifiers reject at admission, mutation and reads", () => {
     const map = fixture();
     for (const name of ["a/b", "/a", "a/", "a//b", "firstβ", "二", "slash葉", "1 non QUAD key"]) {
-      const member = { document: "<p hson:part/>" };
+      const member = { document: "<hson:part:p/>" };
       assert.throws(() => hsonLiveMap.create({ collection: { parts: { [name]: member } } }), /Part name .*governed Hson identifier/);
       atomic(map, () => data(map).at([]).set({ good: member, [name]: member }), /Part name .*governed Hson identifier/);
       assert.throws(() => read(map, "collection", name), /Part name .*governed Hson identifier/);
@@ -247,11 +247,11 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.equal(ordinary.data.must("data").snap(["a/b"]), "https://example.test/a/b");
     // Keep the connector valid so collection admission isolates the invalid Part key.
     assert.throws(() => hsonLiveMap.create({ collection: { parts: {
-      ok: { document: "<p hson:part/>" }, "a/b": { document: "<p hson:part/>" },
+      ok: { document: "<hson:part:p/>" }, "a/b": { document: "<hson:part:p/>" },
     } },
       page: { document: '<main <hson-part lib=collection lib:at=ok/>/>' } }), /Part name .*governed Hson identifier/);
     // A slash in at is a qualified coordinate, independently forbidden with lib.
-    assert.throws(() => hsonLiveMap.create({ collection: { parts: { ok: { document: "<p hson:part/>" } } },
+    assert.throws(() => hsonLiveMap.create({ collection: { parts: { ok: { document: "<hson:part:p/>" } } },
       page: { document: '<main <hson-part lib=collection lib:at=other/ok/>/>' } }), /cannot combine lib with qualified at/);
     assert.throws(() => hsonLiveMap.create({ page: { document: '<main <hson-part lib=a/b lib:at=ok/>/>' } }), /Library name .*governed Hson identifier/);
   });
@@ -261,16 +261,16 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => install_libraries_snapshot({ ...snapshot, registry: { ...snapshot.registry,
       libraries: [{ ...entry, name: "bad/name" }] } }), /Library name .*bad\/name/);
     const invalid = { ...snapshot, libraries: snapshot.libraries.map(item => ({ ...item,
-      root: encode_hosted_root(graph({ "bad/name": { document: "<p hson:part/>" } })) })) };
+      root: encode_hosted_root(graph({ "bad/name": { document: "<hson:part:p/>" } })) })) };
     atomic(map, () => map.restore(invalid), /Part name .*bad\/name/);
     assert.throws(() => install_libraries_snapshot(invalid), /Part name .*bad\/name/);
   });
   await check("governed keys and local landmarks never synthesize a root name", () => {
     assert.throws(() => hsonLiveMap.create({ "arbitrary library": definition(parts()) }), /Library name .*governed Hson identifier/);
     const map = hsonLiveMap.create({ "ordinary-library": definition({
-      "nested-landmark": { document: '<section hson:part <i @:label/>/>' },
-      root_landmark: { document: '<a hson:part @:label/>' },
-      controls: { document: '<b hson:part/>' }, button: { document: '<p hson:part/>' },
+      "nested-landmark": { document: '<hson:part:section <i @:label/>/>' },
+      root_landmark: { document: '<hson:part:a @:label/>' },
+      controls: { document: '<hson:part:b/>' }, button: { document: '<hson:part:p/>' },
     }) });
     assert.deepEqual(read(map, "ordinary-library", "nested-landmark").quads, [{ name: "label", path: [0, 0, 0] }]);
     assert.deepEqual(read(map, "ordinary-library", "root_landmark").quads, [{ name: "label", path: [0] }]);
@@ -284,8 +284,8 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
   await check("source content distinctions and absent versus empty CSS survive exact materialization", () => {
     const map = hsonLiveMap.create({ collection: definition({
-      absent: { document: '<p hson:part/>' }, empty: { document: '<p hson:part ""/>', stylesheet: "" },
-      text: { document: '<p hson:part "a" "b"/>' },
+      absent: { document: '<hson:part:p/>' }, empty: { document: '<hson:part:p ""/>', stylesheet: "" },
+      text: { document: '<hson:part:p "a" "b"/>' },
     }) });
     assert.notDeepEqual(read(map, "collection", "absent").root, read(map, "collection", "empty").root);
     assert.equal(Object.hasOwn(read(map, "collection", "absent"), "css"), false);
@@ -307,17 +307,17 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.equal(JSON.stringify(part.root).includes('quid'), false);
   });
   await check("malformed late records reject atomically at initial and ordinary later admission", () => {
-    const failures: unknown[] = [null, [], {}, { kind: "data", document: '<p/>' }, { kind: "document" }, { kind: "document", document: "<p hson:part/>" },
+    const failures: unknown[] = [null, [], {}, { kind: "data", document: '<p/>' }, { kind: "document" }, { kind: "document", document: "<hson:part:p/>" },
       { document: "" }, { document: '"text"' },
-      { document: '<p hson:part/> <q/>' }, { document: '<p' },
-      { document: '<p hson:part/> trailing' }, { document: '<hson-part lib=x/>' },
-      { document: '<p hson:part @000009001/>' }, { document: '<p hson:part @bad/>' },
-      { document: '<p hson:part @:1bad/>' }, { document: '<p hson:part @:same @:other/>' },
-      { document: '<p hson:part <i @:same/> <b @:same/>/>' },
-      { document: '<p hson:part/>', quads: [{ name: "a", path: [99] }] },
-      { document: '<p hson:part/>', stylesheet: undefined },
-      { document: '<p hson:part/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "p">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) },
-      { document: '<p hson:part/>', schema: '<schema "hson:schema" type "document" tag "p">' },
+      { document: '<hson:part:p/> <q/>' }, { document: '<p' },
+      { document: '<hson:part:p/> trailing' }, { document: '<hson-part lib=x/>' },
+      { document: '<hson:part:p @000009001/>' }, { document: '<hson:part:p @bad/>' },
+      { document: '<hson:part:p @:1bad/>' }, { document: '<hson:part:p @:same @:other/>' },
+      { document: '<hson:part:p <i @:same/> <b @:same/>/>' },
+      { document: '<hson:part:p/>', quads: [{ name: "a", path: [99] }] },
+      { document: '<hson:part:p/>', stylesheet: undefined },
+      { document: '<hson:part:p/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "p">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) },
+      { document: '<hson:part:p/>', schema: '<schema "hson:schema" type "document" tag "p">' },
       { document: { $_tag: "p", $_content: [], $_meta: { quid: "000009001" } } },
     ];
     for (const bad of failures) {
@@ -330,9 +330,9 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
   await check("descriptor-exact portable data admission rejects getters undefined hidden and nonportable fields", () => {
     let reads = 0;
-    const member = Object.defineProperty({ document: '<p hson:part/>' }, "stylesheet", { enumerable: true, get() { reads++; return ""; } });
+    const member = Object.defineProperty({ document: '<hson:part:p/>' }, "stylesheet", { enumerable: true, get() { reads++; return ""; } });
     const collection = Object.defineProperty({}, "member", { enumerable: true, get() { reads++; return parts()["second_part"]; } });
-    const hidden = Object.defineProperty({ document: '<p hson:part/>' }, "extra", { value: true });
+    const hidden = Object.defineProperty({ document: '<hson:part:p/>' }, "extra", { value: true });
     for (const input of [[], null, "text", { member }, collection, { hidden },
       { bad: { ...parts()["second_part"], extra: true } }, { bad: undefined }, { bad: () => 0 },
       { bad: new Date() }, { [Symbol("extra")]: parts()["second_part"] }]) {
@@ -355,12 +355,12 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       () => member.object.deleteMany(["document"]), () => member.object.renameKey("document", "unsupported"),
       () => library.at([]).asObject()!.object.setKey("late", invalid), () => library.at([]).asObject()!.object.setMany({ good: parts()["second_part"], late: invalid })];
     for (const fail of failures) atomic(map, fail);
-    atomic(map, () => doc.set('<section hson:part @:label/>'), /Immutable Part/);
+    atomic(map, () => doc.set('<hson:part:section @:label/>'), /Immutable Part/);
     atomic(map, () => member.object.setKey("stylesheet", ""), /field access/);
     atomic(map, () => member.object.deleteKey("stylesheet"), /field access/);
-    atomic(map, () => member.replace({ document: '<section hson:part @:label/>', stylesheet: "" }), /Immutable Part/);
-    atomic(map, () => member.replace({ document: '<section hson:part @:label/>' }), /Immutable Part/);
-    library.at([]).asObject()!.object.setKey("extra", { document: '<div hson:part/>' });
+    atomic(map, () => member.replace({ document: '<hson:part:section @:label/>', stylesheet: "" }), /Immutable Part/);
+    atomic(map, () => member.replace({ document: '<hson:part:section @:label/>' }), /Immutable Part/);
+    library.at([]).asObject()!.object.setKey("extra", { document: '<hson:part:div/>' });
     atomic(map, () => library.at([]).asObject()!.object.renameKey("extra", "new-part"), /Immutable Part/);
     atomic(map, () => library.at(["extra"]).delete(), /Immutable Part/);
     atomic(map, () => library.at([]).asObject()!.object.deleteMany(["second_part"]), /Immutable Part/);
@@ -371,17 +371,17 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const map = fixture(), library = data(map);
     for (const fail of [() => library.at([]).set({ bad: {} }), () => library.at([]).replace({ bad: {} }),
       () => library.at([]).update(() => ({ bad: {} })), () => library.at([]).delete()]) atomic(map, fail);
-    atomic(map, () => library.at([]).replace({ only: { document: '<p hson:part/>' } }), /Immutable Part/);
+    atomic(map, () => library.at([]).replace({ only: { document: '<hson:part:p/>' } }), /Immutable Part/);
     atomic(map, () => library.at([]).update(() => parts()), /Immutable Part/);
     const rev = map.rev;
     atomic(map, () => map.batch(writer => {
       writer.parts.must("collection").at(["first-part", "document"]).set('<bad');
       writer.parts.must("collection").at(["first-part", "document"]).delete();
-      writer.parts.must("collection").at(["first-part", "document"]).set('<p hson:part @:label/>');
+      writer.parts.must("collection").at(["first-part", "document"]).set('<hson:part:p @:label/>');
       writer.parts.must("collection").at(["first-part"]).set({});
     }), /Immutable Part/);
     assert.equal(map.rev, rev);
-    atomic(map, () => map.batch(writer => { writer.parts.must("collection").at(["second_part", "document"]).set('<p hson:part/>');
+    atomic(map, () => map.batch(writer => { writer.parts.must("collection").at(["second_part", "document"]).set('<hson:part:p/>');
       writer.parts.must("collection").at(["first-part"]).replace({ ...parts()["first-part"], stylesheet: 42 as never }); }));
     atomic(map, () => map.batch(() => collect(map, "extra", parts())));
   });
@@ -390,7 +390,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     atomic(map, () => collect(map, "collection", parts()));
     atomic(map, () => map.admit({ collection: { json: {} } } as never).commit);
     aggregate.claimManagement(manager);
-    try { atomic(map, () => collect(map, "next", parts())); atomic(map, () => data(map).at(["second_part", "document"]).set('<p hson:part/>')); }
+    try { atomic(map, () => collect(map, "next", parts())); atomic(map, () => data(map).at(["second_part", "document"]).set('<hson:part:p/>')); }
     finally { aggregate.releaseManagement(manager); }
     atomic(map, () => acquire_projected_identity(data(map), ["first-part"]));
   });
@@ -401,10 +401,10 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     }));
     assert.equal(map.rev, rev + 1); assert.equal(map.parts.must("collection").at(["inner"]).snap()?.stylesheet, '@layer one{}@layer two{}');
     const candidate = new Proxy(parts(), { ownKeys(target) {
-      library.at([]).asObject()!.object.setKey("innerProxy", { document: '<b hson:part/>' }); return Reflect.ownKeys(target);
+      library.at([]).asObject()!.object.setKey("innerProxy", { document: '<hson:part:b/>' }); return Reflect.ownKeys(target);
     } });
     assert.throws(() => collect(map, "extra", candidate), /changed during capture/);
-    assert.equal(library.snap(["innerProxy", "document"]), '<b hson:part/>'); assert.throws(() => map.data.must("extra"));
+    assert.equal(library.snap(["innerProxy", "document"]), '<hson:part:b/>'); assert.throws(() => map.data.must("extra"));
   });
   await check("late serialization and identity reentrancy fence Part admission and preserve independent effects", () => {
     for (const mode of ["throw", "management"]) {
@@ -462,7 +462,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       if (!entered && input === collection.root.payload) {
         assert.equal(detachedBoundReached, false);
         entered = true; TextEncoder.prototype.encode = encode;
-        library.at([]).asObject()!.object.setKey("innerCut", { document: '<b hson:part/>' });
+        library.at([]).asObject()!.object.setKey("innerCut", { document: '<hson:part:b/>' });
       }
       return encode.call(this, input);
     };
@@ -470,7 +470,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     finally { TextEncoder.prototype.encode = encode; }
     assert.equal(result, undefined); assert.equal(detachedBoundReached, false);
     assert.equal(entered, true); assert.equal(map.rev, revision + 1);
-    assert.equal(library.snap(["innerCut", "document"]), '<b hson:part/>');
+    assert.equal(library.snap(["innerCut", "document"]), '<hson:part:b/>');
   });
   await check("detached cut bounds and realization preserve captured siblings and completed source edits", () => {
     for (const includeHtml of [false, true]) {
@@ -486,7 +486,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       let entered = false, detachedBoundReached = false;
       const mutate = () => {
         entered = true; TextEncoder.prototype.encode = encode;
-        library.at([]).asObject()!.object.setKey("innerCut", { document: '<b hson:part/>' });
+        library.at([]).asObject()!.object.setKey("innerCut", { document: '<hson:part:b/>' });
         data(map, "state").at(["count"]).set(1);
         body.attrs.set("data-cut", "after");
         page.css.sel("body").set.color("red");
@@ -511,7 +511,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
         assert.equal(data(restored, "state").snap(["count"]), 0);
         assert.equal(restoredPage.render(), capturedHtml);
       } finally { TextEncoder.prototype.encode = encode; }
-      assert.equal(map.rev, revision + 4); assert.equal(library.snap(["innerCut", "document"]), '<b hson:part/>');
+      assert.equal(map.rev, revision + 4); assert.equal(library.snap(["innerCut", "document"]), '<hson:part:b/>');
       assert.equal(data(map, "state").snap(["count"]), 1);
       const current = map.cut({ html: "page" });
       assert.equal(current.libs.revision, revision + 4);
@@ -530,7 +530,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
   await check("capture selected cuts same-topology topology-changing and fresh restores retain the portable contract", () => {
     const map = fixture(), capture = map.capture(), cut = map.cut({ data: ["collection"], documents: [] }).libs;
-    assert.deepEqual(cut, capture); atomic(map, () => data(map).at(["second_part", "document"]).set('<p hson:part/>')); map.restore(capture);
+    assert.deepEqual(cut, capture); atomic(map, () => data(map).at(["second_part", "document"]).set('<hson:part:p/>')); map.restore(capture);
     assert.deepEqual(map.capture(), capture); atomic(map, () => data(map).at(["second_part", "document"]).set('<p'));
     const fresh = install_libraries_snapshot(structuredClone(capture)).map;
     assert.deepEqual(fresh.capture(), capture); atomic(fresh, () => data(fresh).at(["second_part", "document"]).set('<p'));
@@ -573,7 +573,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     } finally { owner(mirror).releaseManagement(manager); }
   });
   await check("authorized projections preserve validation and private collections never enter wire state", async () => {
-    const map = hsonLiveMap.create({ collection: definition(parts()), hidden: definition({ secret: { document: '<secret-unique hson:part/>' } }) });
+    const map = hsonLiveMap.create({ collection: definition(parts()), hidden: definition({ secret: { document: '<hson:part:secret-unique/>' } }) });
     const effective = await projection(map, ["collection", "hidden"], ["hidden"]);
     const snapshot = capture_selected_authority_projection_snapshot(map, effective);
     assert.deepEqual(snapshot.libraries.map(entry => entry.name), ["collection"]);
@@ -661,12 +661,12 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     } finally { owner(client).releaseManagement(clientManager); }
   });
   await check("hosted managed actions Echo acceptance whole-cut restoration enforce the same collection contract", async () => {
-    const options = [{ "collection": { parts: parts(), access: "shared" }, "hidden": { parts: { secret: { document: '<secret-only hson:part/>' } }, access: "private" } }, { logicalMapId: "part-collection-restore", authorizeProjection: () => ({ libraries: ["collection", "hidden"] }),
+    const options = [{ "collection": { parts: parts(), access: "shared" }, "hidden": { parts: { secret: { document: '<hson:part:secret-only/>' } }, access: "private" } }, { logicalMapId: "part-collection-restore", authorizeProjection: () => ({ libraries: ["collection", "hidden"] }),
     }] as const;
     const locus = hsonLiveMap.locus.create(options[0], options[1]), map = locus_map_internal(locus), pair = sockets();
     const app = hsonLiveHost.create({ name: "part-collection", actions: {
       valid: { target: "host", authority: "locus", authorize: () => true, handler(context: LocusActionContext) {
-        context.stage.parts.must("collection").at([]).object.setKey("added", {document:'<p hson:part @:label/>'});
+        context.stage.parts.must("collection").at([]).object.setKey("added", {document:'<hson:part:p @:label/>'});
       } },
       invalid: { target: "host", authority: "locus", authorize: () => true, handler(context: LocusActionContext) {
         context.stage.parts.must("collection").at(["second_part"]).replace({ ...parts()["second_part"], stylesheet: 42 as never });
@@ -692,7 +692,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       assert.deepEqual(map.capture(), before);
       const accepted = await echo.action("valid"); assert.equal(accepted.type, "ack");
       const receiving = echo.parts.must("collection"); if (String(receiving.mode) === "document") throw Error("Expected data replica");
-      assert.equal(receiving.snap(["added", "document"]), '<p hson:part @:label/>');
+      assert.equal(receiving.snap(["added", "document"]), '<hson:part:p @:label/>');
       assert.equal(pair.wire.some(raw => raw.includes('secret-only')), false);
       assert.equal(owner(map).identityEpoch().issued().size, 0);
     } catch (error) {
@@ -705,7 +705,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const restarted = hsonLiveMap.locus.create(options[0], { ...options[1], restore: cut });
     app.bind(restarted);
     try {
-      assert.equal(data(locus_map_internal(restarted)).snap(["added", "document"]), '<p hson:part @:label/>');
+      assert.equal(data(locus_map_internal(restarted)).snap(["added", "document"]), '<hson:part:p @:label/>');
       const rev = restarted.rev;
       const rejected = await app.actions.invokeOn(restarted, "invalid");
       assert.equal(rejected.state, "failed");
@@ -728,9 +728,9 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       if (String(local.mode) === "document" || local.source !== "client-local") throw Error("Expected local data Library");
       assert.equal(read(map, "collection", "second_part").key, "second_part");
       atomic(map, () => data(map).at(["second_part", "document"]).set('<p'));
-      local.at([]).object.setKey("added", { document: '<p hson:part @:label/>' });
+      local.at([]).object.setKey("added", { document: '<hson:part:p @:label/>' });
       install_client_local_initializers_internal(map, now.local);
-      assert.equal(local.snap(["added", "document"]), '<p hson:part @:label/>');
+      assert.equal(local.snap(["added", "document"]), '<hson:part:p @:label/>');
       assert.equal(owner(map).hostedRegistry().libraries.find(entry => entry.name === "collection")!.validation, validation);
       assert.equal(locus.rev, 0); assert.equal(owner(map).identityEpoch().issued().size, 0);
       assert.equal(session.now().libs.libraries.some(entry => entry.name === "collection"), false);
@@ -798,7 +798,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
   await check("Part materialization is detached and collection values cannot become initial document shells", () => {
     const map = fixture(), materialized = read(map, "collection", "first-part"), initial = read(map, "collection", "first-part");
-    atomic(map, () => data(map).at(["first-part", "document"]).set('<section hson:part/>'), /Immutable Part/); assert.deepEqual(materialized, initial);
+    atomic(map, () => data(map).at(["first-part", "document"]).set('<hson:part:section/>'), /Immutable Part/); assert.deepEqual(materialized, initial);
     assert.equal(owner(map).identityEpoch().issued().size, 0); atomic(map, () => compose(map, "collection", "page"));
     const ordinary = hsonLiveMap.create({ source: { document: '<p/>' } }), source = ordinary.doc.must("source");
     if (source.mode !== "document") throw Error("Expected document"); source.css.stylesheet('p{color:red}');

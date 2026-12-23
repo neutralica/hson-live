@@ -25,7 +25,7 @@ import { analyze_part_definition, type PartDefinitionAnalysis } from "../../inte
 import { transform_part_parameter_strings } from "../../internal/part-definition-validation.js";
 import { part_contract_error } from "../../internal/part-contract.js";
 import { qualify_hson_document_root } from "../document/hson-document.js";
-import { PART_DECLARATION, PART_OPTIONAL, is_part_iterator_attribute, part_reference_text, part_structural_reference, type PartArgumentKind, is_part_argument_attribute, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, inferred_part_argument_name, part_argument_name, part_argument_matches_receiver, part_argument_issue, type PartScalarQualifier, part_placeholder_matches, part_scoped_text_references, whole_part_reference, type PartReference } from "../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, is_part_iterator_attribute, part_reference_text, part_structural_reference, type PartArgumentKind, is_part_argument_attribute, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, inferred_part_argument_name, inferred_part_reference, part_argument_name, part_argument_matches_receiver, part_argument_issue, type PartScalarQualifier, part_placeholder_matches, part_scoped_text_references, whole_part_reference, type PartReference } from "../../internal/part-placeholder.js";
 import { ELEM_TAG, ROOT_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs, is_public_attr_name } from "../../core/public-attrs.js";
@@ -891,7 +891,7 @@ export function expand_document_composition(
           if (typeof value !== "string") throw new TypeError(`Part :${kind} requires an authored operand.`);
           charge(value);
           const literal = part_literal_sigils(attrs, raw);
-          const source = part_scalar_argument_operand(kind, value, literal, !part_bare_operand(attrs, raw));
+          const source = part_scalar_argument_operand(kind, value, literal, !part_bare_operand(attrs, raw) && part_argument_name(raw) !== undefined);
           let resolved: OrderedProjectedValue | undefined;
           const local = part_environment_at(frame.occurrence.parameters, item);
           if (source.kind === "literal") resolved = source.value;
@@ -1524,12 +1524,12 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
 /** Only the declared kind of an entire lexical binding is evidence here. A
  * projected member's representation is not established by its parent Data. */
 function inferred_lexical_part_kind(attrs: object, raw: string, value: unknown, environment: PartEnvironment | undefined): PartArgumentKind | undefined {
-  if (!part_bare_operand(attrs, raw) || typeof value !== "string") return undefined;
-  const reference = whole_part_reference(value);
+  const bare = part_bare_operand(attrs, raw);
+  const reference = inferred_part_reference(value, bare, part_literal_sigils(attrs, raw));
   if (reference === undefined) return undefined;
   if (reference.path.length !== 0) throw new TypeError("An inferred Part send requires established kind evidence for the whole binding.");
   const binding = resolve_part_reference(reference, environment, true);
-  if (binding.kind === "scalar") throw new TypeError("An inferred Part send requires an explicitly established kind.");
+  if (binding.kind === "scalar" || !bare && binding.kind !== "str") throw new TypeError("An inferred Part send requires an explicitly established kind.");
   return binding.kind;
 }
 
@@ -1901,7 +1901,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     inferredArgument(value, node, attribute) {
       const choice = maintained_argument(node.$_attrs ?? {}, attribute, value);
       if (choice !== undefined) { observeMaintained(choice, node); return; }
-      const reference = typeof value === "string" && part_bare_operand(node.$_attrs, attribute) ? whole_part_reference(value) : undefined;
+      const reference = inferred_part_reference(value, part_bare_operand(node.$_attrs, attribute), part_literal_sigils(node.$_attrs, attribute));
       if (reference !== undefined) observe(reference, node);
     },
     event(node, attribute) {

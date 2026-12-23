@@ -33,7 +33,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     }
   });
   check("complete Document: root Parts and receiving coordinates belong to authored subjects", () => {
-    for (const source of ['<html hson:part @:root/>', '<head hson:part @:root/>', '<body hson:part @:root/>', '<main hson:part @:root/>']) {
+    for (const source of ['<hson:part:html @:root/>', '<hson:part:head @:root/>', '<hson:part:body @:root/>', '<hson:part:main @:root/>']) {
       const map = hsonLiveMap.create({ parts: { parts: { page: part(source) } }, page: { document: '<hson-part @:received lib=parts lib:at=page/>' } });
       const rootPath = source.startsWith('<html') ? [0] : source.startsWith('<head') ? [0,0,0] : source.startsWith('<body') ? [0,0,1] : [0,0,1,0,0];
       assert.deepEqual(lookup(doc(map), 'received')!.path, rootPath);
@@ -42,8 +42,8 @@ export function complete_document_cases(check: (name: string, run: () => void) =
       assert.equal(authority.documentOverlay(authority.libraries()[1]!).size, 1);
     }
     const map = hsonLiveMap.create({ parts: { parts: {
-      page: { ...part('<main hson:part @:root <hson-part @:nested lib:at=child :label:str="%{label}"/>/>'), css: { color: 'red' } },
-      child: { ...part('<button hson:part @:button "%{label}"/>'), css: { color: 'blue' } },
+      page: { ...part('<hson:part:main @:root <hson-part @:nested lib:at=child :label:str="%{label}"/>/>'), css: { color: 'red' } },
+      child: { ...part('<hson:part:button @:button "%{label}"/>'), css: { color: 'blue' } },
     } }, page: { document: '<hson-part @:page lib=parts lib:at=page :label:str="Save"/>' } });
     const authority = owner(map), id = authority.libraries()[1]!, state = authority.scopedDocumentState(id);
     assert.deepEqual(state.scopes.occurrences.map(scope => [scope.root, scope.parent]), [
@@ -54,7 +54,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     assert.match(doc(map).render(), /<head><style data-hson-managed-document-css="managed">/);
     assert.match(doc(map).render(), /<button[^>]*>Save<\/button>/);
     atomic(map, () => map.admit({ bad: { document: '<html <body/><body/>/>' } }));
-    atomic(map, () => map.admit({ optional: { parts: { absent: part('<main hson:part part:optional/>') } }, absent: { document: '<hson-part lib=optional lib:at=absent/>' } }));
+    atomic(map, () => map.admit({ optional: { parts: { absent: part('<hson:part:main part:optional/>') } }, absent: { document: '<hson-part lib=optional lib:at=absent/>' } }));
   });
   check("complete Document: local and hosted additions complete before installation", () => {
     const map = hsonLiveMap.create({ page: { document: '<main/>' } });
@@ -70,7 +70,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
   });
   check("complete Document: atomic graph and CSS failures preserve canonical state and ledgers", () => {
     for (const scoped of [false, true]) {
-      const map = hsonLiveMap.create({ parts: { parts: { main: part('<main hson:part/>') } }, page: { document: scoped ? '<hson-part lib=parts lib:at=main/>' : '<main/>' } });
+      const map = hsonLiveMap.create({ parts: { parts: { main: part('<hson:part:main/>') } }, page: { document: scoped ? '<hson-part lib=parts lib:at=main/>' : '<main/>' } });
       const page = doc(map), children = { kind: 'path' as const, path: [0,0] };
       atomic(map, () => page.document.content.remove(children, 0));
       atomic(map, () => page.document.content.remove(children, 1));

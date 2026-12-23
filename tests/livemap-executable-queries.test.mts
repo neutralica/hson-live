@@ -47,8 +47,8 @@ test("successive executable Query answers realize two ordinary Documents at one 
       mirror: Hson.query`<hson:query ?{view/title}>`,
     }},
     ui: {parts: {
-      heading: Hson.part`<h1 hson:part "?{view/title}"/>`,
-      caption: Hson.part`<p hson:part "?{view/mirror}"/>`,
+      heading: Hson.part`<hson:part:h1 "?{view/title}"/>`,
+      caption: Hson.part`<hson:part:p "?{view/mirror}"/>`,
     }},
     page: {document: Hson.document`<main <hson-part lib:at=ui/heading/>/>`},
     copy: {document: Hson.document`<aside <hson-part lib:at=ui/caption/>/>`},
@@ -169,7 +169,7 @@ test("a dependent executable Query uses accepted answers and loses publication r
       transparent: Hson.query`<hson:query ?{view/title}>`,
       label: Hson.query`<hson:query ?{local:LABEL(?{view/transparent})}>`,
     }},
-    ui: {parts: {heading: Hson.part`<h1 hson:part "?{view/label OR 0}"/>`}},
+    ui: {parts: {heading: Hson.part`<hson:part:h1 "?{view/label OR 0}"/>`}},
     page: {document: Hson.document`<hson-part lib:at=ui/heading/>`},
   } as const;
   const map = hsonLiveMap.create(libraries, authority);
@@ -234,7 +234,7 @@ test("editable executable Queries retain exact Data answers and project their me
       flag: Hson.query`<hson:query ?{local:FLAG()}>`,
       pair: Hson.query`<hson:query ?{local:PAIR()}>`,
     }},
-    ui: {parts: {readout: Hson.part`<output hson:part "?{view/member OR 0} / ?{view/reset OR 0}"/>`}},
+    ui: {parts: {readout: Hson.part`<hson:part:output "?{view/member OR 0} / ?{view/reset OR 0}"/>`}},
     page: {document: Hson.document`<main <hson-part lib:at=ui/readout/>/>`},
   }, authority);
   const control = executable_query_control(map)!;

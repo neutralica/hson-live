@@ -29,8 +29,8 @@ check("maintained operands have the same syntax roles in Query and Document isla
   const source = [
     'import { Hson } from "hson-live";',
     'const q = Hson.query`<hson:query ' + reference + '>`;',
-    'const p = Hson.document`<p hson:part "Active slide: ' + reference + ' \\u003f{escaped}"/>`;',
-    'const r = Hson.document`<section hson:part data:slide=' + reference + ' "^{slide}"/>`;',
+    'const p = Hson.document`<hson:part:p "Active slide: ' + reference + ' \\u003f{escaped}"/>`;',
+    'const r = Hson.document`<hson:part:section data:slide=' + reference + ' "^{slide}"/>`;',
     'const c = Hson.document`<hson-part lib:at=parts/slide :slide:data=' + reference + '/>`;',
     'const literal = Hson.document`<span "Keep ' + reference + '"/>`;',
   ].join("\n");
@@ -54,7 +54,7 @@ check("maintained operands have the same syntax roles in Query and Document isla
 check("complete Part inline Event captures navigate to their lexical declaration", () => {
   const source = [
     'import { Hson } from "hson-live";',
-    'const p = Hson.part`<button hson:part str:title=%{name} // 🧪',
+    'const p = Hson.part`<hson:part:button str:title=%{name} // 🧪',
     "  event:pick={<hson:event on:click str:argument_label=^{title} num:argument_x=^{click.clientX} {local:PICK(<'label' ^{argument_label} 'x' ^{argument_x}>)}>}",
     '/>`;',
   ].join("\r\n");
@@ -71,7 +71,7 @@ check("Part Event literals receive exact cooked-to-host roles only at project-pr
   const backtick = "`" + event.replace(" on:", "\r\n  on:") + "`";
   const source = 'import { hsonLiveMap } from "hson-live";\r\n'
     + 'const ordinary = ' + quoted + ';\r\n'
-    + 'hsonLiveMap.create({bits:{parts:{card:{document:"<p hson:part event:a/>",'
+    + 'hsonLiveMap.create({bits:{parts:{card:{document:"<hson:part:p event:a/>",'
     + 'events:{a:' + quoted + ',b:' + backtick + '}}}}});';
   const root = resolve(__dirname, "../../..");
   const file = resolve(root, "tests/m03-color-fixture.mts");
@@ -157,7 +157,7 @@ for (const language of ["hson", "markdown", "typescript", "typescriptreact"]) {
 }
 check('shadowing follows identities, including source reads before the iterator aliases', () => {
   for (const name of ['row', 'renamed']) {
-    const text = `<main hson:part data:${name}=%{input} <section for:${name}:index=^{${name}} <i per:key:${name}=^{${name}.children} title=^{${name}.kind} data-i=^{index} data-k=^{key}/> <b title=^{${name}}/>/> <p title=^{${name}}/>/>`;
+    const text = `<hson:part:main data:${name}=%{input} <section for:${name}:index=^{${name}} <i per:key:${name}=^{${name}.children} title=^{${name}.kind} data-i=^{index} data-k=^{key}/> <b title=^{${name}}/>/> <p title=^{${name}}/>/>`;
     const result = snapshot(text), refs = result.sources[0]!.references.filter(r => r.reference.namespace === 'local');
     const declarations = result.sources[0]!.declarations;
     const receiving = declarations.find(d => d.origin === 'receiving')!;
@@ -174,7 +174,7 @@ check('shadowing follows identities, including source reads before the iterator 
   }
 });
 check('iterator declaration, roots and member retain independent appearance in adjacent Part examples', () => {
-  const nested = '<section hson:part data:each=%{rows} <hson-part for:each=^{each} lib:at=outer <hson-part per:key:each=^{each.children} lib:at=^{each.kind} :block:data=^{each}/> <hson-part lib:at=^{each.outer}/>/> <p title=^{each.end}/>/>\n';
+  const nested = '<hson:part:section data:each=%{rows} <hson-part for:each=^{each} lib:at=outer <hson-part per:key:each=^{each.children} lib:at=^{each.kind} :block:data=^{each}/> <hson-part lib:at=^{each.outer}/>/> <p title=^{each.end}/>/>\n';
   const appearance = new AppearanceSpanCache(cache);
   for (const body of [iteratorColumn, '<aside/>\n' + iteratorColumn + '\n' + nested + '<p title=^{each}/>']) {
     for (const language of ['hson','markdown','typescript','typescriptreact']) {
@@ -213,7 +213,7 @@ check('iterator declaration, roots and member retain independent appearance in a
 });
 check('ordinary siblings keep lexical color and have no declaration regardless of a neighboring flag', () => {
   const appearance = new AppearanceSpanCache(cache);
-  for (const prefix of ['', '<main data-flag/>\n', '<main hson:part/>\n']) {
+  for (const prefix of ['', '<main data-flag/>\n', '<hson:part:main/>\n']) {
     for (const language of ['hson', 'typescript']) {
       const body = prefix + ordinarySibling, text = language === 'hson' ? body : wrap(body);
       const result = snapshot(text, language), at = text.indexOf('^{x}') + 2;
@@ -236,7 +236,7 @@ check('a closed malformed quote keeps its diagnostic without hiding the next Par
     const [diagnostic] = produce_document_diagnostics(result.document);
     assert.equal(diagnostic?.code, 'HSON_STRING_CONTROL_UNESCAPED');
     assert.equal(diagnostic.range.start, text.indexOf('\u0001', text.indexOf(bad)));
-    const roots = [...text.matchAll(/<main hson:part/g)].map(match => match.index);
+    const roots = [...text.matchAll(/<hson:part:main/g)].map(match => match.index);
     const reference = roots.map(start => text.indexOf('^{x}', start) + 2);
     const declarations = result.sources[0]!.declarations;
     assert.equal(declarations.length, 2);
@@ -326,14 +326,14 @@ check('conflicting receivers retain distinct contracts and no local identity in 
       assert.equal(binding_definition_at(result, text.lastIndexOf('^{x}') + 2), undefined);
     }
   }
-  const triple = '<p hson:part data:x=%{a} doc:x=%{b} str:x=%{c} title=^{x} alt=%{c}/>';
+  const triple = '<hson:part:p data:x=%{a} doc:x=%{b} str:x=%{c} title=^{x} alt=%{c}/>';
   const result = snapshot(triple);
   assert.deepEqual(result.sources[0]!.declarations, []);
   assert.deepEqual(binding_highlights(result), []);
   assert.equal(binding_definition_at(result, triple.indexOf('^{x}') + 2), undefined);
 });
 check('bounded lexical errors preserve only the identities of independently admitted Parts', () => {
-  const badPart = escapedControlSibling.replace('<aside ', '<aside hson:part data:x=%{x} ref=^{x} ');
+  const badPart = escapedControlSibling.replace('<aside ', '<hson:part:aside data:x=%{x} ref=^{x} ');
   const trivia = '\r\n// 😀 <ignored/>\r\n';
   for (const language of ['hson', 'typescript']) {
     const gaps = [badPart, 'stray words', '01'];
@@ -361,7 +361,7 @@ check('bounded lexical errors preserve only the identities of independently admi
 });
 check('completed Parts keep original UTF-16 ranges through sibling errors, holes and edits', () => {
   const appearance = new AppearanceSpanCache(cache);
-  const trivia = '\r\n// 😀 <fake hson:part/>\r\n';
+  const trivia = '\r\n// 😀 <hson:part:fake/>\r\n';
   for (const language of ['hson','typescript','typescriptreact']) {
     const siblings = [invalidSibling, '<aside "quoted <x/>"/>'];
     if (language !== 'hson') siblings.push('<aside ${child}/>', '${child}');
@@ -422,7 +422,7 @@ check('unsupported and quoted host slots are decided within their own Part', () 
 });
 check('bare/quoted operands, optional references, escaped roots, quoted keys and CRLF offsets', () => {
   for (const value of ['^{item.kind?}', '"^{item.kind?}"', '^{item."odd}key".0?}', String.raw`"^{item.\"odd}key\".0?}"`, String.raw`"^{\u0069tem.kind}"`]) {
-    const text = '<main hson:part data:item="%{input}"\r\n <p title=' + value + '/>/>';
+    const text = '<hson:part:main data:item="%{input}"\r\n <p title=' + value + '/>/>';
     const result = snapshot(text), use = result.sources[0]!.references.find(r => r.reference.namespace === 'local')!;
     assert.ok(use, value); assert.equal(use.resolution, 'resolved');
     assert.equal(binding_definition_at(result, use.root.start)?.target.start, text.indexOf('data:item') + 5);
@@ -430,13 +430,13 @@ check('bare/quoted operands, optional references, escaped roots, quoted keys and
   }
 });
 check('separate Part authoring regions and invalid nested declarations cannot leak bindings', () => {
-  const other = '<main hson:part <p title=^{each}/>/>';
+  const other = '<hson:part:main <p title=^{each}/>/>';
   for (const text of ['```hson\n' + canonical + '\n```\n```hson\n' + other + '\n```', wrap(canonical) + '\nconst other = Hson.document`'+other+'`;']) {
     const result = snapshot(text, text.startsWith('```') ? 'markdown' : 'typescript');
     assert.equal(binding_definition_at(result, text.lastIndexOf('each')), undefined);
     assert.equal(result.sources.at(-1)?.references[0]?.resolution, 'unresolved');
   }
-  assert.equal(snapshot('<main hson:part data:d=%{x} <p hson:part title=^{d}/>/>' ).sources[0]?.references.length, 0, 'nested Part definitions are rejected by the authoritative rules');
+  assert.equal(snapshot('<hson:part:main data:d=%{x} <hson:part:p title=^{d}/>/>' ).sources[0]?.references.length, 0, 'nested Part definitions are rejected by the authoritative rules');
 });
 check('version/text/language changes invalidate snapshots; unresolved names remain lexical', () => {
   const first = snapshot(canonical);
@@ -460,7 +460,7 @@ check('TypeScript substitutions and ordinary host identifiers stay outside bindi
   assert.equal(binding_highlights(unavailable).length, 0);
 });
 check('text, structural Document references and nested templates retain their own provenance', () => {
-  const body = '<main hson:part data:model=%{payload} doc:control=%{content} "^{model.title}" <hson-part ^{control}/>/>';
+  const body = '<hson:part:main data:model=%{payload} doc:control=%{content} "^{model.title}" <hson-part ^{control}/>/>';
   for (const language of ['hson', 'markdown', 'typescript', 'typescriptreact']) {
     const text = language === 'hson' ? body : language === 'markdown' ? '```hson\n' + body + '\n```' : wrap(body);
     const result = snapshot(text, language);
@@ -470,8 +470,8 @@ check('text, structural Document references and nested templates retain their ow
       assert.equal(binding_definition_at(result, use.root.start)?.target.start, text.indexOf(':' + name + '=') + 1);
     }
   }
-  const inner = '<p hson:part data:inner=%{payload} title=^{inner.title}/>';
-  const nested = wrap('<main hson:part data:outer=%{payload} ${Hson.document`' + inner + '`} title=^{outer.title}/>');
+  const inner = '<hson:part:p data:inner=%{payload} title=^{inner.title}/>';
+  const nested = wrap('<hson:part:main data:outer=%{payload} ${Hson.document`' + inner + '`} title=^{outer.title}/>');
   const result = snapshot(nested, 'typescript');
   assert.equal(binding_definition_at(result, nested.indexOf('^{inner.title}') + 2)?.target.start, nested.indexOf('data:inner') + 5);
   assert.equal(binding_definition_at(result, nested.indexOf('^{outer.title}') + 2), undefined, 'opaque structural substitution withholds outer proof');
@@ -487,7 +487,7 @@ check('static fromHson strings compose both JavaScript and Hson source correspon
 check('iterator suffix names preserve receiving navigation and iteration semantic identities', () => {
   for (const form of ['for:data', 'for:doc', 'per:doc']) for (const language of ['hson', 'typescript']) {
     const alias = form.slice(4);
-    const body = `<main hson:part data:rows=%{payload} <hson-part ${form}=^{rows} lib:at=leaf :value:str=^{${alias}}/>/>`;
+    const body = `<hson:part:main data:rows=%{payload} <hson-part ${form}=^{rows} lib:at=leaf :value:str=^{${alias}}/>/>`;
     const text = language === 'hson' ? body : wrap(body), result = snapshot(text, language);
     const receiving = result.sources[0]!.declarations.find(declaration => declaration.origin === 'receiving')!;
     const iterator = result.sources[0]!.declarations.find(declaration => declaration.name === alias)!;
@@ -501,7 +501,7 @@ check('iterator suffix names preserve receiving navigation and iteration semanti
   }
 });
 check('executable operands and results share lexical declarations in a complete Part', () => {
-  const text = 'import {Hson} from "hson-live";\r\nconst part = Hson.part`<p hson:part str:label=%{text} '
+  const text = 'import {Hson} from "hson-live";\r\nconst part = Hson.part`<hson:part:p str:label=%{text} '
     + 'str:result=?{local:FORMAT(<title ^{label} emoji "🌱">) OR "waiting"} "^{result}"/>`;';
   const resolved = snapshot(text, "typescript");
   for (const name of ["label", "result"]) {
@@ -514,8 +514,8 @@ check('executable operands and results share lexical declarations in a complete 
 check("mixed source reuses lexical and outgoing field evidence for navigation and completion", () => {
   const text = [
     '<hson:query data:rows=?{external} <pick for::ix=^{rows} where={^{ix} IS 0}>>',
-    '<p hson:part str:label=%{wire} event:click={<hson:event on:click str:captured=^{label} {local:GO(^{captured})}>}/>',
-    '<output hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX?}>}',
+    '<hson:part:p str:label=%{wire} event:click={<hson:event on:click str:captured=^{label} {local:GO(^{captured})}>}/>',
+    '<hson:part:output event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX?}>}',
     ' num:n=?{move «x» OR 0} "🧪 ^{n}"/>',
     "<hson:schema:data <root ^{Joined} def:Joined <join [^{Base}, <'other' <number>>]> def:Base <'key' <string>>>>",
   ].join("\r\n");

@@ -32,7 +32,7 @@ test("an application-selected cut restores exact Data and independent scoped Doc
     notes: { json: Hson.data.fromSource('{"10":1,"2":{"nil":null,"empty":"","object":{},"array":[]}}') },
     omitted: { json: { value: "deployed" } },
     parts: { parts: {
-      button: { document: '<button hson:part @:root event:click "Read"/>',
+      button: { document: '<hson:part:button @:root event:click "Read"/>',
         css: { padding: "3px" }, events: { click: "<hson:event on:click {host:SAVED_EVENT()}>" } },
     } },
     page: { document: '<html <head/> <body <hson-part @:first lib=parts lib:at=button/>/>/>' },

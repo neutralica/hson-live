@@ -4,7 +4,7 @@ import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 const track = Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;
 const meter = {
   events: {track},
-  document: `<section hson:part .tracking-surface event:track
+  document: `<hson:part:section .tracking-surface event:track
     num:x=?{track «x» OR 0} num:y=?{track «y» OR 0}
     obj:p=?{track OR <x 0 y 0>}
     --x=^{x} --y=^{y} data-x=^{x}
@@ -17,12 +17,12 @@ const meter = {
 };
 const readout = {
   events: {track: Hson.event`<hson:event on:pointer:down :x:num=^{pointer.clientX}>`},
-  document: '<output hson:part event:track num:x=%{x} num:y=%{y} str:label=%{title} num:own=?{track «x» OR 0} title=^{label} "^{x}/^{y}:^{own}"/>',
+  document: '<hson:part:output event:track num:x=%{x} num:y=%{y} str:label=%{title} num:own=?{track «x» OR 0} title=^{label} "^{x}/^{y}:^{own}"/>',
 };
-const forward = Hson.part`<div hson:part obj:p=%{point}
+const forward = Hson.part`<hson:part:div obj:p=%{point}
   <hson-part lib:at=ui/point :point:obj=^{p}/>/>
 `;
-const point = Hson.part`<b hson:part obj:p=%{point} title="Y: ^{p.y}" "^{p.x}/^{p.y}"/>`;
+const point = Hson.part`<hson:part:b obj:p=%{point} title="Y: ^{p.y}" "^{p.x}/^{p.y}"/>`;
 
 export function create(count = 2) {
   const locus = hsonLiveMap.locus.create({
@@ -39,11 +39,11 @@ export function create(count = 2) {
 
 const single = {
   events: {track},
-  document: '<article hson:part event:track str:id=%{id} num:x=?{track «x» OR 0} "^{id}:^{x}"/>',
+  document: '<hson:part:article event:track str:id=%{id} num:x=?{track «x» OR 0} "^{id}:^{x}"/>',
 };
 const full = {
   events: {track},
-  document: `<article hson:part event:track str:id=%{id}
+  document: `<hson:part:article event:track str:id=%{id}
     obj:p=?{track OR <x 0 y 0>} num:x=^{p.x}
     data-id=^{id} data-x=^{x} --x=^{x}
     <span "^{id}:^{p.x}"/>
@@ -51,7 +51,7 @@ const full = {
     <hson-part lib:at=ui/forward :point:obj=^{p}/>
   />`,
 };
-const rows = cell => `<main hson:part arr:rows=?{source «rows»}
+const rows = cell => `<hson:part:main arr:rows=?{source «rows»}
   <hson-part for:item=^{rows} lib:at=ui/${cell} :id:str=^{item.id}/>
 />`;
 
@@ -86,7 +86,7 @@ export function createRows(cell) {
 
 const sample = {
   events: {track: '<hson:event on="sample" :body:obj=^{event.detail.body} :n:num=^{event.detail.n}>'},
-  document: `<article hson:part event:track
+  document: `<hson:part:article event:track
     obj:p=?{track «body» OR <x 0>} num:n=?{track «n» OR 0}
     num:v=?{track «body.deep.leaf» OR 99}
     data-x=^{p.x?} data-v=^{v} --n=^{n}
@@ -94,10 +94,10 @@ const sample = {
     <strong "^{v}/^{n}"/>
   />`,
 };
-const optional = Hson.part`<b hson:part num:n=%{n?} data-n=^{n?}/>`;
+const optional = Hson.part`<hson:part:b num:n=%{n?} data-n=^{n?}/>`;
 export function createSamples() {
   const locus = hsonLiveMap.locus.create({
-    ui: {parts: {sample, optional, named: Hson.part`<main hson:part
+    ui: {parts: {sample, optional, named: Hson.part`<hson:part:main
       num:x=?{namedPage/sample «body.x» OR 0}
       str:kind=?{local:KIND(^{x}) OR "waiting"}
       <b "?{view/via OR 999}"/> <strong "?{namedPage/sample «n» OR 0}"/> <small "^{kind}"/> <em "?{view/required OR 996}"/>/>`}},

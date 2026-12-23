@@ -26,8 +26,8 @@ test("simple governed references share the braced selector semantics", () => {
 });
 
 test("standalone references forward typed values and quoted shorthand remains literal", () => {
-  const child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
-  const parent = Hson.part`<section hson:part data:slide=%slide str:title=^slide.title
+  const child = Hson.part`<hson:part:p str:value=%value "^{value}"/>`;
+  const parent = Hson.part`<hson:part:section data:slide=%slide str:title=^slide.title
     <hson-part lib:at=child :value:str=^title/>
     <span "Hello, ^title! ^filename.txt"/>
     <span "Hello, ^{title}!"/>
@@ -41,16 +41,16 @@ test("standalone references forward typed values and quoted shorthand remains li
 });
 
 test("quoted incoming shorthand is text, and an iterator cannot execute it", () => {
-  const literal = Hson.part`<p hson:part str:value="%index" "^{value}"/>`;
+  const literal = Hson.part`<hson:part:p str:value="%index" "^{value}"/>`;
   const map = hsonLiveMap.create({ui: {parts: {literal}}, page: {document: '<hson-part lib:at=ui/literal/>'}});
   assert.match(map.doc.must("page").render(), /<p>%index<\/p>/);
-  assert.throws(() => Hson.part`<section hson:part arr:rows=%rows <p for:item="^rows"/>/>`, /reference/i);
-  assert.doesNotThrow(() => Hson.part`<section hson:part arr:rows=%rows <p for:item="^{rows}"/>/>`);
+  assert.throws(() => Hson.part`<hson:part:section arr:rows=%rows <p for:item="^rows"/>/>`, /reference/i);
+  assert.doesNotThrow(() => Hson.part`<hson:part:section arr:rows=%rows <p for:item="^{rows}"/>/>`);
 });
 
 test("Part shorthand preserves normalized identities and survives producer and iterator reconstruction", () => {
-  const bare = '<ul hson:part arr:rows=%rows <li for:item=^rows "^{item}"/>/>';
-  const braced = '<ul hson:part arr:rows=%{rows} <li for:item=^{rows} "^{item}"/>/>';
+  const bare = '<hson:part:ul arr:rows=%rows <li for:item=^rows "^{item}"/>/>';
+  const braced = '<hson:part:ul arr:rows=%{rows} <li for:item=^{rows} "^{item}"/>/>';
   const a = hsonTransform.fromHson(bare), b = hsonTransform.fromHson(braced);
   assert.deepEqual(a.toNode(), b.toNode());
   const source = Object.freeze(Object.assign([bare], {raw: Object.freeze([bare])}));
@@ -63,19 +63,19 @@ test("Part shorthand preserves normalized identities and survives producer and i
       page: {document: '<hson-part lib:at=ui/part :rows:arr={«"one", "two"»}/>'}});
     assert.match(map.doc.must("page").render(), /<li>one<\/li><li>two<\/li>/);
   }
-  const literal = Hson.part`<p hson:part str:value="%rows" "^{value}"/>`;
+  const literal = Hson.part`<hson:part:p str:value="%rows" "^{value}"/>`;
   assert.match(literal.document, /"%rows"/);
 });
 
 test("inferred source sends retain their normalized identity without converting quoted text", () => {
-  const bare = '<section hson:part str:title=%title <hson-part lib:at=child :value=^title/>/>';
-  const braced = '<section hson:part str:title=%{title} <hson-part lib:at=child :value=^{title}/>/>';
+  const bare = '<hson:part:section str:title=%title <hson-part lib:at=child :value=^title/>/>';
+  const braced = '<hson:part:section str:title=%{title} <hson-part lib:at=child :value=^{title}/>/>';
   const source = hsonTransform.fromHson(bare);
   assert.deepEqual(source.toNode(), hsonTransform.fromHson(braced).toNode());
   const tagged = (text: string) => Object.freeze(Object.assign([text], {raw: Object.freeze([text])}));
   const parent = Hson.part(tagged(bare));
-  const child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
-  const quotedPart = '<section hson:part str:title=%{title} <hson-part lib:at=child :value="^{title}"/>/>';
+  const child = Hson.part`<hson:part:p str:value=%value "^{value}"/>`;
+  const quotedPart = '<hson:part:section str:title=%{title} <hson-part lib:at=child :value="^{title}"/>/>';
   assert.deepEqual(source.toNode(), hsonTransform.fromHson(quotedPart).toNode());
 
   const map = hsonLiveMap.create({ stable: { document: '<main "Existing"/>' } });
@@ -120,25 +120,25 @@ test("inferred source sends retain their normalized identity without converting 
 });
 
 test("bare native attributes resolve references, while quoted structured text stays literal", () => {
-  const parent = Hson.part`<section hson:part str:value="Actual" title=^value
+  const parent = Hson.part`<hson:part:section str:value="Actual" title=^value
     <hson-part lib:at=child :payload:data="^unbound"/>/>`;
-  const child = Hson.part`<p hson:part data:payload=%payload "^{payload}"/>`;
+  const child = Hson.part`<hson:part:p data:payload=%payload "^{payload}"/>`;
   const map = hsonLiveMap.create({ui: {parts: {parent, child}}, page: {document: '<hson-part lib:at=ui/parent/>'}});
   assert.match(map.doc.must("page").render(), /<section title="Actual"><p>\^unbound<\/p><\/section>/);
-  assert.throws(() => Hson.part`<button hson:part str:value="x" onclick=^value/>`, /event-handler/i);
+  assert.throws(() => Hson.part`<hson:part:button str:value="x" onclick=^value/>`, /event-handler/i);
 });
 
 test("unbraced references occupy complete array and object value positions", () => {
-  const parent = Hson.part`<section hson:part str:name="ready" num:count=3
+  const parent = Hson.part`<hson:part:section str:name="ready" num:count=3
     <hson-part lib:at=child :payload:data={<name ^name values «^count, ^name»>}/>/>`;
-  const child = Hson.part`<p hson:part data:value=%payload "^{value.name}:^{value.values.0}:^{value.values.1}"/>`;
+  const child = Hson.part`<hson:part:p data:value=%payload "^{value.name}:^{value.values.0}:^{value.values.1}"/>`;
   const map = hsonLiveMap.create({ui: {parts: {parent, child}}, page: {document: '<hson-part lib:at=ui/parent/>'}});
   assert.match(map.doc.must("page").render(), /ready:3:ready/);
-  assert.throws(() => Hson.part`<section hson:part str:name="ready" <hson-part lib:at=child :payload:data={«^name? »}/>/>`, /optional reference/i);
+  assert.throws(() => Hson.part`<hson:part:section str:name="ready" <hson-part lib:at=child :payload:data={«^name? »}/>/>`, /optional reference/i);
 });
 
 test("a standalone Document reference retains structural ownership", () => {
-  const part = Hson.part`<section hson:part doc:content=%content <hson-part ^content/>/>`;
+  const part = Hson.part`<hson:part:section doc:content=%content <hson-part ^content/>/>`;
   const map = hsonLiveMap.create({ui: {parts: {part}},
     page: {document: '<hson-part lib:at=ui/part :content:doc="<strong/>"/>'}});
   assert.match(map.doc.must("page").render(), /<section><strong><\/strong><\/section>/);

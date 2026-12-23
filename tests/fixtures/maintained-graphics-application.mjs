@@ -1,8 +1,8 @@
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 import { ROUND, DETAIL, SIZED, DEFERRED, UNSIGNED } from "./maintained-graphics-handler.mjs";
 
-const label = Hson.part`<output hson:part num:x=%{x} data-x=^{x} "Nested X: ^{x}"/>`;
-const panel = Hson.part`<section hson:part class="panel"
+const label = Hson.part`<hson:part:output num:x=%{x} data-x=^{x} "Nested X: ^{x}"/>`;
+const panel = Hson.part`<hson:part:section class="panel"
   num:x=?{local:ROUND(?{move «x»}) OR 0}
   num:y=?{local:ROUND(?{move «y»}) OR 0}
   obj:detail=?{local:DETAIL(?{move «x»}) OR <active false>}
@@ -44,19 +44,19 @@ const fallback = Hson.part`<output id="fallback" hson:part
   str:value=?{local:SIZED(?{sample «n»}) OR ?{fallbackValues «text»}}
   data-bare=^{value} data-quoted="prefix ^{value} suffix" "^{value}"
 />`;
-const fixed = Hson.part`<main hson:part data:arg=?{settings «fixed»} data:rows=?{settings «rows»}
+const fixed = Hson.part`<hson:part:main data:arg=?{settings «fixed»} data:rows=?{settings «rows»}
   <hson-part @:target lib:at=ui/target :arg:data=^{arg}/>
   <i for:item=^{rows}/>
 />`;
-const target = Hson.part`<p id="continuing" hson:part data:arg=%{arg} title=^{arg.label}
+const target = Hson.part`<hson:part:p id="continuing" data:arg=%{arg} title=^{arg.label}
   event:check={<hson:event on:click once {host:CHECK(<'check' ^{arg}>)}>}
   "?{settings «shown»}"
 />`;
 
-const dynamic = Hson.part`<main hson:part data:arg=?{settings «fixed»} data:rows=?{settings «rows»}
+const dynamic = Hson.part`<hson:part:main data:arg=?{settings «fixed»} data:rows=?{settings «rows»}
   <hson-part @:target lib:at=ui/readout :arg:data=^{arg}/> <i for:item=^{rows}/>
 />`;
-const readout = Hson.part`<section class="continuity" hson:part data:arg=%{arg}
+const readout = Hson.part`<hson:part:section class="continuity" data:arg=%{arg}
   event:sample={<hson:event on:pointer:move :n:num=^{pointer.offsetX}>}
   event:check={<hson:event on:click once {host:CHECK(<'check' ^{arg}>)}>}
   num:n=?{sample «n» OR 0}
@@ -68,7 +68,7 @@ const readout = Hson.part`<section class="continuity" hson:part data:arg=%{arg}
 
 // The pointer supplies two native CSS variables through the Part. The inherited
 // declarations handle the actual opacity and translation of the moving child.
-const pointerMeter = Hson.part`<section hson:part .pointer-meter .interactive
+const pointerMeter = Hson.part`<hson:part:section .pointer-meter .interactive
   num:intensity=?{local:ROUND(?{track «x»}) OR 0}
   obj:sample=?{local:DETAIL(?{track «x»}) OR <active false>}
   obj:settings=?{settings}
@@ -108,7 +108,7 @@ export async function create() {
       label: Hson.query`<hson:query ?{local:UNSIGNED(?{settings «caption»}) OR "Unsigned fallback"}>`,
     }},
     ui: {parts: {panel, label, scalar, fixed, target, fallback, dynamic, readout, pointerMeter,
-      unsigned: Hson.part`<output hson:part id="unsigned" "?{unsignedView/label}"/>`,
+      unsigned: Hson.part`<hson:part:output id="unsigned" "?{unsignedView/label}"/>`,
     }},
     page: {access: "shared", document: Hson.document`<html
       <head <style "${css}"/>/>

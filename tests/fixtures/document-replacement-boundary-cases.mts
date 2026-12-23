@@ -87,7 +87,7 @@ export function document_replacement_boundary_cases(check: (name: string, run: (
     assert.equal(node_at(section, 0, 1), shared);
   });
   check("occurrence materialization retains trusted Event and escaped Part source evidence", () => {
-    const parsed = parse_authored_document_library(String.raw`<main hson:part
+    const parsed = parse_authored_document_library(String.raw`<hson:part:main
       <button event:save title:str="\u005e{note}"/> <button event:save title:str="\u005e{note}"/>/>`).root;
     const main = node_at(parsed, 0);
     const original = alias_second_child(main);

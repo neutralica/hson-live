@@ -14,7 +14,7 @@ const libraries = hsonLiveMap.create({
   page: { document: '<main "Ready"/>' },
   authored: { document: Hson.document`<main "Ready"/>` },
   state: { json: { count: 0 } },
-  components: { parts: { button: { document: "<button hson:part />" } } },
+  components: { parts: { button: { document: "<hson:part:button />" } } },
 });
 const page = libraries.doc.must("page");
 hsonLiveTree.attach(page) satisfies LiveTree;

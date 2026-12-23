@@ -63,7 +63,7 @@ async function observingBootstrap() {
 
 const fixture = { ...deck, privateNote: { access: "private", json: { memo: "initial" } }, components: { ...deck.components, parts: { ...deck.components.parts,
   navigation: { ...deck.components.parts.navigation, document: Hson.document`
-    <nav @:nav hson:part id="navigation" <button id="next" event:click "Next"/>
+    <hson:part:nav @:nav id="navigation" <button id="next" event:click "Next"/>
       <form <input id="draft" value="base"/>/> "neighbor"/>` },
 } }, page: { ...deck.page, document: Hson.document`
   <html <head <title "Deck"/>/> <body <main @:page id="page"
@@ -75,7 +75,7 @@ const fixture = { ...deck, privateNote: { access: "private", json: { memo: "init
 const counter = {
   tally: { access: "private", json: 0 },
   controls: { access: "private", parts: { counter: {
-    document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
+    document: Hson.document`<hson:part:main <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
     events: { increment: Hson.event`<hson:event on:click {host:INCREMENT()}>` },
   } } },
   page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part lib:at=controls/counter/>/>/>` },

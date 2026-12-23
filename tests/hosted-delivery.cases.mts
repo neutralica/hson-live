@@ -14,13 +14,13 @@ export async function hosted_delivery_cases(): Promise<void> {
   events.case_begin("delivery-contract", "Capture, privacy, Parts and ignition contract");
   const ordinary = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <p "Native content includes data-hson-ignition as text"/>/>/>', access: 'shared' },
-    literal: { json: '<aside hson:part/>', access: 'shared' },
-    sharedParts: { parts: { card: { document: '<aside hson:part/>' } }, access: 'shared' },
+    literal: { json: '<hson:part:aside/>', access: 'shared' },
+    sharedParts: { parts: { card: { document: '<hson:part:aside/>' } }, access: 'shared' },
   }, {
     local: [
       { name: 'draft', initializer: { json: { value: 0 } } },
       { name: 'panel', initializer: { document: '<aside/>', stylesheet: 'aside{color:red}' } },
-      { name: 'templates', initializer: { parts: { card: { document: '<aside hson:part/>' } } } },
+      { name: 'templates', initializer: { parts: { card: { document: '<hson:part:aside/>' } } } },
     ],
     authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
   });
@@ -68,7 +68,7 @@ export async function hosted_delivery_cases(): Promise<void> {
   const concurrent = hsonLiveMap.locus.create({
     page: { document: '<main/>', access: 'shared' },
     withdraw: { json: true, access: 'shared' },
-    parts: { parts: { card: { document: '<aside hson:part/>' } }, access: 'shared' },
+    parts: { parts: { card: { document: '<hson:part:aside/>' } }, access: 'shared' },
   }, { authorizeProjection: ({ requested }) => requested.libraries.includes('withdraw')
     ? { libraries: requested.libraries }
     : new Promise(resolve => { authorizeWithdrawal = () => resolve({ libraries: requested.libraries }); }) });
@@ -90,7 +90,7 @@ export async function hosted_delivery_cases(): Promise<void> {
   const locus = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <main <p "Original"/>/>/>/>', access: 'shared' },
     secrets: { json: { password: 'private-data-sentinel' }, access: 'private' },
-    ui: { parts: { card: { document: '<aside hson:part/>' } }, access: 'private' },
+    ui: { parts: { card: { document: '<hson:part:aside/>' } }, access: 'private' },
   }, { authorizeProjection: () => ({ libraries: ["page"] }), sessions: { schedule: (delay, callback) => { assert.equal(delay, 30_000); timers.add(callback); return () => { timers.delete(callback); }; } } });
   try {
     const session = await locus.session.create({ libraries: ['page'] });

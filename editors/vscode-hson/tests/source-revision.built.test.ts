@@ -15,18 +15,18 @@ import { create_hson_source_program } from "../../../src/internal/embedded-hson/
 import { Hson } from "../../../src/hson-authoring.js";
 
 const M = '<hson:event on:pointer:move\n  throttle=16\n  :x:num=^{pointer.clientX}\n  :y:num=^{pointer.clientY}\n>';
-const I = '<output hson:part event:move={' + M + '}/>';
-const P = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}';
+const I = '<hson:part:output event:move={' + M + '}/>';
+const P = '<hson:part:section\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}';
 const E = '<hson:event on:key:down\n  str:keypress=^{key.key} num:keycode=1 bool:isShift=true bool:isRepeat=false\n  {local:LOG_KEYSTROKES(\n    ^{keypress} ^{keycode} ^{isShift} ^{isRepeat}\n  )}\n>';
-const B = '<section hson:part part:optional data:blocks=%{blocks} <hson-part for:each=^{blocks} lib:at=^{each.kind} :block:data=^{each}/>/>';
-const X = '<output hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>} num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
-const vertical = '<output hson:part str:caption=%{caption} title="😀 CAPTION"\n'
+const B = '<hson:part:section part:optional data:blocks=%{blocks} <hson-part for:each=^{blocks} lib:at=^{each.kind} :block:data=^{each}/>/>';
+const X = '<hson:part:output event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>} num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
+const vertical = '<hson:part:output str:caption=%{caption} title="😀 CAPTION"\n'
   + '  event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX} :label:str=^{caption?}>}\n'
   + '  num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
 
-const bare = '<div hson:part obj:settings=?{settings}\n--x // before\n= // after\n\n^{settings."x}y"}// trailing /> ignored\n#meter .panel --next="blue" title="caption"/>';
-const composed = '<svg hson:part #meter .first .second aria-label="?{settings «label» OR \\"none\\"}" --distance="?{settings «color» OR 0}px ?{settings «width» OR 1}px"/>';
-const cssChoice = '<div hson:part --distance="?{settings «color» OR 0}px"/>';
+const bare = '<hson:part:div obj:settings=?{settings}\n--x // before\n= // after\n\n^{settings."x}y"}// trailing /> ignored\n#meter .panel --next="blue" title="caption"/>';
+const composed = '<hson:part:svg #meter .first .second aria-label="?{settings «label» OR \\"none\\"}" --distance="?{settings «color» OR 0}px ?{settings «width» OR 1}px"/>';
+const cssChoice = '<hson:part:div --distance="?{settings «color» OR 0}px"/>';
 
 function input(body: string, tagged = false, kind = "part", version = 1) {
   const fileName = tagged ? "/workspace/source.ts" : "/workspace/scratchpad.hson";
@@ -120,7 +120,7 @@ test("attachment, application, and path survive a neighboring hole and missing P
 });
 
 test("recoverable prefix ranges remain bounded in both hosts, with positive siblings and completion", () => {
-  const incomplete = '<button hson:part event:move={<hson:event on:po>}';
+  const incomplete = '<hson:part:button event:move={<hson:event on:po>}';
   for (const tagged of [false, true]) {
     for (let index = 0; index <= vertical.length; index++) assertPairs(source_revision(input(vertical.slice(0, index), tagged)));
     const document = input(incomplete, tagged);
@@ -145,7 +145,7 @@ test("recoverable prefix ranges remain bounded in both hosts, with positive sibl
 
 test("effective GFX classification follows exact keys and multiple maintained choices", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
-  assert.doesNotThrow(() => Hson.part`<div hson:part --distance="?{settings «color» OR 0}px"/>`);
+  assert.doesNotThrow(() => Hson.part`<hson:part:div --distance="?{settings «color» OR 0}px"/>`);
   for (const tagged of [false, true]) for (const body of [bare, cssChoice, composed]) {
     const document = input(body, tagged);
     const revision = source_revision(document);
@@ -263,7 +263,7 @@ test("production name recognition preserves Part ownership with quoted and escap
 test("an Event Data operand closes locally in Event, Part and Document frames", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   const event = '<hson:event on:pointer:move :packet:data= // gap\r\n {<object [<inner 1>,2]>}>';
-  const part = '<output hson:part event:move={' + event + '} "caption"/>';
+  const part = '<hson:part:output event:move={' + event + '} "caption"/>';
   assert.doesNotThrow(() => Hson.event(literal(event)));
   assert.doesNotThrow(() => Hson.part(literal(part)));
   assert.doesNotThrow(() => Hson.document(literal(part)));
@@ -311,7 +311,7 @@ test("an Event Data operand closes locally in Event, Part and Document frames", 
 test("maintained choice observes production trivia and preserves invalid fallback diagnostics", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   for (const gap of [" ", " // comment\n ", "\t// one\r\n // two\r\n "]) for (const tagged of [false, true]) {
-    const body = '<div hson:part num:x=?{settings «x»' + gap + 'OR 0} "^{x}"/>';
+    const body = '<hson:part:div num:x=?{settings «x»' + gap + 'OR 0} "^{x}"/>';
     const doc = input(body, tagged);
     const revision = source_revision(doc);
     const [layout] = structures(revision);
@@ -330,7 +330,7 @@ test("maintained choice observes production trivia and preserves invalid fallbac
 
 test("nested maintained choices keep the branch facts before each incomplete cut", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
-  const head = '<div hson:part num:x=';
+  const head = '<hson:part:div num:x=';
   for (const gap of [" ", " // gap }\r\n "]) {
     const inner = '?{settings «inner»' + gap + 'OR' + gap + '0}';
     const choice = '?{settings «outer»' + gap + 'OR' + gap + inner + '}';
@@ -510,7 +510,7 @@ test("element header observations distinguish attached and structured operands f
 
 test("executable observers gate operator, argument and delimiter evidence on their grammar positions", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
-  const head = "<main hson:part num:x=";
+  const head = "<hson:part:main num:x=";
   const choice = '?{settings «outer» OR ?{settings «"x}y".0» OR 0}}';
   const application = "?{local:SELECT";
   const variants = [
@@ -555,7 +555,7 @@ test("executable observers gate operator, argument and delimiter evidence on the
 
 test("Event Data typing consults occupied sites and exact physical brace owners", () => {
   for (const tagged of [false, true]) for (const attached of [false, true]) {
-    const prefix = attached ? "<main hson:part data:constant=%{constant} event:click={" : "";
+    const prefix = attached ? "<hson:part:main data:constant=%{constant} event:click={" : "";
     const suffix = attached ? "}/>" : "";
     const start = prefix + '<hson:event on:click :packet:data=';
     const kind = attached ? "part" : "event";
@@ -609,7 +609,7 @@ test("Event Data typing consults occupied sites and exact physical brace owners"
 
 test("protected literal recovery keeps physical owners separate from grammar", () => {
   const opaque = '${({text: ">}/>"}).text}';
-  const part = '<main hson:part ';
+  const part = '<hson:part:main ';
   const event = part + 'event:move={<hson:event on:click ';
   const cases = [
     [event + ':packet:data= ' + opaque + ' >}/>',['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
@@ -650,7 +650,7 @@ test("protected literal recovery keeps physical owners separate from grammar", (
 test("nested executable endpoints upgrade after repair while provisional guides remain visible", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   for (const tagged of [false, true]) for (const key of ["01", "1", ""]) {
-    const body = '<main hson:part num:d=?{local:SELECT(4) OR ?{settings «' + key + (key === "" ? "" : '»}}/>');
+    const body = '<hson:part:main num:d=?{local:SELECT(4) OR ?{settings «' + key + (key === "" ? "" : '»}}/>');
     const doc = input(body, tagged);
     const revision = source_revision(doc);
     const [layout] = structures(revision);
@@ -675,7 +675,7 @@ test("nested executable endpoints upgrade after repair while provisional guides 
 
 test("Event Data occupancy at opaque literal cutoffs is unknown for editing", () => {
   for (const attached of [false, true]) for (const suffix of ["", " {[1,2]}"]) {
-    const parent = attached ? '<main hson:part event:receive={' : "";
+    const parent = attached ? '<hson:part:main event:receive={' : "";
     const head = parent + '<hson:event on:click :packet:data=';
     const doc = input(head + ' ${123}' + suffix + ' >' + (attached ? '}/>' : ''), true, attached ? "part" : "event");
     const at = doc.text.indexOf(head) + head.length;
@@ -690,7 +690,7 @@ test("Event Data occupancy at opaque literal cutoffs is unknown for editing", ()
 });
 
 test("protected recovery leaves competing suffix owners unresolved", () => {
-  const prefix = '<main hson:part event:move={<hson:event on:click :packet:data= ';
+  const prefix = '<hson:part:main event:move={<hson:event on:click :packet:data= ';
   const hole = '${({text: ">}/>"}).text}';
   for (const [value, suffix, partCloses] of [
     ["", " <x/> >}/>", false],
@@ -727,7 +727,7 @@ test("protected recovery leaves competing suffix owners unresolved", () => {
 test("standalone Event recovery and editing use the same cutoff as attachments", () => {
   const options = {insertSpaces: true, tabSize: 2};
   for (const attached of [false, true]) {
-    const parent = attached ? '<main hson:part event:move={' : '';
+    const parent = attached ? '<hson:part:main event:move={' : '';
     const prefix = parent + '<hson:event on:click :packet:data= ';
     for (const [value, closer, expected] of [
       ['${123} { ', '>', 'unknown'],
@@ -753,7 +753,7 @@ test("standalone Event recovery and editing use the same cutoff as attachments",
 
 test("suffix reference spelling carries no reader or operator authority", () => {
   for (const attached of [false, true]) {
-    const parent = attached ? '<main hson:part event:move={' : '';
+    const parent = attached ? '<hson:part:main event:move={' : '';
     const body = parent + '<hson:event on:click :packet:data= ${123} ^{pointer.bad} OR ?{settings «key»}>'
       + (attached ? '}/>' : '');
     const doc = input(body, true, attached ? "part" : "event");
@@ -769,7 +769,7 @@ test("suffix reference spelling carries no reader or operator authority", () => 
     assert.ok(layout.pairs.every(pair => pair.evidence !== "reader" || pair.close!.end <= cutoff));
   }
 
-  const body = '<main hson:part num:d=?{local:SELECT(4) OR ${123} ?{settings «key»} OR 0}/>';
+  const body = '<hson:part:main num:d=?{local:SELECT(4) OR ${123} ?{settings «key»} OR 0}/>';
   const doc = input(body, true);
   const [layout] = structures(source_revision(doc));
   assert.ok(layout);
@@ -810,7 +810,7 @@ test("presentation roles own raw nested quotes and retain a later Event across C
 });
 
 test("an unfinished embedded literal leaves later closers unconfirmed", () => {
-  const prefix = '<div hson:part title="x?{settings OR ?{settings OR ';
+  const prefix = '<hson:part:div title="x?{settings OR ?{settings OR ';
   const full = prefix + '"hi"}}" event:e={' + M + '}/>';
   for (const tagged of [false, true]) {
     for (let end = prefix.length - 3; end < full.indexOf(" event:e"); end++) {
@@ -829,7 +829,7 @@ test("an unfinished embedded literal leaves later closers unconfirmed", () => {
 test("formatting preserves physical attribute interiors, authored endings and comments", () => {
   const attribute = '"\r\n    display: grid;\r\n\r\n    gap: 1rem;\r\n  "';
   const read = '"X ?{settings OR // a comment with an angle < or quote "\r\n       "x>"}"';
-  const body = '<div hson:part\r\n   style=' + attribute + '\r\n       <b ' + read + '/>\r\n/>';
+  const body = '<hson:part:div\r\n   style=' + attribute + '\r\n       <b ' + read + '/>\r\n/>';
   for (const tagged of [false, true]) {
     const doc = input(body, tagged);
     const edits = structural_formatting_edits(doc.fileName, doc.languageId, doc.text, {insertSpaces:true, tabSize:2}, undefined,
@@ -850,7 +850,7 @@ test("formatting preserves physical attribute interiors, authored endings and co
 });
 
 test("mixed and tagged Parts agree on Event-prefix markup names", () => {
-  const body = '<hson:eventually hson:part title="?{r OR "x/>"}"/>';
+  const body = '<hson:part:hson:eventually title="?{r OR "x/>"}"/>';
   for (const tagged of [false, true]) {
     const doc = input(body, tagged);
     const layouts = structures(source_revision(doc));
@@ -861,7 +861,7 @@ test("mixed and tagged Parts agree on Event-prefix markup names", () => {
 });
 
 test("an interrupted Event quote retains a provisional envelope and independent sibling", () => {
-  const body = '<div hson:part event:e={<hson:event on:formdata :x:str="^{formdata:get("k${""}ey")}" ..>}'
+  const body = '<hson:part:div event:e={<hson:event on:formdata :x:str="^{formdata:get("k${""}ey")}" ..>}'
     + ' event:later={<hson:event on:pointer:move :bad:num=^{pointer.invalid}>}/>';
   const doc = input(body, true);
   const [layout] = structures(source_revision(doc));
@@ -876,20 +876,20 @@ test("an interrupted Event quote retains a provisional envelope and independent 
 });
 
 test("nested alternatives around a host cutoff never become authoritative independent reads", () => {
-  for (const body of ['<div hson:part title="?{r OR ?{t OR 3}${""}}"/>',
-    '<div hson:part title="?{r OR ${""}?{t OR 3}}"/>']) {
+  for (const body of ['<hson:part:div title="?{r OR ?{t OR 3}${""}}"/>',
+    '<hson:part:div title="?{r OR ${""}?{t OR 3}}"/>']) {
     const doc = input(body, true);
     const [layout] = structures(source_revision(doc));
     assert.ok(layout);
     assert.ok(!layout.references.some(ref => doc.text.slice(ref.start, ref.end) === "?{t OR 3}" && ref.closeEvidence === "reader"));
   }
-  const adjacent = input('<div hson:part title="x ${""}?{t OR 3}"/>', true);
+  const adjacent = input('<hson:part:div title="x ${""}?{t OR 3}"/>', true);
   assert.ok(structures(source_revision(adjacent))[0]?.references.some(ref => ref.closeEvidence === "reader"));
 });
 
 test("a late Part flag does not turn a malformed choice into a header flag", () => {
   for (const operator of ["BAD", "BAD:OP"]) for (const suffix of ["", " tail"]) for (const tagged of [false, true]) {
-    const body = '<div title="?{r ' + operator + ' "abc"}' + suffix + '" hson:part <x/>/>';
+    const body = '<hson:part:div title="?{r ' + operator + ' "abc"}' + suffix + '" <x/>/>';
     const doc = input(body, tagged);
     assert.ok(structures(source_revision(doc)).every(layout => layout.headers.every(header => header.name !== "abc")));
     assert.ok(produce_document_diagnostics(doc).length > 0);
@@ -897,7 +897,7 @@ test("a late Part flag does not turn a malformed choice into a header flag", () 
 });
 
 test("late Part custody survives a provisional island that could hide its flag", () => {
-  const body = '<div title="?{r BAD" abc hson:part "}" />';
+  const body = '<hson:part:div title="?{r BAD" abc "}" />';
   for (const tagged of [false, true]) {
     const doc = input(body, tagged);
     assert.ok(structures(source_revision(doc)).every(layout => layout.headers.every(header => header.name !== "abc")));

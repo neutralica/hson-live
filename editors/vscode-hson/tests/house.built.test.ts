@@ -171,7 +171,7 @@ async function run() {
   observedModifiers.add('hsonInterpolationSigil');
   const activeModifiers = Object.keys(hsonTokenModifierDefinitions).filter(name => name !== "hsonSelectorOpen" && name !== "hsonSelectorClose");
   assert.deepEqual([...observedModifiers].sort(), activeModifiers.sort(), 'exercise the active Hson modifier legend');
-  const body = '<section hson:part data:slide="%{slide}" data:data="x" part:optional for:row="^{rows}" per:entry="%{entries}" title="Readable text" @:deck>\n<hson-part :data:data=^{local} :body:doc=%{body}/>\n<value 42 true null>\n// comment\n<\'quoted name\'/>\n</section>';
+  const body = '<hson:part:section data:slide="%{slide}" data:data="x" part:optional for:row="^{rows}" per:entry="%{entries}" title="Readable text" @:deck>\n<hson-part :data:data=^{local} :body:doc=%{body}/>\n<value 42 true null>\n// comment\n<\'quoted name\'/>\n</section>';
   for (const extension of ['ts', 'tsx']) {
     const text = 'import { Hson } from "hson-live/hson";\nconst document = Hson.document`' + body + '`;';
     const tokens = hson_highlights(grammar, `/workspace/house.${extension}`, text);

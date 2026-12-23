@@ -28,11 +28,11 @@ import { local_initializers } from "../helpers/client-projection.mts";
 import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 
 const parts = { parts: {
-  leaf: { document: '<button hson:part @:root <span @:label "Visible"/>/>',
+  leaf: { document: '<hson:part:button @:root <span @:label "Visible"/>/>',
     stylesheet: 'button{color:red;span{opacity:.5}}[hson\\:quad="label"]{border:0}@media screen{@supports(display:grid){:scope{padding:2px}}}' },
-  global: { document: '<button hson:part @:root <span @:label "Visible"/>/>', stylesheet: ':scope{--tone:red}@keyframes pulse{from{opacity:0}to{opacity:1}}@property --tone{syntax:"<color>";inherits:true;initial-value:red}' },
-  panel: { document: '<section hson:part @:root <hson-part @:child lib:at=leaf/>/>', stylesheet: ':scope{margin:3px}' },
-  secret: { document: '<p hson:part "PRIVATE_UNUSED_PART"/>' },
+  global: { document: '<hson:part:button @:root <span @:label "Visible"/>/>', stylesheet: ':scope{--tone:red}@keyframes pulse{from{opacity:0}to{opacity:1}}@property --tone{syntax:"<color>";inherits:true;initial-value:red}' },
+  panel: { document: '<hson:part:section @:root <hson-part @:child lib:at=leaf/>/>', stylesheet: ':scope{margin:3px}' },
+  secret: { document: '<hson:part:p "PRIVATE_UNUSED_PART"/>' },
 } } as const;
 const page = { document: '<main @:root <hson-part @:left lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/> <hson-part lib=parts lib:at=global/> <footer @:footer/>/>' };
 const css = structured_css_fixture(ruleFixture(cssSubject("footer", "portable"), { color: "purple" }), ruleFixture("main", { display: "block" }));
@@ -267,7 +267,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
   await check("H0b CSS-free Deck-shaped documents and local same-batch forward references retain scopes", async () => {
     const map = hsonLiveMap.create();
     map.admit({ page: { document: '<main @:root <hson-part @:slot lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/>/>' },
-      parts: { parts: { panel: { document: '<section hson:part @:root <hson-part lib:at=leaf/>/>' }, leaf: { document: '<button hson:part @:root/>' } } } });
+      parts: { parts: { panel: { document: '<hson:part:section @:root <hson-part lib:at=leaf/>/>' }, leaf: { document: '<hson:part:button @:root/>' } } } });
     assert.equal(state(map).scopes.occurrences.length, 4); assert.equal(state(map).css.entries.length, 0);
     const doc = map.doc.must("page"); if (doc.mode !== "document") throw Error(); assert.doesNotMatch(doc.render(), /hson-part|hson:quid/);
   });

@@ -12,7 +12,7 @@ test("Query locals retain the same typed scalar literal kinds", () => {
     ['num:x=16', '16'], ['num:x=-0', '-0'], ['bool:x=false', 'false']]) {
     const selected = query(`<hson:query ${declaration} ^{x}>`);
     const map = hsonLiveMap.create({view: {queries: {selected}}, ui: {parts: {
-      p: {document: '<p hson:part "?{view/selected}"/>'},
+      p: {document: '<hson:part:p "?{view/selected}"/>'},
     }}, page: {document: '<hson-part lib:at=ui/p/>'}});
     const content = map.doc.must("page").render().match(/<p>(.*?)<\/p>/)?.[1]?.replace(/<!--.*?-->/g, "");
     assert.equal(content, expected);

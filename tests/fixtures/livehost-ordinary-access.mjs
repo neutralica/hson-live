@@ -13,7 +13,7 @@ export async function runOrdinaryAccessFixture({ sessions, authorizeProjection, 
   const locus = hsonLiveMap.locus.create({
     ...deck,
     counterParts: { access: "private", parts: { control: {
-      document: Hson.document`<main @:counter hson:part num:n=%{amount}
+      document: Hson.document`<hson:part:main @:counter num:n=%{amount}
         <output id="count" "^{n}"/>
         <button type="button" id="inc" event:increment event:privatePress "Increment"/>
       />`,

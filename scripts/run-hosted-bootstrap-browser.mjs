@@ -64,8 +64,8 @@ export async function start(root, gate) {
     actionDenied: hostedActionPage,
     secrets: { json: { secret: 'private-data-sentinel' }, access: 'private' },
     withdraw: { json: 'withdrawn-data', access: 'shared' },
-    literal: { json: '<aside hson:part/>', access: 'shared' },
-    governedParts: { parts: { card: { document: '<aside hson:part/>' } }, access: 'shared' },
+    literal: { json: '<hson:part:aside/>', access: 'shared' },
+    governedParts: { parts: { card: { document: '<hson:part:aside/>' } }, access: 'shared' },
     ui: { parts: { form: hostedActionPart }, access: 'private' },
   }, { authorizeProjection: ({ requested }) => ({
     libraries: requested.libraries.filter(name => ['page', 'manual', 'action', 'actionDenied', 'withdraw', 'literal', 'governedParts', 'laterParts'].includes(name)),
@@ -333,7 +333,7 @@ if (!globalThis.scoutLifecycleListeners) {
     const ordinary = sessionsByPage.get('one');
     await ordinary.update({ libraries: ['page', 'withdraw', 'literal', 'governedParts', 'laterParts'] });
     assert.deepEqual(ordinary.now().libs.libraries.map(entry => entry.name), ['literal', 'page', 'withdraw']);
-    await locus.admit({ laterParts: { parts: { card: { document: '<i hson:part/>' } }, access: 'shared' } });
+    await locus.admit({ laterParts: { parts: { card: { document: '<hson:part:i/>' } }, access: 'shared' } });
     await ordinary.update({ libraries: ['page', 'literal', 'governedParts', 'laterParts'] });
     assert.deepEqual(ordinary.now().libs.libraries.map(entry => entry.name), ['literal', 'page']);
     console.log('Hosted bootstrap: unchanged published module, exact DOM identity, R to R+1, two live sessions, loader removal, canonical script and BFCache lifecycle passed.');

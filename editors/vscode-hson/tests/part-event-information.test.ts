@@ -23,9 +23,9 @@ test("inline and separately authored Part Events complete the same lexical bindi
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
   const event = '<hson:event on:click :title:str=^{tit|le}>';
   const samples = [
-    prefix + 'const part = Hson.part`<output hson:part str:title=%{value} event:read={' + event + '}/>`;',
+    prefix + 'const part = Hson.part`<hson:part:output str:title=%{value} event:read={' + event + '}/>`;',
     prefix + 'const event = Hson.event`' + event + '`;\n'
-      + 'hsonLiveMap.create({ ui: { parts: { p: {document: "<output hson:part str:title=%{value} event:read/>", events: {read: event}} } } });',
+      + 'hsonLiveMap.create({ ui: { parts: { p: {document: "<hson:part:output str:title=%{value} event:read/>", events: {read: event}} } } });',
   ];
   const cache = new HsonEditorCompletionCache();
   for (const [version, marked] of samples.entries()) {
@@ -38,10 +38,10 @@ test("known informational Event fields are checked in Part text and executable o
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
   const event = '<hson:event on:pointer:move :x:num=^{pointer.clientX}>';
   for (const body of ['"?{move «bogus» OR 0}"', 'num:d=?{local:DISTANCE(?{move «bogus»}) OR 0} "^{d}"']) {
-    const inline = prefix + 'const p = Hson.part`<output hson:part event:move={' + event + '} ' + body + '/>`;'
+    const inline = prefix + 'const p = Hson.part`<hson:part:output event:move={' + event + '} ' + body + '/>`;'
       + 'hsonLiveMap.create({ ui: { parts: { p } } });';
     const separate = prefix + 'const move = Hson.event`' + event + '`;'
-      + 'hsonLiveMap.create({ ui: { parts: { p: { document: `<output hson:part event:move ' + body + '/>`, events: {move} } } } });';
+      + 'hsonLiveMap.create({ ui: { parts: { p: { document: `<hson:part:output event:move ' + body + '/>`, events: {move} } } } });';
     for (const source of [inline, separate]) {
       assert.ok(collect_part_source_facts(ts, program(source)).documents.some(document =>
         document.referenceIssues.some(issue => issue.message === "Part Event move has no outgoing field bogus.")), source);
@@ -54,9 +54,9 @@ test("maintained Event path proof links the failing segment and the outgoing slo
   const event = '<hson:event on="sample" :x:num=^{event.detail.x} :opt:num=^{event.detail.opt?}>';
   const part = 'num:n=?{track «opt» OR 0} <span "^{n}"/> <b "?{track «x.child» OR 0}"/>';
   const sources = [
-    prefix + 'const p = Hson.part`<output hson:part event:track={' + event + '} ' + part + '/>`;',
+    prefix + 'const p = Hson.part`<hson:part:output event:track={' + event + '} ' + part + '/>`;',
     prefix + 'const track = Hson.event`' + event + '`;'
-      + 'hsonLiveMap.create({ ui: { parts: { p: {document: `<output hson:part event:track ' + part + '/>`, events: {track}} } } });',
+      + 'hsonLiveMap.create({ ui: { parts: { p: {document: `<hson:part:output event:track ' + part + '/>`, events: {track}} } } });',
   ];
   for (const source of sources) {
     const document = collect_part_source_facts(ts, program(source)).documents.find(document =>

@@ -77,7 +77,7 @@ async function run() {
 async function serverProbe(forwarder?: "before" | "after") {
   const directory = await mkdtemp(join(tmpdir(), 'hson-native-semantic-'));
   const file = join(directory, 'native.ts');
-  const text = 'import { Hson, type Part } from "hson-live";\r\nclass Deck { readonly title = "😀"; render(){ return this.title; } }\r\nconst deck = new Deck();\r\nexport const parts = { card: Hson.document`<p hson:part data:blocks="%{blocks}" <hson-part lib:at=^{block.kind}/>/>`, renderCard() { let value = deck.title; return value; } };\r\nconst part: Part = { name: "card" };\r\nconst view = Hson.document`<p "^{local}">${deck.render()}/>`;';
+  const text = 'import { Hson, type Part } from "hson-live";\r\nclass Deck { readonly title = "😀"; render(){ return this.title; } }\r\nconst deck = new Deck();\r\nexport const parts = { card: Hson.document`<hson:part:p data:blocks="%{blocks}" <hson-part lib:at=^{block.kind}/>/>`, renderCard() { let value = deck.title; return value; } };\r\nconst part: Part = { name: "card" };\r\nconst view = Hson.document`<p "^{local}">${deck.render()}/>`;';
   await writeFile(file, text);
   await writeFile(join(directory, 'hson.d.ts'), 'declare module "hson-live" { export interface Part { name: string; } export const Hson: { document(strings: TemplateStringsArray, ...values: unknown[]): string; }; }');
   await writeFile(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2022', strict: true }, include: ['*.ts'] }));
@@ -209,7 +209,7 @@ async function serverProbe(forwarder?: "before" | "after") {
     const source = 'export const Label = Hson.schema`<hson:schema:data <root <string>>>`;\n'
       + 'import { Hson, hsonLiveMap as maps } from "hson-live";\n'
       + 'const keep: number = "bad";\n'
-      + 'maps.create({bits:{parts:{card:{document:Hson.document`<button hson:part event:go/>`,'
+      + 'maps.create({bits:{parts:{card:{document:Hson.document`<hson:part:button event:go/>`,'
       + "events:{go:Hson.event`<hson:event on:click str:argument_v=^{missing} {local:go(<'v' ^{argument_v}>)}>`,"
       + "extra:\"<hson:event on:click {local:extra()}>\"}}}}});";
     await mkdir(project);
@@ -271,7 +271,7 @@ async function serverProbe(forwarder?: "before" | "after") {
       + 'Hson.event`<div/>`;';
     const consumerText = 'import { Hson, hsonLiveMap } from "hson-live";\n'
       + 'import { go } from "./producer.js";\n'
-      + 'hsonLiveMap.create({bits:{parts:{card:{document:Hson.document`<button hson:part event:go/>`,events:{go}}}}});';
+      + 'hsonLiveMap.create({bits:{parts:{card:{document:Hson.document`<hson:part:button event:go/>`,events:{go}}}}});';
     await mkdir(lifecycle);
     await writeFile(join(lifecycle, "package.json"), '{"type":"module"}');
     await writeFile(join(lifecycle, "tsconfig.json"), JSON.stringify({ compilerOptions: { module: "NodeNext", strict: true,

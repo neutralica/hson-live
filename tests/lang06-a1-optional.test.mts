@@ -3,8 +3,8 @@ import test from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.js";
 
 test("optional lexical initialization forwards absence and validates present values", () => {
-  const parent = Hson.part`<section hson:part data:spec=%{spec} str:expiry=^{spec.expiry?} <hson-part lib:at=child :value:str=^{expiry}/>/>`;
-  const child = Hson.part`<span hson:part part:optional str:value=%{value?} "^{value}"/>`;
+  const parent = Hson.part`<hson:part:section data:spec=%{spec} str:expiry=^{spec.expiry?} <hson-part lib:at=child :value:str=^{expiry}/>/>`;
+  const child = Hson.part`<hson:part:span part:optional str:value=%{value?} "^{value}"/>`;
   const parts = {parent, child};
   const absent = hsonLiveMap.create({ui: {parts}, page: {document: '<hson-part lib:at=ui/parent :spec:data={<>}/>'}});
   assert.doesNotMatch(absent.doc.must("page").render(), /<span>/);
@@ -12,13 +12,13 @@ test("optional lexical initialization forwards absence and validates present val
   assert.match(present.doc.must("page").render(), /<span>soon<\/span>/);
   assert.throws(() => hsonLiveMap.create({ui: {parts}, page: {document: '<hson-part lib:at=ui/parent :spec:data={<expiry 3>}/>'}}), /satisfy str/);
   assert.throws(() => hsonLiveMap.create({ui: {parts}, page: {document: '<hson-part lib:at=ui/parent :spec:data="bad"/>'}}), /Invalid Part path/);
-  const required = Hson.part`<span hson:part str:value=%{value} "^{value}"/>`;
+  const required = Hson.part`<hson:part:span str:value=%{value} "^{value}"/>`;
   assert.throws(() => hsonLiveMap.create({ui: {parts: {parent, child: required}}, page: {document: '<hson-part lib:at=ui/parent :spec:data={<>}/>'}}));
 });
 
 test("maintained optional locals track presence transitions atomically", () => {
-  const parent = Hson.part`<section hson:part data:spec=?{source «spec»} str:expiry=^{spec.expiry?} <hson-part lib:at=child :value:str=^{expiry}/>/>`;
-  const child = Hson.part`<span hson:part part:optional str:value=%{value?} "^{value}"/>`;
+  const parent = Hson.part`<hson:part:section data:spec=?{source «spec»} str:expiry=^{spec.expiry?} <hson-part lib:at=child :value:str=^{expiry}/>/>`;
+  const child = Hson.part`<hson:part:span part:optional str:value=%{value?} "^{value}"/>`;
   const map = hsonLiveMap.create({source: {json: {spec: {}}}, ui: {parts: {parent, child}}, page: {document: '<hson-part lib:at=ui/parent/>'}});
   const render = () => map.doc.must("page").render();
   assert.doesNotMatch(render(), /<span>/);
@@ -31,8 +31,8 @@ test("maintained optional locals track presence transitions atomically", () => {
 });
 
 test("a maintained local retains an initially absent selected member", () => {
-  const parent = Hson.part`<section hson:part str:expiry=?{source «spec.expiry»} <hson-part lib:at=child :value:str=^{expiry}/>/>`;
-  const child = Hson.part`<span hson:part part:optional str:value=%{value?} "^{value}"/>`;
+  const parent = Hson.part`<hson:part:section str:expiry=?{source «spec.expiry»} <hson-part lib:at=child :value:str=^{expiry}/>/>`;
+  const child = Hson.part`<hson:part:span part:optional str:value=%{value?} "^{value}"/>`;
   const map = hsonLiveMap.create({source: {json: {spec: {}}}, ui: {parts: {parent, child}}, page: {document: '<hson-part lib:at=ui/parent/>'}});
   const render = () => map.doc.must("page").render();
   assert.doesNotMatch(render(), /<span>/);
@@ -45,8 +45,8 @@ test("a maintained local retains an initially absent selected member", () => {
 });
 
 test("an optional ancestor never excuses a required missing child of a present value", () => {
-  const missing = Hson.part`<p hson:part data:d=?{source «data»} str:x=^{d.missing} "^{x}"/>`;
+  const missing = Hson.part`<hson:part:p data:d=?{source «data»} str:x=^{d.missing} "^{x}"/>`;
   assert.throws(() => hsonLiveMap.create({source: {json: {data: {}}}, ui: {parts: {missing}}, page: {document: '<hson-part lib:at=ui/missing/>'}}), /Missing Part path/);
-  const alias = Hson.part`<p hson:part data:d=?{source «data»} data:alias=^{d.present?} str:x=^{alias.missing} "^{x}"/>`;
+  const alias = Hson.part`<hson:part:p data:d=?{source «data»} data:alias=^{d.present?} str:x=^{alias.missing} "^{x}"/>`;
   assert.throws(() => hsonLiveMap.create({source: {json: {data: {present: {}}}}, ui: {parts: {alias}}, page: {document: '<hson-part lib:at=ui/alias/>'}}), /Missing Part path/);
 });

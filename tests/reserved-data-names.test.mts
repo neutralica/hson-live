@@ -138,7 +138,7 @@ await check("Library addition and mutation publish no partial state or identity"
 
 await check("D2 direct Part Data rejects before writing; source validation stays at composition", () => {
   const map = hsonLiveMap.create({ components: { parts: {
-    value: { document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
+    value: { document: '<hson:part:p data:d="%{incoming}" "^{d}"/>' },
   } } });
   const part = map.parts.components.value, owner = internal_livemap_aggregate_authority(map);
   const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
@@ -261,7 +261,7 @@ await check("reserved Document names reject across authored and structural admis
       assert.throws(() => hsonLiveMap.create({ page: { document: source } }), source);
       assert.throws(() => hsonLiveMap.locus.create({ page: { document: source } }), source);
     }
-    const partSource = "<main hson:part <'" + name + "'/>/>";
+    const partSource = "<hson:part:main <'" + name + "'/>/>";
     assert.throws(() => hsonLiveMap.create({ components: { parts: {
       bad: { document: partSource },
     } } }), /authored-reserved-name/);
@@ -329,7 +329,7 @@ await check("reserved name diagnostics identify the authored source point", () =
 
 await check("Part Document inputs and Schema controls retain their existing contracts", () => {
   const map = hsonLiveMap.create({ components: { parts: {
-    host: { document: '<main hson:part doc:c="%{content}" <hson-part ^{c}/>/>' },
+    host: { document: '<hson:part:main doc:c="%{content}" <hson-part ^{c}/>/>' },
   } } });
   const good = map.parts.components.host.write({ content: '<custom-element title="$_meta" "42"/>' });
   map.admit({ page: { document: good } });
