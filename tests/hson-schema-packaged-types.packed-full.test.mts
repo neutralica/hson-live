@@ -652,17 +652,22 @@ void wrong;
   run(cli, "build", "--project", config);
   run(join(directory, "out/index.js"));
 
-  const invalid = input.replace('min=0', 'min="oops"') +
-    'export const MissingExact = Hson.schema`<hson:schema:data <root <exact>>>`;\n' +
-    'export const MissingItem = Hson.schema`<hson:schema:data <root <array>>>`;\n';
+  const retired = 'export const MissingExact = Hson.schema`<hson:schema:data <root <exact>>>`;';
+  const missing = 'export const MissingItem = Hson.schema`<hson:schema:data <root <array>>>`;';
+  const invalid = input.replace('min=0', 'min="oops"') + retired + "\n" + missing + "\n";
   writeFileSync(file, invalid);
   const rejected = spawnSync(process.execPath, [cli, "generate", "--project", config], { encoding: "utf8" });
   assert.notEqual(rejected.status, 0);
   const line = invalid.split("\n").findIndex(text => text.includes("oops")) + 1;
   const column = invalid.split("\n")[line - 1]!.indexOf('"oops"') + 1;
   assert.match(rejected.stderr, new RegExp(`index\\.ts:${line}:${column}: State \\[SCHEMA_SOURCE_SYNTAX\\]:.*min requires a bare finite number`));
-  assert.match(rejected.stderr, /MissingExact \[SCHEMA_LOWERING\] \(anchor\):/);
-  assert.match(rejected.stderr, /MissingItem \[SCHEMA_LOWERING\] \(anchor\):/);
+  const lines = invalid.split("\n");
+  const retiredLine = lines.indexOf(retired) + 1;
+  const missingLine = lines.indexOf(missing) + 1;
+  assert.match(rejected.stderr, new RegExp(
+    `index\\.ts:${retiredLine}:${retired.indexOf("<exact>") + 2}: MissingExact \\[SCHEMA_SOURCE_SYNTAX\\]:.*Retired authored Schema operation exact\\.`));
+  assert.match(rejected.stderr, new RegExp(
+    `index\\.ts:${missingLine}:${missing.indexOf("<array>") + 1}: MissingItem \\[SCHEMA_LOWERING\\] \\(anchor\\):.*array requires a nested Schema operation\\.`));
   assert.throws(() => readFileSync(evidenceFile), { code: "ENOENT" });
 
   writeFileSync(file, input);
