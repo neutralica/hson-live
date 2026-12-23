@@ -235,6 +235,11 @@
       "id": "LANG-F1-fixture-successor",
       "commit": "d40c3570327454c5a72b9b8b6587a96f19ba0174",
       "tree": "684ba842eb06fe82887b548ae772333df3f9cb82"
+    },
+    {
+      "id": "QUAL02-E1-integrated",
+      "commit": "8b248356f4de92b5d13aae7df0589bdf60275a09",
+      "tree": "f4d53c1b2019de8a470ed1ad970f6a315a44f42e"
     }
   ],
   "failFastPlans": [
@@ -4472,6 +4477,190 @@
       "covers": [
         "langf.supplemental-authored-fixtures"
       ]
+    },
+    {
+      "id": "QUAL02-E1.ordinary",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check:certify -- 8b248356f4de92b5d13aae7df0589bdf60275a09",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Exact candidate-matching supervisor receipt attempt-zWITw1 passed locked preparation and all four ordinary witness groups; final tree and cleanup passed.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.broad-source",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "source",
+      "kind": "aggregate",
+      "result": "passed",
+      "command": "node scripts/run-node-tests.mjs source",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Exact E0 aggregate passed 158/158 in 366.037 seconds, exit zero, within the unchanged 540 second bound and clean process custody.",
+      "covers": [
+        "timing.broad-source"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.extended",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "extended",
+      "kind": "extended gate",
+      "result": "passed",
+      "command": "npm run check:extended",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Exact E0 official cumulative extended plan passed all 24 of 24 stages with its positive aggregate terminal.",
+      "covers": [
+        "extended.gate"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.occurrence-continuity",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node scripts/run-livemap-occurrence-data-browser.mjs; npm run check:extended",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Complete native occurrence route passed; original iterator 40/40 and maintained Deck 18/18 passed with original assertions.",
+      "covers": [
+        "langf.occurrence-continuity"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.session-termination",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --test tests/browser/closed-editable-custody.mjs",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Exact same-Session, same-epoch goodbye completed before fixture teardown; custody and withdrawal controls passed 8/8.",
+      "covers": [
+        "eco06.session-termination"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.packed-schema",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "archive-extracted",
+      "kind": "witness",
+      "result": "passed",
+      "command": "hson-schema-packaged-types.packed-full.test.mts",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Installed packed Schema syntax, lowering, exact-position, anchor and restoration controls passed seven native results.",
+      "covers": [
+        "eco06.packed-schema-diagnostic"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.packed-livehost",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "archive-extracted",
+      "kind": "witness",
+      "result": "passed",
+      "command": "livehost-ordinary-delivery.packed-full.test.mjs",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Both installed HTTP tests passed, including diagnostic order and the cumulative ordered Event delivery controls.",
+      "covers": [
+        "eco06.packed-livehost-diagnostic"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.resource-bundles",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "resource",
+      "kind": "measurement",
+      "result": "passed",
+      "command": "tests/production-dependency-boundary.editor-dist.test.mts",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Exact cumulative Endpoint Echo is 89,989 gzip bytes (<90,000); Locus is 362,222 gzip bytes (<=368,640). All 13 dependency boundary checks passed.",
+      "covers": [
+        "resource.periodic"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.ssr-memory",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "resource",
+      "kind": "measurement",
+      "result": "passed",
+      "command": "tests/ssr-bootstrap-codec-memory.test.mts; tests/ssr-bootstrap-codec-memory-near-limit.full.test.mts",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Both SSR memory suites passed; peak growth stayed within all recorded per-profile ceilings.",
+      "covers": [
+        "resource.periodic"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.graphics-material",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "resource",
+      "kind": "witness",
+      "result": "passed",
+      "command": "maintained-graphics-dist and maintained-graphics-material-budget",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Eleven native graphics results and the exact 4,194,304-code-unit material limit control passed; one additional code unit was rejected.",
+      "covers": [
+        "resource.periodic"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.archive-inventory",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "archive",
+      "kind": "witness",
+      "result": "passed",
+      "command": "independent npm and VSIX archive inventory replay",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Independent inventory matched 3,522 npm files and 124 VSIX payload files plus two envelope members; exact local build generation and payload bytes were bound.",
+      "covers": [
+        "tk.build-provenance",
+        "tk.vsix-payload-membership"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.installed-npm",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "installed-npm",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node scripts/pilot/npm.mjs <validation-archive> <offline-cache>",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Isolated local npm pilot passed nested install, native delivery, exact bytes and wrong profile, altered bytes and wrong URL digest controls.",
+      "covers": [
+        "archive.installed-npm"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.installed-vsix",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "installed-vsix",
+      "kind": "witness",
+      "result": "passed",
+      "command": "run-pilot-installed.mjs <validation-vsix> --installed",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Signed VS Code 1.148.0 pin passed installed Trusted and Restricted profiles with matching payload bytes. This is local validation evidence, not release designation.",
+      "covers": [
+        "archive.installed-vsix",
+        "graphical.workbench"
+      ]
+    },
+    {
+      "id": "QUAL02-E1.certification",
+      "cut": "QUAL02-E1-integrated",
+      "scope": "ordinary",
+      "kind": "ordinary receipt",
+      "result": "passed",
+      "command": "attempt-zWITw1",
+      "reference": "project-records/QUAL02-E1/CERTIFICATION.md",
+      "detail": "Receipt is bound to exact commit/tree, scope hson-integration-v1; SHA-256 bbe2ec3f72de0eeb7f72ca90d19aefbd0a9d72deefe11db0e4db09522bc02a80.",
+      "covers": [
+        "ordinary.gate"
+      ]
     }
   ],
   "obligations": [
@@ -4508,7 +4697,9 @@
         "LANG05.ordinary",
         "LANG-F.ordinary",
         "LANG-F1.ordinary-cleanup-attempt",
-        "LANG-F1.ordinary"
+        "LANG-F1.ordinary",
+        "QUAL02-E1.ordinary",
+        "QUAL02-E1.certification"
       ],
       "disposition": "closed",
       "rationale": "Ordinary scope covers only the four groups and required witnesses.",
@@ -6180,10 +6371,11 @@
         "D1-final.source",
         "D1-final.source-tail",
         "D2-fixtures.source-fixtures",
-        "F2.broad-source"
+        "F2.broad-source",
+        "QUAL02-E1.broad-source"
       ],
-      "disposition": "open",
-      "rationale": "D1 exceeded 540 seconds. Source and tail account for 137 D1 file passes and four failures. Exact D2 focused positives replace three fixture failures; committed ARCH02 cut-6e still fails. An aggregate positive terminal remains required.",
+      "disposition": "closed",
+      "rationale": "Closed on exact QUAL02-E0 cumulative candidate by QUAL02-E1.broad-source; all earlier failures and historical outcomes remain in the evidence chain.",
       "qual01iRows": [
         "source"
       ],
@@ -6365,15 +6557,16 @@
       "executions": [
         "tk.build-provenance.initial",
         "TK05.build-provenance",
-        "ECO01-A.inventory"
+        "ECO01-A.inventory",
+        "QUAL02-E1.archive-inventory"
       ],
       "disposition": "open",
-      "rationale": "TK transfer in project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification. The stale-build failure remains recorded. Bind npm and VSIX outputs to actual locked inputs and output bytes at build time.",
+      "rationale": "Exact local QUAL02-E0 root/editor generations, packager checks, archive inventories and payload bytes passed. Designated release build provenance and staging controls remain outstanding.",
       "qual01iRows": [
         "tk-stale-build-authority"
       ],
-      "classification": "supported defect",
-      "dependency": "Reviewed build-time receipts and positive and negative staging controls in project-records/qualification/qual01-d2/TK-HANDOFF.md."
+      "classification": "qualification",
+      "dependency": "Repeat provenance on owner-designated immutable release artifacts if release qualification is authorized."
     },
     {
       "id": "tk.archive-membership",
@@ -6445,8 +6638,8 @@
         "tk.artifact-designation.initial"
       ],
       "disposition": "open",
-      "rationale": "TK transfer in project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification. TK carries exact npm and VSIX bytes, build provenance and complete inventory into installed qualification.",
-      "dependency": "Owner-designated release artifacts and TK provenance",
+      "rationale": "No release is designated. Local validation archive success does not designate immutable release bytes or authorize publication.",
+      "dependency": "Requires explicit owner release designation, exact bytes, provenance and governing scope.",
       "qual01iRows": [
         "npm-fresh-pack",
         "vsix-fresh-inspect"
@@ -6495,7 +6688,7 @@
         "TK04.scratchpad-reservation"
       ],
       "disposition": "open",
-      "rationale": "TK transfer in project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification. ED retains graphical verification of editor behavior on the eligible host. Normal application startup exercises durable Memento. The extension test entry intentionally uses in-memory Memento. The unreserved normal-startup preflight refused and no renderer ran.",
+      "rationale": "Hidden profile qualification passed within its scope. Normal startup, durable Memento, graceful restart and hot-exit backup removal require a separately reserved unlocked desktop and persistent disposable profile.",
       "dependency": "Separately coordinated unlocked desktop or session with normal startup and graceful disposable-profile process restart.",
       "qual01iRows": [
         "scratchpad-durability"
@@ -6523,11 +6716,12 @@
         "TK04.event-bare",
         "TK04.event-recovery-matrix",
         "TK04.compositor",
-        "TK04.shared-profile"
+        "TK04.shared-profile",
+        "QUAL02-E1.installed-vsix"
       ],
       "disposition": "open",
-      "rationale": "TK04 closes the exact Local App lifecycle witness and adds compositor and bare Event completion evidence. Native editing, House, retained Event recovery and simultaneous isolation remain outstanding.",
-      "dependency": "ED10/TK to adjudicate retained native failures and supply a nonactivating multi-target shared-profile harness.",
+      "rationale": "Hidden Trusted and Restricted pilots passed on the signed pin. Broader compatibility, native editor and simultaneous same-profile isolation remain outstanding.",
+      "dependency": "Retain current native and graphical schedule prerequisites and isolated multi-target harness requirement.",
       "qual01iRows": [],
       "classification": "qualification"
     },
@@ -6546,11 +6740,12 @@
         "archive.installed-npm.initial",
         "TK05.installed-npm",
         "TK05-R1.installed-npm",
-        "ECO01-A.installed-npm"
+        "ECO01-A.installed-npm",
+        "QUAL02-E1.installed-npm"
       ],
       "disposition": "open",
-      "rationale": "TK transfer in project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification. Requires its own positive evidence on the matching artifact or host. TK archive identity and isolated nested install",
-      "dependency": "TK archive identity and isolated nested install",
+      "rationale": "Local cumulative validation tarball passed its isolated nested install and delivery pilot. Designated release tarball installation remains separate.",
+      "dependency": "Requires exact owner-designated npm artifact and matching installed receipt.",
       "qual01iRows": [
         "npm-installed",
         "independent-packed-npm"
@@ -6573,11 +6768,12 @@
         "TK04.installed-strict",
         "TK04.installed-audited",
         "TK05.installed-vsix",
-        "ECO01-A.installed-vsix"
+        "ECO01-A.installed-vsix",
+        "QUAL02-E1.installed-vsix"
       ],
       "disposition": "open",
-      "rationale": "TK transfer in project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification. Requires its own positive evidence on the matching artifact or host. TK archive identity, signed pinned host, and isolated install profiles",
-      "dependency": "TK05 designated VSIX and exact installation in both Trust profiles. Resolve the installed Toolkit verifier defect through its own obligation.",
+      "rationale": "Local cumulative VSIX passed Trusted and Restricted installed profiles on the signed pin. Designated release VSIX and applicable installed baseline/House remain separate.",
+      "dependency": "Requires exact owner-designated VSIX bytes and matching Trusted/Restricted installed receipts.",
       "qual01iRows": [
         "vsix-installed"
       ],
@@ -6602,11 +6798,14 @@
         "TK05.resources-node-22.12-moderate",
         "TK05.resources-node-22.20-moderate-retry",
         "ECO01-A.moderate-rss",
-        "LANG06-A1-R1.ssr-memory"
+        "LANG06-A1-R1.ssr-memory",
+        "QUAL02-E1.resource-bundles",
+        "QUAL02-E1.ssr-memory",
+        "QUAL02-E1.graphics-material"
       ],
       "disposition": "open",
-      "rationale": "TK owns applicable release and host/version matrix qualification with ECO support for controlled resource measurements. Preserve all six linked original inventory rows and their existing no-run status. See project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification.",
-      "dependency": "The transferred moderate SSR breach cleared for ECO01-A on the two required Node versions. The scheduled six-family host, tool and browser matrix and release resource qualification remain open.",
+      "rationale": "Exact cumulative Endpoint Echo, Locus, SSR memory and material-budget witnesses passed on the measured toolchain. The scheduled host/tool/browser matrix remains due.",
+      "dependency": "TK/ECO retain the six-family periodic workload matrix and its version/profile prerequisites.",
       "qual01iRows": [
         "resource-inventory/echo-http-retry.test.mts",
         "resource-inventory/ssr-bootstrap-codec-memory.test.mts",
@@ -6703,8 +6902,8 @@
         "TK04.editor-cumulative"
       ],
       "disposition": "open",
-      "rationale": "F1 economy and revision integrity are evidenced and F2 reconciles the integrated implementation. Full cumulative qualification and final integration are still pending.",
-      "dependency": "Reconcile remaining native workbench and cross-programme obligations using their retained acceptance criteria.",
+      "rationale": "ED-M provenance remains incomplete for eleven findings. Preserve exact IDs ED-M01–04, ED-M06–12 and do not invent per-ID closure evidence.",
+      "dependency": "ED10 retains the eleven original contract/specimen/cut/terminal gaps; recovery requires original authoritative evidence or explicit owner disposition.",
       "qual01iRows": [],
       "classification": "future capability"
     },
@@ -6828,10 +7027,11 @@
         "TK05-R1.extended",
         "ECO01-A.extended",
         "LANG-F.extended",
-        "LANG-F1.extended"
+        "LANG-F1.extended",
+        "QUAL02-E1.extended"
       ],
-      "disposition": "open",
-      "rationale": "The final F2 technical cut completed the full committed extended plan. Earlier incomplete plans and ARCH02/TK obligations retain their existing outcomes. LANG-F exact main replay stops at the public entrypoint check. Independent tail observations retain their own scope and include continuing-occurrence and editor failures.",
+      "disposition": "closed",
+      "rationale": "Closed on exact QUAL02-E0 cumulative candidate by QUAL02-E1.extended; all earlier failures and historical outcomes remain in the evidence chain.",
       "qual01iRows": [
         "extended-quiet",
         "extended-concurrent-01",
@@ -6969,12 +7169,13 @@
         "TK04.archive-members",
         "TK05.payload-membership",
         "TK05-R1.production-inventory",
-        "ECO01-A.inventory"
+        "ECO01-A.inventory",
+        "QUAL02-E1.archive-inventory"
       ],
       "disposition": "open",
-      "classification": "supported defect",
-      "rationale": "TK transfer in project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification. Historical archive 57451daf retained three nested private sidecars and had 124 matching common members. Preserve the failed archive evidence and verify the full expected inventories for designated VSIX and npm artifacts.",
-      "dependency": "Exhaustive independent member inventory and corresponding npm payload checks, with source, build and archive identity."
+      "classification": "qualification",
+      "rationale": "Exact local QUAL02-E0 npm and VSIX inventories and installed payload bytes passed. The historical three-sidecar failure remains preserved; designated release bytes still require their own full inventory.",
+      "dependency": "Apply independent membership and byte comparison to designated release artifacts."
     },
     {
       "id": "language.full-tokenizer",
@@ -7173,10 +7374,11 @@
         "reference": "project-records/ECO06/QUALIFICATION.md"
       },
       "executions": [
-        "ECO06.session-timeout"
+        "ECO06.session-timeout",
+        "QUAL02-E1.session-termination"
       ],
-      "disposition": "open",
-      "rationale": "Native withdrawal and zero admitted peers occurred; waiting for Session termination timed out. The enclosing test failed.",
+      "disposition": "closed",
+      "rationale": "Closed on exact QUAL02-E0 cumulative candidate by QUAL02-E1.session-termination; all earlier failures and historical outcomes remain in the evidence chain.",
       "dependency": "Determine why termination does not reach its terminal and qualify the actual Session lifecycle.",
       "qual01iRows": [],
       "classification": "qualification"
@@ -7193,10 +7395,11 @@
         "reference": "project-records/ECO06/QUALIFICATION.md"
       },
       "executions": [
-        "ECO06.packed-schema"
+        "ECO06.packed-schema",
+        "QUAL02-E1.packed-schema"
       ],
-      "disposition": "open",
-      "rationale": "Final and paired baseline emitted SCHEMA_SOURCE_SYNTAX for retired exact where the older witness requires anchored MissingExact SCHEMA_LOWERING.",
+      "disposition": "closed",
+      "rationale": "Closed on exact QUAL02-E0 cumulative candidate by QUAL02-E1.packed-schema; all earlier failures and historical outcomes remain in the evidence chain.",
       "dependency": "Adjudicate the supported diagnostic contract and obtain a positive matching packed witness.",
       "qual01iRows": [],
       "classification": "qualification"
@@ -7213,10 +7416,11 @@
         "reference": "project-records/ECO06/QUALIFICATION.md"
       },
       "executions": [
-        "ECO06.packed-livehost"
+        "ECO06.packed-livehost",
+        "QUAL02-E1.packed-livehost"
       ],
-      "disposition": "open",
-      "rationale": "Final and paired baseline reached the multiple-primary-application tokenizer diagnostic where the witness requires Event outcome-member diagnostic.",
+      "disposition": "closed",
+      "rationale": "Closed on exact QUAL02-E0 cumulative candidate by QUAL02-E1.packed-livehost; all earlier failures and historical outcomes remain in the evidence chain.",
       "dependency": "Adjudicate the supported diagnostic contract and obtain a positive matching packed witness.",
       "qual01iRows": [],
       "classification": "qualification"
@@ -7237,10 +7441,10 @@
         "ECO06.final-local-app-pass"
       ],
       "disposition": "open",
-      "rationale": "Owned process-group inspection reported kill EPERM on the candidate and matched integrated baseline. Final exact extended Local App suite passed on a later run; this does not resolve the earlier process qualification.",
-      "dependency": "Resolve environmental and process-custody behavior and obtain the required qualifying terminal.",
+      "rationale": "The original ECO05 Local App denial remains an unresolved historical observation. The denied call, signal/group identity and contemporaneous process state were not recovered. Later positive Local App and supervisor results are separate evidence and do not establish the cause.",
+      "dependency": "TK owns any future adjudication if authoritative contemporaneous evidence is recovered; do not infer a cause from later positive runs.",
       "qual01iRows": [],
-      "classification": "qualification"
+      "classification": "pending adjudication"
     },
     {
       "id": "eco06.canon-hosted-size",
@@ -7257,10 +7461,10 @@
         "ECO06.canon-cap"
       ],
       "disposition": "open",
-      "rationale": "Ordinary hosted replay passed through 200 recipes; both arms hit the encoded-size limit at 383. Full catalogue direct attachment is a separate passing route.",
-      "dependency": "Determine required full-catalogue hosted policy and qualify that route if required.",
+      "rationale": "The 383-recipe hosted size boundary remains an owner requirement decision. Echo remains a conceptually finite participation profile; current public APIs and qualification contracts are preserved. Public facade reconsideration belongs to LH.",
+      "dependency": "Do not alter ceilings or remove capabilities. LH owns any public facade reconsideration; LiveHost planning owns the hosted catalogue requirement.",
       "qual01iRows": [],
-      "classification": "qualification"
+      "classification": "pending adjudication"
     },
     {
       "id": "lang06a1.executable-result-composition",
@@ -7473,11 +7677,12 @@
       "executions": [
         "LANG-F.pre-LANG05-occurrences",
         "LANG-F.occurrences",
-        "LANG-F1.occurrence-continuity"
+        "LANG-F1.occurrence-continuity",
+        "QUAL02-E1.occurrence-continuity"
       ],
-      "disposition": "open",
+      "disposition": "closed",
       "classification": "supported defect",
-      "rationale": "The two source identity/move assertions and the one-owner native display assertion fail on exact main and integrated LANG01-B. The failure predates LANG05. Retain the positive ECO06 extended terminal and the bounded supported-path failures."
+      "rationale": "Closed on exact QUAL02-E0 cumulative candidate by QUAL02-E1.occurrence-continuity; all earlier failures and historical outcomes remain in the evidence chain."
     },
     {
       "id": "langf.part-structural-fixtures",
