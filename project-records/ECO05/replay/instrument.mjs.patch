@@ -1,0 +1,16 @@
+--- instrument.mjs
++++ instrument.mjs
+@@ -72,10 +72,12 @@
+ }
+ insert("api/locus/locus.aggregate", "const aggregate = internal_livemap_aggregate_authority(options.map);",
+   "if (globalThis.ecoTrace) globalThis.ecoTrace.aggregate = aggregate;");
+-insert("api/locus/locus.aggregate", "hosted = aggregate.prepareHostedPublication(transition);",
++insert("api/locus/locus.aggregate", "hosted = aggregate.prepareHostedPublication(transition, topology => { representation = topology; });",
+   "globalThis.ecoTrace?.operations(transition.commit, hosted);");
+ insert("api/livemap/livemap.queries", "const read = (reference) => {",
+   "globalThis.ecoTrace?.reference(reference);");
++insert("api/livemap/livemap.queries", "visiting.add(name);", "globalThis.ecoTrace?.count('evaluatedQuery');");
++insert("api/livemap/livemap.data.maintained", "visiting.add(field);", "globalThis.ecoTrace?.count('evaluatedField');");
+ insert("api/livemap/livemap.editor", "const measure = (node) => {",
+   "globalThis.ecoTrace?.count('projectedCanonicalNode');");
+ insert("api/livemap/livemap.document.composition", "const executionText = new Map();",

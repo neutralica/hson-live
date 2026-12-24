@@ -1,0 +1,164 @@
+{
+  "deckResults": [
+    {
+      "slideCount": 18,
+      "first": "title",
+      "second": "intro",
+      "rev": 1
+    },
+    {
+      "slideCount": 18,
+      "first": "title",
+      "second": "intro",
+      "rev": 1
+    }
+  ],
+  "recipeRecords": 383,
+  "recipeResults": {
+    "byRID": "200002",
+    "firstPrep": "200000"
+  },
+  "sizes": {
+    "dist/hosted-document-closed.js": [
+      {
+        "raw": 318135,
+        "gzip": 100541
+      },
+      {
+        "raw": 318450,
+        "gzip": 100647
+      }
+    ],
+    "dist/hosted-document-ordinary.js": [
+      {
+        "raw": 837908,
+        "gzip": 250297
+      },
+      {
+        "raw": 839025,
+        "gzip": 250669
+      }
+    ],
+    "dist/hosted-document.js": [
+      {
+        "raw": 1176561,
+        "gzip": 354693
+      },
+      {
+        "raw": 1179436,
+        "gzip": 355640
+      }
+    ],
+    "editors/vscode-hson/dist/extension.js": [
+      {
+        "raw": 24522174,
+        "gzip": 4189350
+      },
+      {
+        "raw": 24541174,
+        "gzip": 4193369
+      }
+    ],
+    "editors/vscode-hson/node_modules/hson-schema-typescript-plugin/dist/index.cjs": [
+      {
+        "raw": 21412066,
+        "gzip": 3550878
+      },
+      {
+        "raw": 21424769,
+        "gzip": 3553925
+      }
+    ]
+  },
+  "loops": 1000,
+  "medianMs": [
+    22.82,
+    25.47
+  ],
+  "snippets": [
+    [
+      152,
+      70
+    ],
+    [
+      158,
+      70
+    ]
+  ],
+  "samples": [
+    [
+      {
+        "elapsedMs": 34.22,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 25.78,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 24.41,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 22.82,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 22.02,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 21.97,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 21.57,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      }
+    ],
+    [
+      {
+        "elapsedMs": 36.35,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 28.88,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 29.11,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 25.47,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 24.95,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 23.9,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      },
+      {
+        "elapsedMs": 24.66,
+        "querySpans": 21000,
+        "eventSpans": 21000
+      }
+    ]
+  ]
+}

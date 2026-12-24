@@ -1,0 +1,5 @@
+
+> hson-live@3.5.0 check:certify
+> env -u NODE_OPTIONS -u NODE_PATH node scripts/certify.mjs --verify-promotion candidate/ARCH01-C-II-B ae4eaef77b81465e98f7b9fbcb412bf6734fdd83
+
+Eligible for promotion: ae4eaef77b81465e98f7b9fbcb412bf6734fdd83 (tree f73ffd03efd84376c618ac7999e480dcbd524cd5, hson-integration-v1, attempt-6g1nMv). Ref update requires a separate guarded transaction.

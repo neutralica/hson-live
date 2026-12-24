@@ -1,0 +1,337 @@
+Exact receipt attempt-G32xiR. Earlier attempt-WWStdL ended on adapter-fixture process-group cleanup (kill EPERM) after the fixture itself passed.
+Eligible for promotion: f4b664ec45cd62ac7a9db1b269688ce32b22c804 (tree cbfe670ccf55318dae77fc5ea6dea3988e55d57c, hson-integration-v1, attempt-G32xiR). Ref update requires a separate guarded transaction.
+
+Serial qualification terminals
+2026-12-22T22:36:24Z start
+2026-12-22T22:36:24Z exact start
+2026-12-22T22:37:41Z exact exit 0
+2026-12-22T22:37:41Z eligibility start
+2026-12-22T22:37:41Z eligibility exit 0
+2026-12-22T22:37:41Z extended start
+2026-12-22T22:43:22Z extended exit 0
+2026-12-22T22:43:22Z npm-archive start
+2026-12-22T22:43:25Z npm-archive exit 0
+2026-12-22T22:43:25Z packed start
+2026-12-22T22:48:38Z packed exit 0
+2026-12-22T22:48:38Z packed-full start
+2026-12-22T22:49:04Z packed-full exit 1
+2026-12-22T22:49:04Z baseline-bundle start
+2026-12-22T22:49:07Z baseline-bundle exit 0
+2026-12-22T22:49:07Z baseline-ssr-22.20 start
+2026-12-22T22:49:12Z baseline-ssr-22.20 exit 0
+2026-12-22T22:49:12Z baseline-ssr-22.12 start
+2026-12-22T22:49:18Z baseline-ssr-22.12 exit 1
+2026-12-22T22:49:18Z candidate-bundle start
+2026-12-22T22:49:21Z candidate-bundle exit 0
+2026-12-22T22:49:21Z candidate-ssr-22.20 start
+2026-12-22T22:49:26Z candidate-ssr-22.20 exit 0
+2026-12-22T22:49:26Z candidate-ssr-22.12 start
+2026-12-22T22:49:31Z candidate-ssr-22.12 exit 1
+2026-12-22T22:49:31Z differential start
+2026-12-22T22:49:32Z differential exit 0
+2026-12-22T22:49:32Z canonical start
+2026-12-22T22:49:57Z canonical exit 0
+2026-12-22T22:49:57Z done
+
+extended
+Extended passed: build 46609 ms
+Extended passed: build:editor 5686 ms
+Extended passed: build:editor-tests 501 ms
+Extended passed: check:entrypoints 8803 ms
+PASS tests/certified-authored-hson-corpus.full.test.mts (5 native results)
+PASS tests/binary-hson.full.test.mts (31 native results)
+PASS tests/binary-hson-rejection.full.test.mts (26 native results)
+PASS tests/hson-node-quid-ingress.full.test.mts (24 native results)
+PASS tests/livemap-scoped-composition.test.mts (73 native results)
+PASS tests/livemap-query-obligations.test.mts (11 native results)
+PASS tests/livemap-executable-queries.test.mts (3 native results)
+PASS tests/hson-authored-queries.test.mts (11 native results)
+PASS tests/livemap-maintained-part-text.test.mts (13 native results)
+PASS tests/livemap-selective-composition.test.mts (12 native results)
+PASS tests/livemap-maintained-data.test.mjs (10 native results)
+PASS tests/livemap-occurrence-data.test.mjs (6 native results)
+PASS tests/livemap-query-data.test.mjs (6 native results)
+PASS tests/livemap-maintained-deck.test.mts (18 native results)
+PASS tests/hson-queries-deck-restore.test.mts (17 native results)
+PASS tests/livemap-document-operation-identity-effects.full.test.mts (23 native results)
+PASS tests/livemap-passive-observation.test.mts (5 native results)
+PASS tests/livemap-complete-iterator.test.mts (37 native results)
+PASS tests/livemap-receiving-data.test.mts (15 native results)
+PASS tests/locus-action-receipts.test.mts (10 native results)
+PASS tests/locus-action-clock-failure.test.mts (5 native results)
+PASS tests/locus-hosted-multi-library-recovery-fencing.test.mts (7 native results)
+PASS tests/echo-scoped-replay.test.mts (38 native results)
+PASS tests/livehost-document-delivery.test.mts (15 native results)
+PASS tests/hson-schema-compiler-watch.dist.test.mts (30 native results)
+Extended passed: library representation, identity, authority and compiler watch 148732 ms
+PASS scripts/run-browser-realization-parser-closure.mjs (1 native results)
+Extended passed: scripts/run-browser-realization-parser-closure.mjs 699 ms
+PASS scripts/run-livemap-occurrence-data-browser.mjs (1 native results)
+Extended passed: scripts/run-livemap-occurrence-data-browser.mjs 1655 ms
+PASS bound CssMap publishes recursive media subjects order and atomic no-ops natively
+PASS async bound CssMap prepares one complete governed batch and rejects atomically
+PASS bound and async empty declarations survive canonical publication and native carriers
+PASS bound exact selector addresses preserve separate entries and ordinary cascade
+PASS sync and async recursive handles reject revoked bindings without fallback
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 127 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 128 preserves surrounding declarations
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native URL depth 129 rejects before publication
+PASS native final content element: "\"ordinary ; { } text\""
+PASS native final content element: "var(--message)"
+PASS native final content element: "attr(data-label)"
+PASS native final content element: "counter(item)"
+PASS native final content element: "counters(item, \".\")"
+PASS native final content element: "\"prefix \" attr(data-label)"
+PASS native final content element: "/* first line\nsecond ; { } line */ var(--message)"
+PASS native final content element: "var(\n--message\n)"
+PASS native final content element: "\"continued\\\r\ntext\""
+PASS native final content element: "future-content-token"
+PASS native final content ::before: "\"ordinary ; { } text\""
+PASS native final content ::before: "var(--message)"
+PASS native final content ::before: "attr(data-label)"
+PASS native final content ::before: "counter(item)"
+PASS native final content ::before: "counters(item, \".\")"
+PASS native final content ::before: "\"prefix \" attr(data-label)"
+PASS native final content ::before: "/* first line\nsecond ; { } line */ var(--message)"
+PASS native final content ::before: "var(\n--message\n)"
+PASS native final content ::before: "\"continued\\\r\ntext\""
+PASS native final content ::before: "future-content-token"
+PASS native final content element: "\"ordinary ; { } text\""
+PASS native final content element: "var(--message)"
+PASS native final content element: "attr(data-label)"
+PASS native final content element: "counter(item)"
+PASS native final content element: "counters(item, \".\")"
+PASS native final content element: "\"prefix \" attr(data-label)"
+PASS native final content element: "/* first line\nsecond ; { } line */ var(--message)"
+PASS native final content element: "var(\n--message\n)"
+PASS native final content element: "\"continued\\\r\ntext\""
+PASS native final content element: "future-content-token"
+PASS native final content ::before: "\"ordinary ; { } text\""
+PASS native final content ::before: "var(--message)"
+PASS native final content ::before: "attr(data-label)"
+PASS native final content ::before: "counter(item)"
+PASS native final content ::before: "counters(item, \".\")"
+PASS native final content ::before: "\"prefix \" attr(data-label)"
+PASS native final content ::before: "/* first line\nsecond ; { } line */ var(--message)"
+PASS native final content ::before: "var(\n--message\n)"
+PASS native final content ::before: "\"continued\\\r\ntext\""
+PASS native final content ::before: "future-content-token"
+PASS native cold setter and animation rejection issues no identity or stylesheet
+PASS animation containment rejects every field before model order or publication changes
+PASS animation rejection publishes no independent native CSS rule
+PASS rejected escape cannot capture later declarations or unrelated managed rules or target a non-QUID outsider
+PASS native manager preserves quoted escaped nested and custom-property punctuation without escaping ownership
+PASS native CSSOM keeps safe slots and neighboring contributions intact
+PASS valid browser animation operations retain names specifications and play state
+PASS browser manager retains safe unsupported values without consulting CSS.supports
+PASS native set/delete missing values and atomic invalid siblings
+PASS native set/delete missing values and atomic invalid siblings
+PASS native set/delete missing values and atomic invalid siblings
+PASS browser stores syntax-contained declarations independently of CSS.supports
+PASS browser deletion-only pseudo branches synthesize no content or rules
+PASS native singleton-QUID lists preserve direct specificity and exclude neighboring subjects
+PASS native separate quoted literal ampersand targeting
+PASS native separate escaped literal ampersand targeting
+PASS native separate escaped comma targeting
+PASS native scoped singleton list pseudo-elements apply only to their subject
+PASS native anchored functional lists and recursive pseudos keep pseudo-elements scoped
+PASS unsafe selector slots leave the native scoped stylesheet unchanged
+PASS native explicit relative recursion retains maximum list specificity, absent content and scope
+PASS native explicit recursive rules retire with their scoped owner
+PASS native runtime global grouped lists compose recursive pseudos and both pseudo-elements
+PASS native functional internal commas keep one subject: :is(:enabled,:disabled)
+PASS native functional internal commas keep one subject: :where(:enabled,:disabled)
+PASS native functional internal commas keep one subject: :not(:disabled)
+PASS native functional internal commas keep one subject: :has(+ button)
+PASS native functional internal commas keep one subject: :nth-child(1 of button,span)
+PASS native runtime global ::part(label) targets a real shadow part
+PASS native opaque escaped ampersand part argument targets literally
+PASS native scoped singleton ::part(label) targets its shadow part
+PASS unsafe structured composition publishes no CSS or identity
+PASS Document native list pseudos do not style an unfocused first arm
+PASS Document native list pseudo applies when first arm matches
+PASS Document native second arm focus and both pseudo-elements
+PASS Document native functional escaped literal lists compose
+PASS Document native ::part(label) shadow targeting and opaque :state admission
+PASS Document unsafe generated selector has no publication
+PASS Document safe invalid selector receives native treatment
+PASS bound global native list pseudos do not style an unfocused first arm
+PASS bound global native list pseudo applies when first arm matches
+PASS bound global native second arm focus and both pseudo-elements
+PASS bound global native functional escaped literal lists compose
+PASS bound global native ::part(label) shadow targeting and opaque :state admission
+PASS bound global unsafe generated selector has no publication
+PASS bound global safe invalid selector receives native treatment
+PASS Attachment realizes sequential moves of styled Event subjects
+PASS Attachment realizes reentrant moves of styled Event subjects
+PASS carrier 1 pre-write fault fences a failed native realization
+PASS carrier 2 pre-write fault fences a failed native realization
+PASS carrier 3 pre-write fault fences a failed native realization
+PASS carrier 1 post-write fault fences a failed native realization
+PASS carrier 2 post-write fault fences a failed native realization
+PASS carrier 3 post-write fault fences a failed native realization
+PASS normal adopted disposal leaves static CSS and retires authoring
+PASS native Event teardown cannot publish changed material as static
+PASS native identity release cannot leave a changed adopted presentation visible
+PASS attachment retries pre-removal disposal fault without acceptance
+PASS attachment retries post-removal disposal fault without acceptance
+PASS withdrawal during local adoption prevents startup restoration
+PASS local partial withdrawal is concealed until native release retries
+PASS withdrawal rechecks root custody between native removals
+PASS attached CSS rejects malformed writes without identity, acceptance or native effects
+PASS attached CSS acquires once and disposes cached capabilities and native styles
+PASS attachment reset retires cached CSS aliases and leaves fresh global access sparse
+PASS mixed projected and local native counterparts survive replay, progress and fallback
+PASS scripts/run-document-css-reconciliation-browser.mjs (1 native results)
+Extended passed: scripts/run-document-css-reconciliation-browser.mjs 918 ms
+PASS scripts/run-livetree-form-properties-browser.mjs (1 native results)
+Extended passed: scripts/run-livetree-form-properties-browser.mjs 560 ms
+PASS scripts/run-hosted-continuation-browser.mjs (1 native results)
+Extended passed: scripts/run-hosted-continuation-browser.mjs 3736 ms
+PASS scripts/run-queries-deck-browser.mjs (1 native results)
+Extended passed: scripts/run-queries-deck-browser.mjs 1181 ms
+PASS tests/browser-local-hosted-release.dist.test.mjs (1 native results)
+Extended passed: tests/browser-local-hosted-release.dist.test.mjs 3470 ms
+PASS tests/bl06-authored-writing.dist.test.mjs (1 native results)
+Extended passed: tests/bl06-authored-writing.dist.test.mjs 2295 ms
+PASS tests/bl07-maintained-execution.dist.test.mjs (1 native results)
+Extended passed: tests/bl07-maintained-execution.dist.test.mjs 2429 ms
+PASS tests/bl08-part-results.dist.test.mjs (2 native results)
+Extended passed: tests/bl08-part-results.dist.test.mjs 4966 ms
+PASS tests/bl-part-standing.dist.test.mjs (1 native results)
+Extended passed: tests/bl-part-standing.dist.test.mjs 4420 ms
+PASS tests/ordinary-part-execution.dist.test.mjs (4 native results)
+Extended passed: tests/ordinary-part-execution.dist.test.mjs 18362 ms
+PASS tests/bl-visitor-regions.dist.test.mjs (1 native results)
+Extended passed: tests/bl-visitor-regions.dist.test.mjs 4625 ms
+PASS scripts/run-native-placement-browser.mjs (2 native results)
+Extended passed: scripts/run-native-placement-browser.mjs 10109 ms
+PASS tests/echo-http-completion.acceptance.mts (2 native results)
+Extended passed: tests/echo-http-completion.acceptance.mts 500 ms
+PASS tests/echo-http2.acceptance.mts (2 native results)
+Extended passed: tests/echo-http2.acceptance.mts 486 ms
+PASS tests/schema-editor-tsserver.acceptance.mjs (47 native results)
+Extended passed: tests/schema-editor-tsserver.acceptance.mjs 20801 ms
+PASS .test-dist/development-actions.test.cjs (1 native results)
+PASS .test-dist/event-diagnostic-policy.test.cjs (5 native results)
+PASS .test-dist/part-event-information.test.cjs (3 native results)
+PASS .test-dist/scratchpads.test.cjs (1 native results)
+PASS .test-dist/settings.test.cjs (31 native results)
+PASS .test-dist/static-event-cache.test.cjs (1 native results)
+PASS .test-dist/status-ui.test.cjs (12 native results)
+PASS .test-dist/structural-editing.test.cjs (121 native results)
+PASS .test-dist/workspace-diagnostics.test.cjs (1 native results)
+Extended passed: editor Node source 8218 ms
+PASS .test-dist/local-host-extension.local-host.test.cjs (1 native results)
+PASS .test-dist/local-host-process.local-host.test.cjs (8 native results)
+Extended passed: editor local host 40833 ms
+Extended verification passed
+
+packed
+PASS tests/hosted-bootstrap.packed.test.mts (2 native results)
+PASS tests/hson-schema-compiler-project.packed.test.mts (28 native results)
+PASS tests/hson-schema-public-declarations.packed.test.mjs (10 native results)
+PASS tests/livehost-action-declarations.packed.test.mts (1 native results)
+PASS tests/public-entrypoint-surface.packed.test.mts (17 native results)
+PASS tests/vscode-schema-tooling.packed.test.mts (1 native results)
+
+packed-full
+FAILED tests/hson-schema-packaged-types.packed-full.test.mts {
+FAILED tests/livehost-ordinary-delivery.packed-full.test.mjs {
+
+baseline-bundle
+{"livemapNamespaceBundles":{"empty":{"raw":938794,"gzip":284309},"data":{"raw":938818,"gzip":284322},"echo":{"raw":292387,"gzip":86589},"locus":{"raw":1168177,"gzip":353500}}}
+PASS tests/production-dependency-boundary.editor-dist.test.mts (13 native results)
+
+baseline-ssr-22.20
+SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":163.734375,"maxRssMiB":181.640625,"finalHeapMiB":34.55255126953125},"moderate":{"encodedBytes":6290754,"baselineRssMiB":164.953125,"maxRssMiB":223.625,"finalHeapMiB":61.55729675292969},"constrained":{"encodedBytes":12582410,"baselineRssMiB":173.453125,"maxRssMiB":301.921875,"finalHeapMiB":98.8506851196289},"large":{"encodedBytes":27262974,"baselineRssMiB":179.140625,"maxRssMiB":443.09375,"finalHeapMiB":183.540283203125}}
+SSR bootstrap near-limit memory acceptance passed: {"encodedBytes":62915858,"baselineRssMiB":208.5625,"maxRssMiB":664.828125,"finalHeapMiB":339.37364959716797}
+PASS tests/ssr-bootstrap-codec-memory.test.mts (1 native results)
+PASS tests/ssr-bootstrap-codec-memory-near-limit.full.test.mts (1 native results)
+
+baseline-ssr-22.12
+SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":160.4375,"maxRssMiB":175.15625,"finalHeapMiB":34.44141387939453},"moderate":{"encodedBytes":6290754,"baselineRssMiB":163.53125,"maxRssMiB":225.203125,"finalHeapMiB":61.454071044921875},"constrained":{"encodedBytes":12582410,"baselineRssMiB":168.6875,"maxRssMiB":280.75,"finalHeapMiB":98.73126983642578},"large":{"encodedBytes":27262974,"baselineRssMiB":179.90625,"maxRssMiB":426.25,"finalHeapMiB":183.41905212402344}}
+SSR bootstrap near-limit memory acceptance passed: {"encodedBytes":62915858,"baselineRssMiB":205.453125,"maxRssMiB":660.65625,"finalHeapMiB":339.32289123535156}
+INCOMPLETE tests/ssr-bootstrap-codec-memory.test.mts {
+INCOMPLETE tests/ssr-bootstrap-codec-memory-near-limit.full.test.mts {
+
+candidate-bundle
+{"livemapNamespaceBundles":{"empty":{"raw":938817,"gzip":284319},"data":{"raw":938841,"gzip":284331},"echo":{"raw":292387,"gzip":86590},"locus":{"raw":1168200,"gzip":353501}}}
+PASS tests/production-dependency-boundary.editor-dist.test.mts (13 native results)
+
+candidate-ssr-22.20
+SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":162.203125,"maxRssMiB":178.84375,"finalHeapMiB":34.55724334716797},"moderate":{"encodedBytes":6290754,"baselineRssMiB":167.984375,"maxRssMiB":229.015625,"finalHeapMiB":61.56632995605469},"constrained":{"encodedBytes":12582410,"baselineRssMiB":171.984375,"maxRssMiB":278.34375,"finalHeapMiB":98.7957992553711},"large":{"encodedBytes":27262974,"baselineRssMiB":179.734375,"maxRssMiB":434.265625,"finalHeapMiB":183.5291290283203}}
+SSR bootstrap near-limit memory acceptance passed: {"encodedBytes":62915858,"baselineRssMiB":220.375,"maxRssMiB":673.40625,"finalHeapMiB":339.3369903564453}
+PASS tests/ssr-bootstrap-codec-memory.test.mts (1 native results)
+PASS tests/ssr-bootstrap-codec-memory-near-limit.full.test.mts (1 native results)
+
+candidate-ssr-22.12
+SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":160.1875,"maxRssMiB":176.4375,"finalHeapMiB":34.43891906738281},"moderate":{"encodedBytes":6290754,"baselineRssMiB":164.875,"maxRssMiB":225.328125,"finalHeapMiB":61.461036682128906},"constrained":{"encodedBytes":12582410,"baselineRssMiB":166.84375,"maxRssMiB":273.578125,"finalHeapMiB":98.73343658447266},"large":{"encodedBytes":27262974,"baselineRssMiB":179.625,"maxRssMiB":448.0625,"finalHeapMiB":183.4237823486328}}
+SSR bootstrap near-limit memory acceptance passed: {"encodedBytes":62915858,"baselineRssMiB":214.984375,"maxRssMiB":631.625,"finalHeapMiB":339.3266143798828}
+INCOMPLETE tests/ssr-bootstrap-codec-memory.test.mts {
+INCOMPLETE tests/ssr-bootstrap-codec-memory-near-limit.full.test.mts {
+
+differential
+PASS tests/closed-document-accounting.dist.test.mjs (5 native results)
+
+canonical
+PASS tests/livemap-complete-iterator.test.mts (37 native results)
+PASS tests/livemap-receiving-data.test.mts (15 native results)
+PASS tests/rc02-g2-associations.dist.test.mjs (2 native results)
+
+Resource comparison
+baseline Locus raw 1168177 default gzip 353500
+baseline Node 22.20.0 moderate 58.67 MiB peak RSS growth
+baseline Node 22.12.0 moderate 61.67 MiB peak RSS growth
+candidate Locus raw 1168200 default gzip 353501
+candidate Node 22.20.0 moderate 61.03 MiB peak RSS growth
+candidate Node 22.12.0 moderate 60.45 MiB peak RSS growth
+2026-12-22T22:49:58Z start
+matched baseline bundle exit 0
+baseline packed-full exit 1
+baseline floor TAP exit 0
+candidate floor TAP exit 0
+2026-12-22T22:50:43Z done
+/private/tmp/hson-eco02.eN1z1ryH/baseline-ssr-22.12-tap.log:# SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":160.21875,"maxRssMiB":174.109375,"finalHeapMiB":34.43260955810547},"moderate":{"encodedBytes":6290754,"baselineRssMiB":165.234375,"maxRssMiB":223.046875,"finalHeapMiB":61.44873809814453},"constrained":{"encodedBytes":12582410,"baselineRssMiB":169.71875,"maxRssMiB":297.8125,"finalHeapMiB":98.66682434082031},"large":{"encodedBytes":27262974,"baselineRssMiB":176.796875,"maxRssMiB":424.515625,"finalHeapMiB":183.41883850097656}}
+/private/tmp/hson-eco02.eN1z1ryH/baseline-ssr-22.12-tap.log:# pass 2
+/private/tmp/hson-eco02.eN1z1ryH/baseline-ssr-22.12-tap.log:# fail 0
+/private/tmp/hson-eco02.eN1z1ryH/candidate-ssr-22.12-tap.log:# SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":158.90625,"maxRssMiB":177.34375,"finalHeapMiB":34.43553924560547},"moderate":{"encodedBytes":6290754,"baselineRssMiB":164.890625,"maxRssMiB":228.140625,"finalHeapMiB":61.459617614746094},"constrained":{"encodedBytes":12582410,"baselineRssMiB":170.578125,"maxRssMiB":298.125,"finalHeapMiB":98.72842407226562},"large":{"encodedBytes":27262974,"baselineRssMiB":176.953125,"maxRssMiB":406.828125,"finalHeapMiB":183.41503143310547}}
+/private/tmp/hson-eco02.eN1z1ryH/candidate-ssr-22.12-tap.log:# pass 2
+/private/tmp/hson-eco02.eN1z1ryH/candidate-ssr-22.12-tap.log:# fail 0
+/private/tmp/hson-eco02.eN1z1ryH/baseline-packed-full.log:FAILED tests/hson-schema-packaged-types.packed-full.test.mts {
+/private/tmp/hson-eco02.eN1z1ryH/baseline-packed-full.log:FAILED tests/livehost-ordinary-delivery.packed-full.test.mjs {
+490b8332f0a867b6bc53568d633cb3fd5bf1b7b339e178036224ac12f3c22ff2  /private/tmp/hson-eco02.eN1z1ryH/baseline/tmp/validation-artifacts/hson-live.tgz
+ae4dcd6dd0032bc4f31ede957ec2257c2b3dfe1c480a31537682fb87b52cb68b  /private/tmp/hson-eco02.eN1z1ryH/candidate/tmp/validation-artifacts/hson-live.tgz

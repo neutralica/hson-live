@@ -1,0 +1,15 @@
+{
+  "authored": [
+    "Extra argument for CHECK at offset 33.",
+    "Invalid argument sample for CHECK at offset 14.",
+    "Missing argument second for CHECK at offset 24.",
+    "The OR fallback does not satisfy the return type of CHECK.",
+    "input resolution"
+  ],
+  "wire": [
+    "Extra argument for CHECK.",
+    "Invalid argument sample for CHECK.",
+    "Missing required argument second for CHECK.",
+    "Invalid argument second for CHECK."
+  ]
+}

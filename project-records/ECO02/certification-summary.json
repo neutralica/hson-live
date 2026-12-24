@@ -1,0 +1,100 @@
+{
+  "commit": "f4b664ec45cd62ac7a9db1b269688ce32b22c804",
+  "tree": "cbfe670ccf55318dae77fc5ea6dea3988e55d57c",
+  "run": "attempt-G32xiR",
+  "status": "passed",
+  "checked": true,
+  "checkoutRemoved": true,
+  "groups": [
+    {
+      "name": "prepare",
+      "results": [
+        {
+          "name": "root locked install",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "editor locked install",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "root build",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "editor and plugin typecheck",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "editor and plugin build",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "adapter fixture build",
+          "status": "passed",
+          "cleaned": true
+        }
+      ]
+    },
+    {
+      "name": "public",
+      "results": [
+        {
+          "name": "construction-and-interchange",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "downstream-types",
+          "status": "passed",
+          "cleaned": true
+        }
+      ]
+    },
+    {
+      "name": "state",
+      "results": [
+        {
+          "name": "authority-and-recovery",
+          "status": "passed",
+          "cleaned": true
+        }
+      ]
+    },
+    {
+      "name": "web",
+      "results": [
+        {
+          "name": "native-livehost",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "window-and-worker",
+          "status": "passed",
+          "cleaned": true
+        }
+      ]
+    },
+    {
+      "name": "editor",
+      "results": [
+        {
+          "name": "stock-tsserver",
+          "status": "passed",
+          "cleaned": true
+        },
+        {
+          "name": "restricted-adapter",
+          "status": "passed",
+          "cleaned": true
+        }
+      ]
+    }
+  ]
+}

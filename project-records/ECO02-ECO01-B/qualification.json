@@ -1,0 +1,319 @@
+{
+  "combined": "5f89a4db318950a33d387823cae662ba15e59797",
+  "tree": "278eb002c3248975fddac993c158e37c0a9ba0e3",
+  "guard": {
+    "from": "f4b664ec45cd62ac7a9db1b269688ce32b22c804",
+    "main": "5f89a4db318950a33d387823cae662ba15e59797",
+    "tree": "278eb002c3248975fddac993c158e37c0a9ba0e3",
+    "receipt": "attempt-gdJZGx",
+    "changedFiles": 20,
+    "ledger": "8ede13799fbb9070e988b5c198f40c6a9d9e7a5f",
+    "checkoutClean": true,
+    "foregroundPreserved": true,
+    "remotesPreserved": true
+  },
+  "exactScope": "hson-integration-v1",
+  "exactReceipt": "attempt-gdJZGx",
+  "postIntegrationEligibility": "passed",
+  "reviewCorrespondence": {
+    "completeFileModesAndBlobs": 2183,
+    "eco02Paths": 5,
+    "eco01bPaths": 20,
+    "originalPatchesByteIdentical": true
+  },
+  "accounting": {
+    "passed": 6,
+    "presentationBoundary": [
+      {
+        "scoped": false,
+        "structured": false,
+        "forward": [
+          3,
+          0
+        ],
+        "fallback": [
+          3,
+          0
+        ]
+      },
+      {
+        "scoped": false,
+        "structured": true,
+        "forward": [
+          1,
+          1
+        ],
+        "fallback": [
+          1,
+          1
+        ]
+      },
+      {
+        "scoped": true,
+        "structured": false,
+        "forward": [
+          3,
+          0
+        ],
+        "fallback": [
+          3,
+          0
+        ]
+      },
+      {
+        "scoped": true,
+        "structured": true,
+        "forward": [
+          1,
+          1
+        ],
+        "fallback": [
+          1,
+          1
+        ]
+      }
+    ]
+  },
+  "browser": {
+    "eco02Passed": 28,
+    "combinedPassed": 28,
+    "extendedStages": [
+      "build",
+      "build:editor",
+      "build:editor-tests",
+      "check:entrypoints",
+      "library representation, identity, authority and compiler watch",
+      "scripts/run-browser-realization-parser-closure.mjs",
+      "scripts/run-livemap-occurrence-data-browser.mjs",
+      "scripts/run-document-css-reconciliation-browser.mjs",
+      "scripts/run-livetree-form-properties-browser.mjs",
+      "scripts/run-hosted-continuation-browser.mjs",
+      "scripts/run-queries-deck-browser.mjs",
+      "tests/browser-local-hosted-release.dist.test.mjs",
+      "tests/bl06-authored-writing.dist.test.mjs",
+      "tests/bl07-maintained-execution.dist.test.mjs",
+      "tests/bl08-part-results.dist.test.mjs",
+      "tests/bl-part-standing.dist.test.mjs",
+      "tests/ordinary-part-execution.dist.test.mjs",
+      "tests/bl-visitor-regions.dist.test.mjs",
+      "scripts/run-native-placement-browser.mjs",
+      "tests/echo-http-completion.acceptance.mts",
+      "tests/echo-http2.acceptance.mts",
+      "tests/schema-editor-tsserver.acceptance.mjs",
+      "editor Node source",
+      "editor local host"
+    ]
+  },
+  "ssr": {
+    "eco02": {
+      "22.20.0": {
+        "codec": {
+          "small": {
+            "encodedBytes": 1571962,
+            "baselineRssMiB": 159.21875,
+            "maxRssMiB": 173.640625,
+            "finalHeapMiB": 34.55146789550781
+          },
+          "moderate": {
+            "encodedBytes": 6290754,
+            "baselineRssMiB": 165.734375,
+            "maxRssMiB": 223.796875,
+            "finalHeapMiB": 61.573524475097656
+          },
+          "constrained": {
+            "encodedBytes": 12582410,
+            "baselineRssMiB": 169.859375,
+            "maxRssMiB": 298.9375,
+            "finalHeapMiB": 98.84807586669922
+          },
+          "large": {
+            "encodedBytes": 27262974,
+            "baselineRssMiB": 184.65625,
+            "maxRssMiB": 448.0625,
+            "finalHeapMiB": 183.54052734375
+          }
+        },
+        "nearLimit": {
+          "encodedBytes": 62915858,
+          "baselineRssMiB": 208.234375,
+          "maxRssMiB": 663.296875,
+          "finalHeapMiB": 339.38404083251953
+        },
+        "moderateRssIncreaseMiB": 58.0625
+      },
+      "22.12.0": {
+        "codec": {
+          "small": {
+            "encodedBytes": 1571962,
+            "baselineRssMiB": 156.09375,
+            "maxRssMiB": 168.28125,
+            "finalHeapMiB": 34.44300842285156
+          },
+          "moderate": {
+            "encodedBytes": 6290754,
+            "baselineRssMiB": 162.109375,
+            "maxRssMiB": 220.828125,
+            "finalHeapMiB": 61.458839416503906
+          },
+          "constrained": {
+            "encodedBytes": 12582410,
+            "baselineRssMiB": 169,
+            "maxRssMiB": 273.84375,
+            "finalHeapMiB": 98.7402572631836
+          },
+          "large": {
+            "encodedBytes": 27262974,
+            "baselineRssMiB": 175.5,
+            "maxRssMiB": 424.3125,
+            "finalHeapMiB": 183.42810821533203
+          }
+        },
+        "nearLimit": {
+          "encodedBytes": 62915858,
+          "baselineRssMiB": 217.015625,
+          "maxRssMiB": 631.890625,
+          "finalHeapMiB": 339.25267028808594
+        },
+        "moderateRssIncreaseMiB": 58.71875
+      }
+    },
+    "combined": {
+      "22.20.0": {
+        "codec": {
+          "small": {
+            "encodedBytes": 1571962,
+            "baselineRssMiB": 161.71875,
+            "maxRssMiB": 176.875,
+            "finalHeapMiB": 34.56568145751953
+          },
+          "moderate": {
+            "encodedBytes": 6290754,
+            "baselineRssMiB": 166.8125,
+            "maxRssMiB": 236.125,
+            "finalHeapMiB": 61.58795166015625
+          },
+          "constrained": {
+            "encodedBytes": 12582410,
+            "baselineRssMiB": 171.046875,
+            "maxRssMiB": 302.546875,
+            "finalHeapMiB": 98.88654327392578
+          },
+          "large": {
+            "encodedBytes": 27262974,
+            "baselineRssMiB": 181.65625,
+            "maxRssMiB": 437.90625,
+            "finalHeapMiB": 183.55095672607422
+          }
+        },
+        "nearLimit": {
+          "encodedBytes": 62915858,
+          "baselineRssMiB": 211.109375,
+          "maxRssMiB": 660.515625,
+          "finalHeapMiB": 339.3587341308594
+        },
+        "moderateRssIncreaseMiB": 69.3125
+      },
+      "22.12.0": {
+        "codec": {
+          "small": {
+            "encodedBytes": 1571962,
+            "baselineRssMiB": 160.21875,
+            "maxRssMiB": 174.015625,
+            "finalHeapMiB": 34.445823669433594
+          },
+          "moderate": {
+            "encodedBytes": 6290754,
+            "baselineRssMiB": 163.140625,
+            "maxRssMiB": 232.765625,
+            "finalHeapMiB": 61.471290588378906
+          },
+          "constrained": {
+            "encodedBytes": 12582410,
+            "baselineRssMiB": 170.015625,
+            "maxRssMiB": 300.5,
+            "finalHeapMiB": 98.77412414550781
+          },
+          "large": {
+            "encodedBytes": 27262974,
+            "baselineRssMiB": 177.25,
+            "maxRssMiB": 416.859375,
+            "finalHeapMiB": 183.4313735961914
+          }
+        },
+        "nearLimit": {
+          "encodedBytes": 62915858,
+          "baselineRssMiB": 207.5,
+          "maxRssMiB": 622.953125,
+          "finalHeapMiB": 339.33522033691406
+        },
+        "moderateRssIncreaseMiB": 69.625
+      }
+    }
+  },
+  "locus": {
+    "esbuild": "0.25.9",
+    "results": {
+      "eco02": {
+        "raw": 1168200,
+        "gzip": 353501
+      },
+      "combined": {
+        "raw": 1168200,
+        "gzip": 353501
+      }
+    }
+  },
+  "packed": [
+    "PASS tests/hosted-bootstrap.packed.test.mts (2 native results)",
+    "PASS tests/hson-schema-compiler-project.packed.test.mts (28 native results)",
+    "PASS tests/hson-schema-public-declarations.packed.test.mjs (10 native results)",
+    "PASS tests/livehost-action-declarations.packed.test.mts (1 native results)",
+    "PASS tests/public-entrypoint-surface.packed.test.mts (17 native results)",
+    "PASS tests/vscode-schema-tooling.packed.test.mts (1 native results)"
+  ],
+  "packedFullOutstanding": {
+    "baseline": {
+      "failures": [
+        "FAILED tests/hson-schema-packaged-types.packed-full.test.mts",
+        "FAILED tests/livehost-ordinary-delivery.packed-full.test.mjs"
+      ],
+      "diagnostics": [
+        "Retired authored Schema operation exact. at the MissingExact diagnostic",
+        "An Event accepts one primary executable application."
+      ]
+    },
+    "combined": {
+      "failures": [
+        "FAILED tests/hson-schema-packaged-types.packed-full.test.mts",
+        "FAILED tests/livehost-ordinary-delivery.packed-full.test.mjs"
+      ],
+      "diagnostics": [
+        "Retired authored Schema operation exact. at the MissingExact diagnostic",
+        "An Event accepts one primary executable application."
+      ]
+    }
+  },
+  "npm": {
+    "sha256": "2be93201bdc4638c42cb5fe25c85ccdbb17c29f436bf1bfd7e11f72f90561368",
+    "bytes": 4855220,
+    "files": 3502,
+    "officialInstalled": "passed",
+    "configuredAccountingAndGraphicsTests": 16,
+    "consumersRemoved": true
+  },
+  "vsix": {
+    "sha256": "ee0eae55f20dbfe9bbd5c739240d3e95474d906be58da4b65a1d3779d6875b31",
+    "version": "0.1.6",
+    "archiveFiles": 124,
+    "cleanSourceCommit": "5f89a4db318950a33d387823cae662ba15e59797",
+    "inspect": "passed",
+    "installed": "passed",
+    "workbenchVersion": "1.148.0",
+    "workbenchCommit": "661626d0e72f97806550790a98fb87116c9db825",
+    "profiles": [
+      "trusted",
+      "restricted"
+    ],
+    "profilesRemoved": true
+  }
+}

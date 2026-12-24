@@ -1,0 +1,2230 @@
+{
+  "baseline": {
+    "many-readers": {
+      "report": [
+        {
+          "episode": "prime",
+          "changed": true,
+          "elapsed": 18.684167000000002,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 13.72199999999998
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 11.50566599999999
+              },
+              "project_bounded_data_path": {
+                "calls": 193,
+                "ms": 10.575998999999427
+              },
+              "maintained_data_path_node": {
+                "calls": 193,
+                "ms": 0.31450000000066325
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.08125000000001137
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.020624999999995453
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 2.701416999999992
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 1.91783300000003
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 193,
+              "projectedCanonicalNode": 37154
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            1,
+            127
+          ]
+        },
+        {
+          "episode": "independent",
+          "changed": true,
+          "elapsed": 12.336415999999986,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 11.499291000000028
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 9.732332999999983
+              },
+              "project_bounded_data_path": {
+                "calls": 193,
+                "ms": 9.000447999999949
+              },
+              "maintained_data_path_node": {
+                "calls": 193,
+                "ms": 0.3362050000001773
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.11608400000000074
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.007875000000012733
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.776457999999991
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.7016249999999786
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 193,
+              "projectedCanonicalNode": 37154
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            1,
+            127
+          ]
+        },
+        {
+          "episode": "selective",
+          "changed": true,
+          "elapsed": 12.292541999999969,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 11.648666999999989
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 10.44070800000003
+              },
+              "project_bounded_data_path": {
+                "calls": 193,
+                "ms": 9.76957399999975
+              },
+              "maintained_data_path_node": {
+                "calls": 193,
+                "ms": 0.2904650000004949
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.08920799999998508
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.005750000000034561
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.5897090000000276
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.5412919999999986
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 193,
+              "projectedCanonicalNode": 37154
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            127
+          ]
+        },
+        {
+          "episode": "same",
+          "changed": false,
+          "elapsed": 12.818708000000015,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 11.900374999999997
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 10.671125000000018
+              },
+              "project_bounded_data_path": {
+                "calls": 193,
+                "ms": 9.995793999999819
+              },
+              "maintained_data_path_node": {
+                "calls": 193,
+                "ms": 0.31753300000008267
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.09287499999999227
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.007833999999945718
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.8328750000000014
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.8212499999999636
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 193,
+              "projectedCanonicalNode": 37154
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            127
+          ]
+        },
+        {
+          "episode": "whole-dependent",
+          "changed": true,
+          "elapsed": 35.21187500000002,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 34.58004200000005
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 33.328374999999994
+              },
+              "project_bounded_data_path": {
+                "calls": 193,
+                "ms": 11.121872999999937
+              },
+              "maintained_data_path_node": {
+                "calls": 193,
+                "ms": 0.4384159999999042
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.11212499999999181
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.006917000000044027
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.47950000000003
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.395040999999992
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 193,
+              "projectedCanonicalNode": 37154
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            901
+          ]
+        }
+      ],
+      "events": [
+        {
+          "rev": 1,
+          "current": [
+            1,
+            127
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 2,
+          "current": [
+            1,
+            127
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 3,
+          "current": [
+            2,
+            127
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 4,
+          "current": [
+            2,
+            901
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        }
+      ]
+    },
+    "deep-nesting": {
+      "report": [
+        {
+          "episode": "prime",
+          "changed": true,
+          "elapsed": 0.8100839999999607,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.399249999999995
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.1282080000000292
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.02833299999991823
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.006290999999976066
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.029957999999965068
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.004333999999971638
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.34395799999998644
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.23887500000000728
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 3,
+              "projectedCanonicalNode": 58
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            0
+          ]
+        },
+        {
+          "episode": "sibling",
+          "changed": true,
+          "elapsed": 0.948415999999952,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.32729100000000244
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.06570899999996982
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.027375000000006366
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.006248999999968419
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.0272499999999809
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0038329999999859865
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.5412499999999909
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.5069159999999897
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 3,
+              "projectedCanonicalNode": 58
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            4
+          ]
+        },
+        {
+          "episode": "unchanged-whole",
+          "changed": true,
+          "elapsed": 0.7994170000000054,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.25020799999998644
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.03787499999998545
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.028540000000020882
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.006166999999948075
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.02733299999999872
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0034999999999740794
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.5181670000000054
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.417665999999997
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 3,
+              "projectedCanonicalNode": 58
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            4
+          ]
+        },
+        {
+          "episode": "required-missing",
+          "error": "Error: Query calc/leaf could not resolve its required source or path.",
+          "elapsed": 0.7144999999999868,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.5596669999999904
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.10800000000000409
+              },
+              "project_bounded_data_path": {
+                "calls": 1,
+                "ms": 0.01579199999997627
+              },
+              "maintained_data_path_node": {
+                "calls": 1,
+                "ms": 0.015000000000043201
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 1
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            4
+          ]
+        }
+      ],
+      "events": [
+        {
+          "rev": 1,
+          "current": [
+            2,
+            0
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 2,
+          "current": [
+            2,
+            4
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 3,
+          "current": [
+            2,
+            4
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        }
+      ]
+    },
+    "independent-regions": {
+      "report": [
+        {
+          "episode": "right",
+          "changed": true,
+          "elapsed": 9.480332999999973,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 8.119166000000007
+              },
+              "evaluate_maintained_values": {
+                "calls": 2,
+                "ms": 0.0034999999999740794
+              },
+              "prepare_maintained_region": {
+                "calls": 2,
+                "ms": 3.206292000000019
+              },
+              "expand_document_composition": {
+                "calls": 3,
+                "ms": 3.418542000000059
+              },
+              "parse_authored_document_library": {
+                "calls": 3,
+                "ms": 1.6144159999999488
+              },
+              "substitute_part_parameters": {
+                "calls": 3,
+                "ms": 0.474249000000043
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.05033199999996896
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.00837500000000091
+              },
+              "clone_hson_graph_without_quids": {
+                "calls": 22,
+                "ms": 0.05891900000000305
+              },
+              "region_companions": {
+                "calls": 3,
+                "ms": 0.018833000000029188
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 5,
+                "ms": 0.29000000000002046
+              },
+              "attach_maintained_document_text": {
+                "calls": 1,
+                "ms": 0.0005830000000059954
+              },
+              "encode_document_scoped_quads": {
+                "calls": 5,
+                "ms": 0.5305000000000177
+              },
+              "decode_document_scoped_quads": {
+                "calls": 6,
+                "ms": 0.43883299999998826
+              },
+              "seal_livemap_graph": {
+                "calls": 1,
+                "ms": 0.008791999999971267
+              },
+              "materialize_document_scoped_record": {
+                "calls": 1,
+                "ms": 0.20187500000002956
+              },
+              "register_livemap_document_identity_at_path": {
+                "calls": 2,
+                "ms": 0.015333000000055108
+              },
+              "attach_maintained_document_regions": {
+                "calls": 1,
+                "ms": 0.6464170000000422
+              },
+              "validate_hson_schema_graph": {
+                "calls": 2,
+                "ms": 0.0326670000000604
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.00516600000003109
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 1.214207999999985
+              }
+            },
+            "counts": {
+              "resolve_document_path": 71,
+              "projectedCanonicalNode": 18,
+              "resolve_part_reference": 9,
+              "copiedOverlayEntries": 5
+            },
+            "references": {
+              "[\"model\",null,[\"one\"]]": 1,
+              "[\"model\",null,[\"two\"]]": 2
+            },
+            "compositions": [
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              }
+            ],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"red\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            true,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "episode": "left",
+          "changed": true,
+          "elapsed": 5.196458000000007,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 4.692333000000019
+              },
+              "evaluate_maintained_values": {
+                "calls": 2,
+                "ms": 0.0016249999999331521
+              },
+              "prepare_maintained_region": {
+                "calls": 2,
+                "ms": 1.4200009999999565
+              },
+              "expand_document_composition": {
+                "calls": 3,
+                "ms": 2.0268740000000207
+              },
+              "parse_authored_document_library": {
+                "calls": 3,
+                "ms": 0.5032079999999723
+              },
+              "substitute_part_parameters": {
+                "calls": 3,
+                "ms": 0.333582999999976
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.031165999999984706
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.0053759999999556385
+              },
+              "clone_hson_graph_without_quids": {
+                "calls": 22,
+                "ms": 0.04512399999993022
+              },
+              "region_companions": {
+                "calls": 3,
+                "ms": 0.01762599999995018
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 5,
+                "ms": 0.12783400000006395
+              },
+              "encode_document_scoped_quads": {
+                "calls": 5,
+                "ms": 0.28308299999997644
+              },
+              "decode_document_scoped_quads": {
+                "calls": 6,
+                "ms": 0.24212600000004159
+              },
+              "seal_livemap_graph": {
+                "calls": 1,
+                "ms": 0.007000000000005002
+              },
+              "materialize_document_scoped_record": {
+                "calls": 1,
+                "ms": 0.18099999999998317
+              },
+              "register_livemap_document_identity_at_path": {
+                "calls": 2,
+                "ms": 0.017959000000018932
+              },
+              "attach_maintained_document_regions": {
+                "calls": 1,
+                "ms": 1.7067080000000487
+              },
+              "attach_maintained_document_text": {
+                "calls": 1,
+                "ms": 0.0003749999999627107
+              },
+              "validate_hson_schema_graph": {
+                "calls": 2,
+                "ms": 0.024084000000016204
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.008542000000034022
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.4580829999999878
+              }
+            },
+            "counts": {
+              "resolve_document_path": 70,
+              "projectedCanonicalNode": 18,
+              "resolve_part_reference": 9,
+              "copiedOverlayEntries": 5
+            },
+            "references": {
+              "[\"model\",null,[\"one\"]]": 2,
+              "[\"model\",null,[\"two\"]]": 1
+            },
+            "compositions": [
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              }
+            ],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "episode": "spare",
+          "changed": true,
+          "elapsed": 2.23275000000001,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 1.2407079999999837
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.0006670000000212895
+              },
+              "prepare_maintained_region": {
+                "calls": 2,
+                "ms": 1.0050010000000498
+              },
+              "expand_document_composition": {
+                "calls": 2,
+                "ms": 0.9667499999999905
+              },
+              "parse_authored_document_library": {
+                "calls": 2,
+                "ms": 0.22783400000002985
+              },
+              "substitute_part_parameters": {
+                "calls": 2,
+                "ms": 0.18166700000000446
+              },
+              "project_bounded_data_path": {
+                "calls": 2,
+                "ms": 0.014750999999989745
+              },
+              "maintained_data_path_node": {
+                "calls": 2,
+                "ms": 0.0026249999999095053
+              },
+              "clone_hson_graph_without_quids": {
+                "calls": 14,
+                "ms": 0.022250999999982923
+              },
+              "region_companions": {
+                "calls": 2,
+                "ms": 0.009415999999987434
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 3,
+                "ms": 0.6015000000000441
+              },
+              "attach_maintained_document_text": {
+                "calls": 2,
+                "ms": 0.0006250000000136424
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.014166999999986274
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.00304199999999355
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.9581249999999955
+              }
+            },
+            "counts": {
+              "resolve_document_path": 14,
+              "projectedCanonicalNode": 12,
+              "resolve_part_reference": 6
+            },
+            "references": {
+              "[\"model\",null,[\"two\"]]": 1,
+              "[\"model\",null,[\"one\"]]": 1
+            },
+            "compositions": [
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              }
+            ],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "episode": "unchanged",
+          "changed": false,
+          "elapsed": 1.4907499999999914,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 1.379665999999986
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.0007089999999720931
+              },
+              "prepare_maintained_region": {
+                "calls": 2,
+                "ms": 1.2082080000000133
+              },
+              "expand_document_composition": {
+                "calls": 2,
+                "ms": 1.1680829999999673
+              },
+              "parse_authored_document_library": {
+                "calls": 2,
+                "ms": 0.2560839999999871
+              },
+              "substitute_part_parameters": {
+                "calls": 2,
+                "ms": 0.29924999999997226
+              },
+              "project_bounded_data_path": {
+                "calls": 2,
+                "ms": 0.017125000000021373
+              },
+              "maintained_data_path_node": {
+                "calls": 2,
+                "ms": 0.0031670000000190157
+              },
+              "clone_hson_graph_without_quids": {
+                "calls": 14,
+                "ms": 0.02462400000007392
+              },
+              "region_companions": {
+                "calls": 2,
+                "ms": 0.010417000000018106
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 3,
+                "ms": 0.046499999999980446
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.01474999999999227
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0011669999999526226
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.038207999999997355
+              }
+            },
+            "counts": {
+              "resolve_document_path": 4,
+              "projectedCanonicalNode": 12,
+              "resolve_part_reference": 6
+            },
+            "references": {
+              "[\"model\",null,[\"two\"]]": 1,
+              "[\"model\",null,[\"one\"]]": 1
+            },
+            "compositions": [
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              }
+            ],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "events": [
+        {
+          "rev": 1,
+          "current": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"red\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            true,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ],
+          "operations": [
+            [
+              "model",
+              "set"
+            ],
+            [
+              "page",
+              "replace-content"
+            ],
+            [
+              "page",
+              "replace"
+            ]
+          ]
+        },
+        {
+          "rev": 2,
+          "current": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ],
+          "operations": [
+            [
+              "model",
+              "set"
+            ],
+            [
+              "page",
+              "replace-content"
+            ],
+            [
+              "page",
+              "replace"
+            ]
+          ]
+        },
+        {
+          "rev": 3,
+          "current": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ],
+          "operations": [
+            [
+              "model",
+              "set"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "candidate": {
+    "many-readers": {
+      "report": [
+        {
+          "episode": "prime",
+          "changed": true,
+          "elapsed": 15.62141699999998,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 10.988957999999997
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 9.049000000000007
+              },
+              "project_bounded_data_path": {
+                "calls": 193,
+                "ms": 8.156590000000136
+              },
+              "maintained_data_path_node": {
+                "calls": 193,
+                "ms": 0.2897049999998842
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.07262499999998795
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.012499999999988631
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 2.438749999999999
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 1.8185419999999795
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 193,
+              "projectedCanonicalNode": 37154
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            1,
+            127
+          ]
+        },
+        {
+          "episode": "independent",
+          "changed": true,
+          "elapsed": 1.9482920000000092,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 1.1362080000000105
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.07337499999999864
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.005290999999999713
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.7703329999999937
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.6610000000000014
+              }
+            },
+            "counts": {},
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            1,
+            127
+          ]
+        },
+        {
+          "episode": "selective",
+          "changed": true,
+          "elapsed": 1.7235839999999882,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 1.260249999999985
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.2832089999999994
+              },
+              "project_bounded_data_path": {
+                "calls": 1,
+                "ms": 0.007834000000002561
+              },
+              "maintained_data_path_node": {
+                "calls": 1,
+                "ms": 0.006165999999979022
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.07041599999999448
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.004416999999989457
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.4349170000000129
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.39554200000000606
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 1,
+              "projectedCanonicalNode": 2
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            127
+          ]
+        },
+        {
+          "episode": "same",
+          "changed": false,
+          "elapsed": 1.5574170000000152,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.8734579999999994
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.08133300000000077
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0036669999999787706
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.6439579999999978
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.6399590000000046
+              }
+            },
+            "counts": {},
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            127
+          ]
+        },
+        {
+          "episode": "whole-dependent",
+          "changed": true,
+          "elapsed": 22.24279200000001,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 21.694416999999987
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 20.722417000000007
+              },
+              "project_bounded_data_path": {
+                "calls": 192,
+                "ms": 7.5919959999998525
+              },
+              "maintained_data_path_node": {
+                "calls": 192,
+                "ms": 0.29121199999985947
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.07637500000001296
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0060840000000155214
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.4669590000000028
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.39279200000001424
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 192,
+              "projectedCanonicalNode": 37152
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            901
+          ]
+        }
+      ],
+      "events": [
+        {
+          "rev": 1,
+          "current": [
+            1,
+            127
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 2,
+          "current": [
+            1,
+            127
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 3,
+          "current": [
+            2,
+            127
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 4,
+          "current": [
+            2,
+            901
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        }
+      ]
+    },
+    "deep-nesting": {
+      "report": [
+        {
+          "episode": "prime",
+          "changed": true,
+          "elapsed": 0.7519169999999917,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.34591599999998834
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.058707999999995764
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.025542000000001508
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.006292000000030384
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.026709000000010974
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0040830000000084965
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.3502080000000092
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.23179199999998445
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 3,
+              "projectedCanonicalNode": 58
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            0
+          ]
+        },
+        {
+          "episode": "sibling",
+          "changed": true,
+          "elapsed": 2.475083000000012,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 1.8365420000000086
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.054040999999983796
+              },
+              "project_bounded_data_path": {
+                "calls": 1,
+                "ms": 0.02008299999999963
+              },
+              "maintained_data_path_node": {
+                "calls": 1,
+                "ms": 0.0008750000000077307
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.022041999999999007
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.003917000000001281
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.6079159999999888
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.5349170000000072
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 1,
+              "projectedCanonicalNode": 55
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            4
+          ]
+        },
+        {
+          "episode": "unchanged-whole",
+          "changed": true,
+          "elapsed": 0.5890419999999779,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.18766699999997627
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.021167000000019698
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0035419999999817264
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.3758330000000001
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.3472910000000127
+              }
+            },
+            "counts": {},
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            4
+          ]
+        },
+        {
+          "episode": "required-missing",
+          "error": "Error: Query calc/leaf could not resolve its required source or path.",
+          "elapsed": 0.5406669999999849,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.32533300000000054
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.0679580000000044
+              },
+              "project_bounded_data_path": {
+                "calls": 1,
+                "ms": 0.006000000000000227
+              },
+              "maintained_data_path_node": {
+                "calls": 1,
+                "ms": 0.005750000000006139
+              }
+            },
+            "counts": {
+              "evaluatedQuery": 1
+            },
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            2,
+            4
+          ]
+        }
+      ],
+      "events": [
+        {
+          "rev": 1,
+          "current": [
+            2,
+            0
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 2,
+          "current": [
+            2,
+            4
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        },
+        {
+          "rev": 3,
+          "current": [
+            2,
+            4
+          ],
+          "operations": [
+            [
+              "source",
+              "set"
+            ]
+          ]
+        }
+      ]
+    },
+    "independent-regions": {
+      "report": [
+        {
+          "episode": "right",
+          "changed": true,
+          "elapsed": 6.36729200000002,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 5.237291999999968
+              },
+              "prepare_maintained_region": {
+                "calls": 2,
+                "ms": 1.4327919999999494
+              },
+              "expand_document_composition": {
+                "calls": 3,
+                "ms": 1.731790999999987
+              },
+              "parse_authored_document_library": {
+                "calls": 3,
+                "ms": 0.3625419999999622
+              },
+              "substitute_part_parameters": {
+                "calls": 3,
+                "ms": 0.3414170000000354
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.06016699999997854
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.004165999999997894
+              },
+              "clone_hson_graph_without_quids": {
+                "calls": 22,
+                "ms": 0.03708399999993617
+              },
+              "region_companions": {
+                "calls": 3,
+                "ms": 0.01183400000002166
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 5,
+                "ms": 0.16829100000001063
+              },
+              "attach_maintained_document_text": {
+                "calls": 1,
+                "ms": 0.0005419999999958236
+              },
+              "encode_document_scoped_quads": {
+                "calls": 5,
+                "ms": 0.3677500000000009
+              },
+              "decode_document_scoped_quads": {
+                "calls": 6,
+                "ms": 0.22033299999998235
+              },
+              "seal_livemap_graph": {
+                "calls": 1,
+                "ms": 0.006292000000030384
+              },
+              "materialize_document_scoped_record": {
+                "calls": 1,
+                "ms": 0.20879200000001674
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.00037500000001955414
+              },
+              "attach_maintained_document_regions": {
+                "calls": 1,
+                "ms": 0.5122499999999945
+              },
+              "validate_hson_schema_graph": {
+                "calls": 2,
+                "ms": 0.01675000000000182
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0060409999999819775
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 1.087415999999962
+              }
+            },
+            "counts": {
+              "resolve_document_path": 71,
+              "projectedCanonicalNode": 18,
+              "resolve_part_reference": 9,
+              "copiedOverlayEntries": 2
+            },
+            "references": {
+              "[\"model\",null,[\"one\"]]": 1,
+              "[\"model\",null,[\"two\"]]": 2
+            },
+            "compositions": [
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              }
+            ],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"red\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            true,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "episode": "left",
+          "changed": true,
+          "elapsed": 3.3092079999999555,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 2.8792910000000234
+              },
+              "prepare_maintained_region": {
+                "calls": 2,
+                "ms": 0.6885000000000332
+              },
+              "expand_document_composition": {
+                "calls": 3,
+                "ms": 1.3837080000000697
+              },
+              "parse_authored_document_library": {
+                "calls": 3,
+                "ms": 0.28983300000010104
+              },
+              "substitute_part_parameters": {
+                "calls": 3,
+                "ms": 0.45499899999992977
+              },
+              "project_bounded_data_path": {
+                "calls": 3,
+                "ms": 0.019041000000072472
+              },
+              "maintained_data_path_node": {
+                "calls": 3,
+                "ms": 0.0035830000000487416
+              },
+              "clone_hson_graph_without_quids": {
+                "calls": 22,
+                "ms": 0.03428700000006302
+              },
+              "region_companions": {
+                "calls": 3,
+                "ms": 0.011542999999960557
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 5,
+                "ms": 0.12599799999992456
+              },
+              "encode_document_scoped_quads": {
+                "calls": 5,
+                "ms": 0.21129199999995762
+              },
+              "decode_document_scoped_quads": {
+                "calls": 6,
+                "ms": 0.1822500000000673
+              },
+              "seal_livemap_graph": {
+                "calls": 1,
+                "ms": 0.005084000000010747
+              },
+              "materialize_document_scoped_record": {
+                "calls": 1,
+                "ms": 0.16870800000003783
+              },
+              "evaluate_maintained_values": {
+                "calls": 1,
+                "ms": 0.00033400000000938235
+              },
+              "attach_maintained_document_regions": {
+                "calls": 1,
+                "ms": 0.7584170000000086
+              },
+              "attach_maintained_document_text": {
+                "calls": 1,
+                "ms": 0.0003330000000119071
+              },
+              "validate_hson_schema_graph": {
+                "calls": 2,
+                "ms": 0.015083000000004176
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0027089999999816428
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.4052920000000313
+              }
+            },
+            "counts": {
+              "resolve_document_path": 70,
+              "projectedCanonicalNode": 18,
+              "resolve_part_reference": 9,
+              "copiedOverlayEntries": 2
+            },
+            "references": {
+              "[\"model\",null,[\"one\"]]": 2,
+              "[\"model\",null,[\"two\"]]": 1
+            },
+            "compositions": [
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              },
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              }
+            ],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "episode": "spare",
+          "changed": true,
+          "elapsed": 0.8567499999999768,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.5327090000000112
+              },
+              "prepare_maintained_region": {
+                "calls": 1,
+                "ms": 0.38529099999999517
+              },
+              "expand_document_composition": {
+                "calls": 1,
+                "ms": 0.3199999999999932
+              },
+              "parse_authored_document_library": {
+                "calls": 1,
+                "ms": 0.09154100000000653
+              },
+              "substitute_part_parameters": {
+                "calls": 1,
+                "ms": 0.09308399999997619
+              },
+              "project_bounded_data_path": {
+                "calls": 1,
+                "ms": 0.005999999999971806
+              },
+              "maintained_data_path_node": {
+                "calls": 1,
+                "ms": 0.001125000000001819
+              },
+              "clone_hson_graph_without_quids": {
+                "calls": 7,
+                "ms": 0.0105010000000334
+              },
+              "region_companions": {
+                "calls": 1,
+                "ms": 0.0036249999999995453
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 2,
+                "ms": 0.044875999999987926
+              },
+              "attach_maintained_document_text": {
+                "calls": 1,
+                "ms": 0.00041699999997035775
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.0101659999999697
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0013339999999857355
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.3059170000000222
+              }
+            },
+            "counts": {
+              "resolve_document_path": 12,
+              "projectedCanonicalNode": 6,
+              "resolve_part_reference": 3
+            },
+            "references": {
+              "[\"model\",null,[\"one\"]]": 1
+            },
+            "compositions": [
+              {
+                "sourceName": "maintained Part",
+                "receiver": "content",
+                "selections": 1,
+                "partOccurrences": 2,
+                "preFilterRegions": 1,
+                "retainedRegions": 1,
+                "textRecipes": 0,
+                "identityDemands": 2
+              }
+            ],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "episode": "unchanged",
+          "changed": false,
+          "elapsed": 0.16745800000001054,
+          "counts": {
+            "spans": {
+              "prepare_authority_transition": {
+                "calls": 1,
+                "ms": 0.11208299999998417
+              },
+              "validate_hson_schema_graph": {
+                "calls": 1,
+                "ms": 0.009832999999957792
+              },
+              "prepareAuthority": {
+                "calls": 1,
+                "ms": 0.0008750000000077307
+              },
+              "acceptAuthority": {
+                "calls": 1,
+                "ms": 0.04099999999999682
+              },
+              "canonical_hson_graph_equal": {
+                "calls": 1,
+                "ms": 0.038584000000014385
+              }
+            },
+            "counts": {},
+            "references": {},
+            "compositions": [],
+            "decisions": []
+          },
+          "observed": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "events": [
+        {
+          "rev": 1,
+          "current": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"red\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            true,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ],
+          "operations": [
+            [
+              "model",
+              "set"
+            ],
+            [
+              "page",
+              "replace-content"
+            ],
+            [
+              "page",
+              "replace"
+            ]
+          ]
+        },
+        {
+          "rev": 2,
+          "current": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ],
+          "operations": [
+            [
+              "model",
+              "set"
+            ],
+            [
+              "page",
+              "replace-content"
+            ],
+            [
+              "page",
+              "replace"
+            ]
+          ]
+        },
+        {
+          "rev": 3,
+          "current": [
+            "<html\n  <head/>\n  <body\n    <main\n      <article\n        <li \"coral\"/>\n      />\n      <article\n        <li \"navy\"/>\n      />\n    />\n  />\n/>",
+            false,
+            false,
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              1
+            ]
+          ],
+          "operations": [
+            [
+              "model",
+              "set"
+            ]
+          ]
+        }
+      ]
+    }
+  }
+}

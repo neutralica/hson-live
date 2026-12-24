@@ -1,0 +1,1506 @@
+[
+  {
+    "arm": "baseline",
+    "count": 1,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 20,
+        "sameElements": 0,
+        "sameFirstChild": 0,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "aa414b7cde40aca29c141e9229688f6c949d8678ac3d4ef95abba7bf2f07bd22"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 20,
+        "sameElements": 0,
+        "sameFirstChild": 0,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 20,
+        "sameElements": 20,
+        "sameFirstChild": 20,
+        "changes": [],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 20,
+        "sameElements": 20,
+        "sameFirstChild": 20,
+        "changes": [],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 20,
+        "sameElements": 20,
+        "sameFirstChild": 20,
+        "changes": [],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      }
+    ]
+  },
+  {
+    "arm": "candidate",
+    "count": 1,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 20,
+        "sameElements": 0,
+        "sameFirstChild": 0,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "aa414b7cde40aca29c141e9229688f6c949d8678ac3d4ef95abba7bf2f07bd22"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 20,
+        "sameElements": 0,
+        "sameFirstChild": 0,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 20,
+        "sameElements": 20,
+        "sameFirstChild": 20,
+        "changes": [],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 20,
+        "sameElements": 20,
+        "sameFirstChild": 20,
+        "changes": [],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 20,
+        "sameElements": 20,
+        "sameFirstChild": 20,
+        "changes": [],
+        "digest": "9782530a56f30221b15706cb13b69cb6ec5d274fe846c58ff9589f74e011e15f"
+      }
+    ]
+  },
+  {
+    "arm": "baseline",
+    "count": 10,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 235,
+        "sameElements": 215,
+        "sameFirstChild": 215,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "453736deba7a4a1ec76bc0af9ea7f86dc3530b9b3ae16a3d77712e81a1c6809e"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 235,
+        "sameElements": 215,
+        "sameFirstChild": 215,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 235,
+        "sameElements": 235,
+        "sameFirstChild": 235,
+        "changes": [],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 235,
+        "sameElements": 235,
+        "sameFirstChild": 235,
+        "changes": [],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 235,
+        "sameElements": 235,
+        "sameFirstChild": 235,
+        "changes": [],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      }
+    ]
+  },
+  {
+    "arm": "candidate",
+    "count": 10,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 235,
+        "sameElements": 215,
+        "sameFirstChild": 215,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "453736deba7a4a1ec76bc0af9ea7f86dc3530b9b3ae16a3d77712e81a1c6809e"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 235,
+        "sameElements": 215,
+        "sameFirstChild": 215,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 235,
+        "sameElements": 235,
+        "sameFirstChild": 235,
+        "changes": [],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 235,
+        "sameElements": 235,
+        "sameFirstChild": 235,
+        "changes": [],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 235,
+        "sameElements": 235,
+        "sameFirstChild": 235,
+        "changes": [],
+        "digest": "d20f9a8ec58015e4e22144974f032de814619caee574b4796f9da8c5bea59cb2"
+      }
+    ]
+  },
+  {
+    "arm": "baseline",
+    "count": 50,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 1420,
+        "sameElements": 1400,
+        "sameFirstChild": 1400,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "42d01bf0f0247ca68237be7a2296c02c8498ec47490a31997d35e6de7c6b2bd2"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 1420,
+        "sameElements": 1400,
+        "sameFirstChild": 1400,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 1420,
+        "sameElements": 1420,
+        "sameFirstChild": 1420,
+        "changes": [],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 1420,
+        "sameElements": 1420,
+        "sameFirstChild": 1420,
+        "changes": [],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 1420,
+        "sameElements": 1420,
+        "sameFirstChild": 1420,
+        "changes": [],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      }
+    ]
+  },
+  {
+    "arm": "candidate",
+    "count": 50,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 1420,
+        "sameElements": 1400,
+        "sameFirstChild": 1400,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "42d01bf0f0247ca68237be7a2296c02c8498ec47490a31997d35e6de7c6b2bd2"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 1420,
+        "sameElements": 1400,
+        "sameFirstChild": 1400,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 1420,
+        "sameElements": 1420,
+        "sameFirstChild": 1420,
+        "changes": [],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 1420,
+        "sameElements": 1420,
+        "sameFirstChild": 1420,
+        "changes": [],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 1420,
+        "sameElements": 1420,
+        "sameFirstChild": 1420,
+        "changes": [],
+        "digest": "374fc3f49b3df77202f132ace2aa3dcc359c5dc86306a8a51ad666c6f3c1f250"
+      }
+    ]
+  },
+  {
+    "arm": "baseline",
+    "count": 100,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 2613,
+        "sameElements": 2593,
+        "sameFirstChild": 2593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "2b58d939a2fc7badbaf1da2f6695c611c7ded5e007e7987eebf92ae4097123b6"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 2613,
+        "sameElements": 2593,
+        "sameFirstChild": 2593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 2613,
+        "sameElements": 2613,
+        "sameFirstChild": 2613,
+        "changes": [],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 2613,
+        "sameElements": 2613,
+        "sameFirstChild": 2613,
+        "changes": [],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 2613,
+        "sameElements": 2613,
+        "sameFirstChild": 2613,
+        "changes": [],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      }
+    ]
+  },
+  {
+    "arm": "candidate",
+    "count": 100,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 2613,
+        "sameElements": 2593,
+        "sameFirstChild": 2593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "2b58d939a2fc7badbaf1da2f6695c611c7ded5e007e7987eebf92ae4097123b6"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 2613,
+        "sameElements": 2593,
+        "sameFirstChild": 2593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 2613,
+        "sameElements": 2613,
+        "sameFirstChild": 2613,
+        "changes": [],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 2613,
+        "sameElements": 2613,
+        "sameFirstChild": 2613,
+        "changes": [],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 2613,
+        "sameElements": 2613,
+        "sameFirstChild": 2613,
+        "changes": [],
+        "digest": "3588669a1b1f4d2da8305610e96fea52edcd8229a66656f270badec2bba6776c"
+      }
+    ]
+  },
+  {
+    "arm": "baseline",
+    "count": 200,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 3613,
+        "sameElements": 3593,
+        "sameFirstChild": 3593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "38ac69a50887c9c210563e2dcdf948b16f9872ca48021e6e074a9724f2636c4b"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 3613,
+        "sameElements": 3593,
+        "sameFirstChild": 3593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 3613,
+        "sameElements": 3613,
+        "sameFirstChild": 3613,
+        "changes": [],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 3613,
+        "sameElements": 3613,
+        "sameFirstChild": 3613,
+        "changes": [],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 3613,
+        "sameElements": 3613,
+        "sameFirstChild": 3613,
+        "changes": [],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      }
+    ]
+  },
+  {
+    "arm": "candidate",
+    "count": 200,
+    "node": "v22.20.0",
+    "profile": "ordinary",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "rev": 3,
+        "document": 3,
+        "nodes": 3613,
+        "sameElements": 3593,
+        "sameFirstChild": 3593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "38ac69a50887c9c210563e2dcdf948b16f9872ca48021e6e074a9724f2636c4b"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "rev": 4,
+        "document": 4,
+        "nodes": 3613,
+        "sameElements": 3593,
+        "sameFirstChild": 3593,
+        "changes": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 3613,
+        "sameElements": 3613,
+        "sameFirstChild": 3613,
+        "changes": [],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "rev": 5,
+        "document": 5,
+        "nodes": 3613,
+        "sameElements": 3613,
+        "sameFirstChild": 3613,
+        "changes": [],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "rev": 5,
+        "document": 5,
+        "nodes": 3613,
+        "sameElements": 3613,
+        "sameFirstChild": 3613,
+        "changes": [],
+        "digest": "4bafeda3f248c01d3d89a8c5e63d1554e64c974dc096fb535128240c85b68883"
+      }
+    ]
+  },
+  {
+    "arm": "baseline",
+    "count": 383,
+    "profile": "direct-local-attachment",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "revision": 2,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 2
+        },
+        "elements": 6250,
+        "sameElements": 6230,
+        "sameFirstChild": 6230,
+        "mutations": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "171d1e1b01f85fecca8924d60ae09cb9befd421fdb2bc59bfb93c9b6a301b45e"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "revision": 3,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6230,
+        "sameFirstChild": 6230,
+        "mutations": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "revision": 4,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6250,
+        "sameFirstChild": 6250,
+        "mutations": [],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "revision": 4,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6250,
+        "sameFirstChild": 6250,
+        "mutations": [],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "revision": 4,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6250,
+        "sameFirstChild": 6250,
+        "mutations": [],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      }
+    ]
+  },
+  {
+    "arm": "candidate",
+    "count": 383,
+    "profile": "direct-local-attachment",
+    "chrome": "Chrome/159.0.8154.113",
+    "rows": [
+      {
+        "operation": "scalar",
+        "accepted": true,
+        "revision": 2,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 2
+        },
+        "elements": 6250,
+        "sameElements": 6230,
+        "sameFirstChild": 6230,
+        "mutations": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "171d1e1b01f85fecca8924d60ae09cb9befd421fdb2bc59bfb93c9b6a301b45e"
+      },
+      {
+        "operation": "nested",
+        "accepted": true,
+        "revision": 3,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6230,
+        "sameFirstChild": 6230,
+        "mutations": [
+          [
+            "childList",
+            "UL",
+            null,
+            1,
+            1
+          ],
+          [
+            "attributes",
+            "DIV",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ],
+          [
+            "attributes",
+            "LI",
+            "hson:quid",
+            0,
+            0
+          ]
+        ],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      },
+      {
+        "operation": "unrelated",
+        "accepted": true,
+        "revision": 4,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6250,
+        "sameFirstChild": 6250,
+        "mutations": [],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      },
+      {
+        "operation": "unchanged",
+        "accepted": true,
+        "revision": 4,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6250,
+        "sameFirstChild": 6250,
+        "mutations": [],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      },
+      {
+        "operation": "rejected",
+        "accepted": false,
+        "error": "HsonSchemaError: Hson Schema validation failed.",
+        "revision": 4,
+        "realized": {
+          "status": "active",
+          "realizedRevision": 3
+        },
+        "elements": 6250,
+        "sameElements": 6250,
+        "sameFirstChild": 6250,
+        "mutations": [],
+        "digest": "20682db3e8647148668ce004617ddcc4dd1cd43d7ce01a505c994cf7bb59c089"
+      }
+    ]
+  }
+]

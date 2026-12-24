@@ -1,0 +1,54 @@
+{
+  "baseline": {
+    "esbuild": "0.25.9",
+    "locus": {
+      "sizes": [
+        1172166,
+        354002,
+        292678
+      ],
+      "strictDefaultGzip": 355038
+    },
+    "hosted-document": [
+      1197059,
+      361716,
+      297572
+    ],
+    "hosted-document-closed": [
+      324430,
+      102711,
+      88217
+    ],
+    "hosted-document-ordinary": [
+      853187,
+      255497,
+      213948
+    ]
+  },
+  "candidate": {
+    "esbuild": "0.25.9",
+    "locus": {
+      "sizes": [
+        1173143,
+        354344,
+        292958
+      ],
+      "strictDefaultGzip": 355386
+    },
+    "hosted-document": [
+      1198120,
+      362073,
+      297842
+    ],
+    "hosted-document-closed": [
+      324434,
+      102715,
+      88270
+    ],
+    "hosted-document-ordinary": [
+      853335,
+      255526,
+      213879
+    ]
+  }
+}

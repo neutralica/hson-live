@@ -1,0 +1,132 @@
+{
+  "scope": "m07-vsix-installed-v1",
+  "sha256": "efe992fb931c0f21fccbde760edf2d2d800a98a0d651322567e5362b7e63f56c",
+  "version": "0.1.6",
+  "mode": "--installed",
+  "assets": 124,
+  "standardLibraries": 100,
+  "profiles": [
+    {
+      "profile": "trusted",
+      "installerPid": 37593,
+      "workbenchPid": 38096,
+      "evidence": {
+        "workspace": "/private/tmp/hson-m07-vsix-7HvwjQ/trusted/work",
+        "restricted": false,
+        "path": "/private/tmp/hson-m07-vsix-7HvwjQ/trusted/ext/terminal-gothic.hson-language-0.1.6",
+        "version": "0.1.6",
+        "diagnostic": "/private/tmp/hson-m07-vsix-7HvwjQ/trusted/work/authoring.ts",
+        "mixedScratchpad": true,
+        "corrected": true,
+        "accepted": true,
+        "undo": true,
+        "redo": true,
+        "hostedRequest": true,
+        "lastGoodAfterFailedBuild": true
+      },
+      "paints": [
+        {
+          "id": 92,
+          "label": "saved distinct construct foregrounds and effective links",
+          "tokens": [
+            {
+              "lineText": "<section title=\"attributeproof\" \"documentproof\"/>",
+              "character": 16,
+              "length": 14,
+              "expected": "rgb(34, 119, 238)"
+            },
+            {
+              "lineText": "<section title=\"attributeproof\" \"documentproof\"/>",
+              "character": 33,
+              "length": 13,
+              "expected": "rgb(34, 119, 238)"
+            },
+            {
+              "lineText": "<product \"dataproof\">",
+              "character": 10,
+              "length": 9,
+              "expected": "rgb(153, 0, 68)"
+            },
+            {
+              "lineText": "<hson:event on:click {local:go()}>",
+              "character": 1,
+              "length": 4,
+              "expected": "rgb(153, 85, 17)"
+            },
+            {
+              "lineText": "<hson:event on:click {local:go()}>",
+              "character": 5,
+              "length": 1,
+              "expected": "rgb(102, 85, 153)"
+            },
+            {
+              "lineText": "<hson:event on:click {local:go()}>",
+              "character": 6,
+              "length": 5,
+              "expected": "rgb(0, 102, 85)"
+            }
+          ],
+          "pairs": [],
+          "colors": [
+            "rgb(34, 119, 238)",
+            "rgb(34, 119, 238)",
+            "rgb(153, 0, 68)",
+            "rgb(153, 85, 17)",
+            "rgb(102, 85, 153)",
+            "rgb(0, 102, 85)"
+          ]
+        },
+        {
+          "id": 98,
+          "label": "maintained delimiters retain the Appearance foreground with native brackets enabled",
+          "tokens": [
+            {
+              "lineText": "<hson:query ?{scratchState \u00abwitnessPath\u00bb}>",
+              "character": 27,
+              "length": 1,
+              "expected": "rgb(223, 39, 168)"
+            },
+            {
+              "lineText": "<hson:query ?{scratchState \u00abwitnessPath\u00bb}>",
+              "character": 39,
+              "length": 1,
+              "expected": "rgb(223, 39, 168)"
+            },
+            {
+              "lineText": "<hson:query ?{scratchState \u00abunfinished",
+              "character": 27,
+              "length": 1,
+              "expected": "rgb(223, 39, 168)"
+            }
+          ],
+          "pairs": [],
+          "colors": [
+            "rgb(223, 39, 168)",
+            "rgb(223, 39, 168)",
+            "rgb(223, 39, 168)"
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "restricted",
+      "installerPid": 39754,
+      "workbenchPid": 40421,
+      "evidence": {
+        "workspace": "/private/tmp/hson-m07-vsix-7HvwjQ/restricted/work",
+        "restricted": true,
+        "path": "/private/tmp/hson-m07-vsix-7HvwjQ/restricted/ext/terminal-gothic.hson-language-0.1.6",
+        "version": "0.1.6",
+        "diagnostic": "/private/tmp/hson-m07-vsix-7HvwjQ/restricted/work/authoring.ts",
+        "mixedScratchpad": true,
+        "blocked": true,
+        "processWitnesses": "absent",
+        "accepted": true,
+        "undo": true,
+        "redo": true
+      }
+    }
+  ],
+  "status": "passed",
+  "profilesRemoved": true
+}

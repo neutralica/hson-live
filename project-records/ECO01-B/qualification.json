@@ -1,0 +1,182 @@
+{
+  "candidate": "b691e6fe93cfeeff2775048d523f4689c1c64a89",
+  "tree": "24573952578ccd429c2c237431973b677f6706dc",
+  "ordinaryExact": {
+    "scope": "hson-integration-v1",
+    "receipt": "attempt-grlxCB",
+    "eligibility": "passed",
+    "checkoutRemoved": true
+  },
+  "extended": {
+    "status": "passed",
+    "stages": [
+      "build",
+      "build:editor",
+      "build:editor-tests",
+      "check:entrypoints",
+      "library representation, identity, authority and compiler watch",
+      "scripts/run-browser-realization-parser-closure.mjs",
+      "scripts/run-livemap-occurrence-data-browser.mjs",
+      "scripts/run-document-css-reconciliation-browser.mjs",
+      "scripts/run-livetree-form-properties-browser.mjs",
+      "scripts/run-hosted-continuation-browser.mjs",
+      "scripts/run-queries-deck-browser.mjs",
+      "tests/browser-local-hosted-release.dist.test.mjs",
+      "tests/bl06-authored-writing.dist.test.mjs",
+      "tests/bl07-maintained-execution.dist.test.mjs",
+      "tests/bl08-part-results.dist.test.mjs",
+      "tests/bl-part-standing.dist.test.mjs",
+      "tests/ordinary-part-execution.dist.test.mjs",
+      "tests/bl-visitor-regions.dist.test.mjs",
+      "scripts/run-native-placement-browser.mjs",
+      "tests/echo-http-completion.acceptance.mts",
+      "tests/echo-http2.acceptance.mts",
+      "tests/schema-editor-tsserver.acceptance.mjs",
+      "editor Node source",
+      "editor local host"
+    ]
+  },
+  "focused": {
+    "testResults": 28,
+    "passed": 28,
+    "testRunner": "Node test, Chrome native witnesses",
+    "files": [
+      "browser-local-hosted-release",
+      "ordinary-part-execution",
+      "lang04-a",
+      "maintained-graphics",
+      "bl07-maintained-execution",
+      "bl08-part-results",
+      "bl-part-standing",
+      "bl-visitor-regions",
+      "rc02-g2-associations"
+    ]
+  },
+  "sol": {
+    "status": "cleared",
+    "exact": true,
+    "schedulerFreeVisitorWitness": {
+      "visitorRows": 1,
+      "schedulerSites": 0,
+      "partOccurrences": 0,
+      "connectionOnceContinued": true,
+      "compatibleCutOnceContinued": true,
+      "genuineGrantWithdrawalRenewedOnce": true,
+      "calls": 2,
+      "listenerAdds": 2,
+      "runtime": "Emitted runtime and Node EventTarget"
+    }
+  },
+  "locus": {
+    "esbuild": "0.25.9",
+    "results": {
+      "baseline": {
+        "raw": 1168177,
+        "gzip": 353500
+      },
+      "candidate": {
+        "raw": 1168177,
+        "gzip": 353500
+      }
+    },
+    "gzipCeilingExclusiveBytes": 368640
+  },
+  "ssrMemory": {
+    "node": "22.20.0",
+    "baseline": {
+      "small": {
+        "encodedBytes": 1571962,
+        "baselineRssMiB": 166.265625,
+        "maxRssMiB": 181.234375,
+        "finalHeapMiB": 34.53997039794922
+      },
+      "moderate": {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 170.890625,
+        "maxRssMiB": 239.453125,
+        "finalHeapMiB": 61.55519104003906
+      },
+      "constrained": {
+        "encodedBytes": 12582410,
+        "baselineRssMiB": 171.953125,
+        "maxRssMiB": 277.234375,
+        "finalHeapMiB": 98.7923355102539
+      },
+      "large": {
+        "encodedBytes": 27262974,
+        "baselineRssMiB": 184.90625,
+        "maxRssMiB": 434.515625,
+        "finalHeapMiB": 183.54066467285156
+      }
+    },
+    "candidate": {
+      "small": {
+        "encodedBytes": 1571962,
+        "baselineRssMiB": 167.453125,
+        "maxRssMiB": 183.46875,
+        "finalHeapMiB": 34.55503845214844
+      },
+      "moderate": {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 165.765625,
+        "maxRssMiB": 236.359375,
+        "finalHeapMiB": 61.5780029296875
+      },
+      "constrained": {
+        "encodedBytes": 12582410,
+        "baselineRssMiB": 169.578125,
+        "maxRssMiB": 299.390625,
+        "finalHeapMiB": 98.8718032836914
+      },
+      "large": {
+        "encodedBytes": 27262974,
+        "baselineRssMiB": 182.328125,
+        "maxRssMiB": 420.796875,
+        "finalHeapMiB": 183.54209899902344
+      }
+    },
+    "moderateIncreaseCeilingExclusiveMiB": 190
+  },
+  "npm": {
+    "scope": "m07-npm-v1",
+    "status": "passed",
+    "sha256": "e316f0cd31200153271699b7f925778fb031d137665add6d24681da4bb1484b9",
+    "bytes": 4852603,
+    "files": 3497,
+    "moduleSha256": "cfe41c44f952bcca6992b62433e0592c108fd090c2b4eaf245384c2c6e90cfe1",
+    "ordinaryModuleSha256": "831258d44d949fa011f8f338aafa51722149182d70256038a4d03a21d02a3ad3",
+    "browser": {
+      "pid": 96769,
+      "version": "Chrome/159.0.8154.113",
+      "profile": "ordinary",
+      "servedSha256": "831258d44d949fa011f8f338aafa51722149182d70256038a4d03a21d02a3ad3",
+      "negativeControls": [
+        "wrong profile",
+        "altered bytes",
+        "wrong URL digest"
+      ]
+    },
+    "consumerRemoved": true,
+    "installedConfiguredResults": 11,
+    "packedHostedResults": 2
+  },
+  "vsix": {
+    "sha256": "b2a6522a1a13684f8e8296cdbcde22f72ff0f882adeb18463f077e14301f93c3",
+    "version": "0.1.6",
+    "assets": 124,
+    "standardLibraries": 100,
+    "archiveStatus": "passed",
+    "installedStatus": "passed",
+    "profiles": [
+      "trusted",
+      "restricted"
+    ],
+    "profilesRemoved": true,
+    "buildCommit": "b691e6fe93cfeeff2775048d523f4689c1c64a89",
+    "workbench": {
+      "version": "1.148.0",
+      "commit": "661626d0e72f97806550790a98fb87116c9db825",
+      "signedHostArchiveSha256": "5a6d11ecf8bed45860f81379bc55d1551e561c37076cb4ab8e2c562b3017e183"
+    }
+  }
+}

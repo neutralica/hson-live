@@ -1,0 +1,10 @@
+{
+  "scope": "m07-vsix-archive-v1",
+  "sha256": "efe992fb931c0f21fccbde760edf2d2d800a98a0d651322567e5362b7e63f56c",
+  "version": "0.1.6",
+  "mode": "--inspect",
+  "assets": 124,
+  "standardLibraries": 100,
+  "profiles": [],
+  "status": "passed"
+}

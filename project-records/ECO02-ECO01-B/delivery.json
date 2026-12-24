@@ -1,0 +1,1539 @@
+{
+  "baseline": "f4b664ec45cd62ac7a9db1b269688ce32b22c804",
+  "combined": "5f89a4db318950a33d387823cae662ba15e59797",
+  "sizes": [
+    "rawBytes",
+    "gzip9Bytes",
+    "brotli11Bytes"
+  ],
+  "compiler": "esbuild 0.28.2",
+  "profiles": [
+    {
+      "label": "Stock",
+      "baseline": {
+        "profile": "closed",
+        "digest": "7dcf556784cad2692bbbbd24beacbc9160f9e69cdb9df32871d68b9a21b816fc",
+        "extraction": null,
+        "route": null,
+        "document": null,
+        "application": null,
+        "definitions": [],
+        "receiver": [
+          323055,
+          102204,
+          87804
+        ],
+        "relationship": null,
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 260
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 0,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "closed",
+        "digest": "b5554a1747be901f25e1c4f60b27eead4fe83592a27ac2140c28787bc45cf7ac",
+        "extraction": null,
+        "route": null,
+        "document": null,
+        "application": null,
+        "definitions": [],
+        "receiver": [
+          323029,
+          102192,
+          87773
+        ],
+        "relationship": null,
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 189
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 0,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Stock, empty extraction list",
+      "baseline": {
+        "profile": "closed",
+        "digest": "e76c28c59b12b38506bf5104fb2cba41e034d939909ff7062b38ce2e8a72c44c",
+        "extraction": [],
+        "route": null,
+        "document": null,
+        "application": null,
+        "definitions": [],
+        "receiver": [
+          299726,
+          96355,
+          82689
+        ],
+        "relationship": null,
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 260
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 0,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "closed",
+        "digest": "8be6475e840ea41f48c2e74cd44d28f40a54038ab919fc6e91d8671722690f37",
+        "extraction": [],
+        "route": null,
+        "document": null,
+        "application": null,
+        "definitions": [],
+        "receiver": [
+          299700,
+          96339,
+          82731
+        ],
+        "relationship": null,
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 189
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 0,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Context-free Actions",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "30f612f34d82deb172c8f8a726ca618c809308646523846ba29e7f4c39b73a4a",
+        "extraction": [
+          "structured"
+        ],
+        "route": "/linked",
+        "document": "page",
+        "application": "9970490610251c1a5188c82b849c7232cc2f2e578f58326592618ce54d478fd3",
+        "definitions": [
+          "PICK",
+          "RESULT",
+          "FOCUS",
+          "LATER"
+        ],
+        "receiver": [
+          425508,
+          137208,
+          115010
+        ],
+        "relationship": [
+          5246,
+          719,
+          595
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 13139,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 8065,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9216,
+          "dist/api/continuation/closed/browser-query-results.js": 2975,
+          "dist/api/continuation/closed/browser-part-execution.js": 6718,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 399,
+        "applicationModules": {
+          ".browser-local-AEtwAt/browser.mjs": 399
+        },
+        "linkedEntryRaw": 5143,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "e012acf458bace18c27cd684705050c770d719bfadb0996c2a099616ace968a7",
+        "extraction": [
+          "structured"
+        ],
+        "route": "/linked",
+        "document": "page",
+        "application": "9970490610251c1a5188c82b849c7232cc2f2e578f58326592618ce54d478fd3",
+        "definitions": [
+          "PICK",
+          "RESULT",
+          "FOCUS",
+          "LATER"
+        ],
+        "receiver": [
+          357908,
+          113593,
+          95751
+        ],
+        "relationship": [
+          5210,
+          700,
+          573
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 13139,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11836,
+          "dist/internal/browser-query-plan.js": 225,
+          "dist/api/continuation/closed/browser-action-bindings.js": 437
+        },
+        "applicationContributionRaw": 399,
+        "applicationModules": {
+          ".browser-local-ehThCb/browser.mjs": 399
+        },
+        "linkedEntryRaw": 5144,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Informational packet",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "c40923da98de209d9d0d8f046345b3c9316ff06f5eaf1ab4e57efc1d2b598480",
+        "extraction": null,
+        "route": "/pointer",
+        "document": "page",
+        "application": "9ee4e0e9497060c90df2c288a896955aed3ee41c44a68a4a1b5e1a5bf45f04d7",
+        "definitions": [],
+        "receiver": [
+          438934,
+          142227,
+          119273
+        ],
+        "relationship": [
+          38965,
+          2619,
+          2112
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 455,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "53c3f2c34471658ad52489d140ea540c0bc4abbaa405c0207aef6430de6b87fe",
+        "extraction": null,
+        "route": "/pointer",
+        "document": "page",
+        "application": "9ee4e0e9497060c90df2c288a896955aed3ee41c44a68a4a1b5e1a5bf45f04d7",
+        "definitions": [],
+        "receiver": [
+          370645,
+          118800,
+          101425
+        ],
+        "relationship": [
+          38815,
+          2571,
+          2071
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8803
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 488,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Informational packet, empty extraction list",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "77543566271ade29b8b23154c51e39e7dc37c650f96f98b6e5bb12d35e54e088",
+        "extraction": [],
+        "route": "/pointer",
+        "document": "page",
+        "application": "9ee4e0e9497060c90df2c288a896955aed3ee41c44a68a4a1b5e1a5bf45f04d7",
+        "definitions": [],
+        "receiver": [
+          415633,
+          136203,
+          114090
+        ],
+        "relationship": [
+          38985,
+          2629,
+          2118
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 469,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "b418e4a1d5f43a731492b91051f822b7d13356b5be1134416ade28aa6f8b638b",
+        "extraction": [],
+        "route": "/pointer",
+        "document": "page",
+        "application": "9ee4e0e9497060c90df2c288a896955aed3ee41c44a68a4a1b5e1a5bf45f04d7",
+        "definitions": [],
+        "receiver": [
+          347344,
+          112796,
+          96382
+        ],
+        "relationship": [
+          38835,
+          2582,
+          2079
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8803
+        },
+        "applicationContributionRaw": 0,
+        "applicationModules": {},
+        "linkedEntryRaw": 502,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Scalar Part",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "503dd40e811c063278535f071d2f795c777b7de4c382cf105714dc9d11adbbcd",
+        "extraction": null,
+        "route": "/inline",
+        "document": "inlinePage",
+        "application": "554554bea0dcb14d64b05597325b311d8354db1ec038dd1e1323f62e0fc682b8",
+        "definitions": [
+          "DISTANCE"
+        ],
+        "receiver": [
+          439288,
+          142386,
+          119394
+        ],
+        "relationship": [
+          2904,
+          867,
+          712
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 200,
+        "applicationModules": {
+          "tests/fixtures/ordinary-part-execution-handler.mjs": 200
+        },
+        "linkedEntryRaw": 609,
+        "distinctMeasuredAssets": 2
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "3644ff30254510dac1903e14d891bc266ab6be327f7c83d354288f7ce0431af5",
+        "extraction": null,
+        "route": "/inline",
+        "document": "inlinePage",
+        "application": "554554bea0dcb14d64b05597325b311d8354db1ec038dd1e1323f62e0fc682b8",
+        "definitions": [
+          "DISTANCE"
+        ],
+        "receiver": [
+          385939,
+          123978,
+          105827
+        ],
+        "relationship": [
+          2754,
+          830,
+          688
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        },
+        "applicationContributionRaw": 200,
+        "applicationModules": {
+          "tests/fixtures/ordinary-part-execution-handler.mjs": 200
+        },
+        "linkedEntryRaw": 672,
+        "distinctMeasuredAssets": 2
+      }
+    },
+    {
+      "label": "Scalar Part, empty extraction list",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "7cccd7e949fd0c3227a59841c66f5b837cae9c09ccfdb1d976b88dc9192bc46d",
+        "extraction": [],
+        "route": "/inline",
+        "document": "inlinePage",
+        "application": "554554bea0dcb14d64b05597325b311d8354db1ec038dd1e1323f62e0fc682b8",
+        "definitions": [
+          "DISTANCE"
+        ],
+        "receiver": [
+          415987,
+          136360,
+          114329
+        ],
+        "relationship": [
+          2924,
+          877,
+          717
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 200,
+        "applicationModules": {
+          "tests/fixtures/ordinary-part-execution-handler.mjs": 200
+        },
+        "linkedEntryRaw": 623,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "94cc16316db5166e1ded4360a0d8ab125051d38ae5fc17e498bee3984b422d5e",
+        "extraction": [],
+        "route": "/inline",
+        "document": "inlinePage",
+        "application": "554554bea0dcb14d64b05597325b311d8354db1ec038dd1e1323f62e0fc682b8",
+        "definitions": [
+          "DISTANCE"
+        ],
+        "receiver": [
+          362638,
+          117996,
+          100866
+        ],
+        "relationship": [
+          2774,
+          840,
+          698
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        },
+        "applicationContributionRaw": 200,
+        "applicationModules": {
+          "tests/fixtures/ordinary-part-execution-handler.mjs": 200
+        },
+        "linkedEntryRaw": 686,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Scalar Query on late-capable route",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "d4f6184c0c256cffb1de2446d9a408d553886f9cf3030ccc8a78a93521cb5574",
+        "extraction": null,
+        "route": "/late",
+        "document": "latePage",
+        "application": "554554bea0dcb14d64b05597325b311d8354db1ec038dd1e1323f62e0fc682b8",
+        "definitions": [
+          "DISTANCE"
+        ],
+        "receiver": [
+          439284,
+          142386,
+          119367
+        ],
+        "relationship": [
+          2438,
+          743,
+          604
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 200,
+        "applicationModules": {
+          "tests/fixtures/ordinary-part-execution-handler.mjs": 200
+        },
+        "linkedEntryRaw": 605,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "b699079945cce79503793e28046b072da80374cc32f2d5e68149d7dc8b2998fe",
+        "extraction": null,
+        "route": "/late",
+        "document": "latePage",
+        "application": "554554bea0dcb14d64b05597325b311d8354db1ec038dd1e1323f62e0fc682b8",
+        "definitions": [
+          "DISTANCE"
+        ],
+        "receiver": [
+          386033,
+          123983,
+          105805
+        ],
+        "relationship": [
+          2288,
+          704,
+          564
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        },
+        "applicationContributionRaw": 200,
+        "applicationModules": {
+          "tests/fixtures/ordinary-part-execution-handler.mjs": 200
+        },
+        "linkedEntryRaw": 766,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Unsigned scalar Query",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "a4c12690d1cb717d251125dc38bb109171911829a5c1a7b2c82fad1280d3a52c",
+        "extraction": null,
+        "route": "/unsigned",
+        "document": "unsigned",
+        "application": "e10bf8a6752df248dfcb4675378b5346b49c0b0aa50e30a29da0259bed0d7307",
+        "definitions": [
+          "UNSIGNED"
+        ],
+        "receiver": [
+          439350,
+          142466,
+          119676
+        ],
+        "relationship": [
+          1438,
+          560,
+          459
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 58,
+        "applicationModules": {
+          "tests/fixtures/maintained-graphics-handler.mjs": 58
+        },
+        "linkedEntryRaw": 813,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "c429e9980f022fcbcca7f0cce9c17b5fd67faeefd6e05100625dd12cc7e68977",
+        "extraction": null,
+        "route": "/unsigned",
+        "document": "unsigned",
+        "application": "e10bf8a6752df248dfcb4675378b5346b49c0b0aa50e30a29da0259bed0d7307",
+        "definitions": [
+          "UNSIGNED"
+        ],
+        "receiver": [
+          367495,
+          118304,
+          101072
+        ],
+        "relationship": [
+          1288,
+          522,
+          433
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 903,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8803,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902
+        },
+        "applicationContributionRaw": 58,
+        "applicationModules": {
+          "tests/fixtures/maintained-graphics-handler.mjs": 58
+        },
+        "linkedEntryRaw": 810,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Maintained HTML and SVG",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "d2b45ef5e200b95d3da48822470e089eba8869dd855cd83ed29d1e5a82b3c926",
+        "extraction": null,
+        "route": "/",
+        "document": "page",
+        "application": "e10bf8a6752df248dfcb4675378b5346b49c0b0aa50e30a29da0259bed0d7307",
+        "definitions": [
+          "ROUND",
+          "DETAIL"
+        ],
+        "receiver": [
+          439355,
+          142349,
+          119263
+        ],
+        "relationship": [
+          5617,
+          1416,
+          1180
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 103,
+        "applicationModules": {
+          "tests/fixtures/maintained-graphics-handler.mjs": 103
+        },
+        "linkedEntryRaw": 773,
+        "distinctMeasuredAssets": 8
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "0aa319a73402a0e6ec632992c2db2af363f5f280aac561d1f29e6c5dd0bbe35a",
+        "extraction": null,
+        "route": "/",
+        "document": "page",
+        "application": "e10bf8a6752df248dfcb4675378b5346b49c0b0aa50e30a29da0259bed0d7307",
+        "definitions": [
+          "ROUND",
+          "DETAIL"
+        ],
+        "receiver": [
+          386006,
+          123973,
+          105905
+        ],
+        "relationship": [
+          5467,
+          1371,
+          1145
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        },
+        "applicationContributionRaw": 103,
+        "applicationModules": {
+          "tests/fixtures/maintained-graphics-handler.mjs": 103
+        },
+        "linkedEntryRaw": 836,
+        "distinctMeasuredAssets": 8
+      }
+    },
+    {
+      "label": "Rich graph and owned draft",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "07959409536b4ca44670ddd8a6a564fff8e35bbfcf8b2c2690105a1f14a925ab",
+        "extraction": [],
+        "route": "/",
+        "document": "page",
+        "application": "6534a76a2d14d1a0ac1daf4268de232f502980c1d61c8fcf283e6e612da6c2f9",
+        "definitions": [
+          "COUNT_WORDS",
+          "LINES",
+          "STEPS",
+          "LABEL",
+          "STEP_LABEL",
+          "CAPTION",
+          "ORDER",
+          "COUNT_LABEL",
+          "ORIGIN"
+        ],
+        "receiver": [
+          414772,
+          135325,
+          113388
+        ],
+        "relationship": [
+          5904,
+          1710,
+          1382
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 8065,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9216,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 2975,
+          "dist/api/continuation/closed/browser-part-execution.js": 6718,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 993,
+        "applicationModules": {
+          "tests/fixtures/bl07-maintained-entry.mts": 993
+        },
+        "linkedEntryRaw": 5137,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "bb92b2557f81f0b92169011b7a193ce4a68f3cd2fed0a077337b814b4cace758",
+        "extraction": [],
+        "route": "/",
+        "document": "page",
+        "application": "6534a76a2d14d1a0ac1daf4268de232f502980c1d61c8fcf283e6e612da6c2f9",
+        "definitions": [
+          "COUNT_WORDS",
+          "LINES",
+          "STEPS",
+          "LABEL",
+          "STEP_LABEL",
+          "CAPTION",
+          "ORDER",
+          "COUNT_LABEL",
+          "ORIGIN"
+        ],
+        "receiver": [
+          363025,
+          118390,
+          101118
+        ],
+        "relationship": [
+          5904,
+          1709,
+          1383
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 225,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-maintained.js": 7126,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-draft-edit.js": 449
+        },
+        "applicationContributionRaw": 993,
+        "applicationModules": {
+          "tests/fixtures/bl07-maintained-entry.mts": 993
+        },
+        "linkedEntryRaw": 5202,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Visitor, draft and return",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "e5089adbc7ca909f2d9c44fe1eb40b77c25189c4597744a84139650cbf688e55",
+        "extraction": [],
+        "route": "/",
+        "document": "page",
+        "application": "e679e5c1982887eb919c506fa715421fabb13da6aa7943558df7b6e7408c4378",
+        "definitions": [
+          "OUTCOME",
+          "ROWS",
+          "PREVIEW",
+          "PICK",
+          "FORMAT",
+          "NESTED"
+        ],
+        "receiver": [
+          422441,
+          136095,
+          114034
+        ],
+        "relationship": [
+          14921,
+          2482,
+          2005
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 8065,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9216,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 2975,
+          "dist/api/continuation/closed/browser-part-execution.js": 6718,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 413,
+        "applicationModules": {
+          "tests/fixtures/bl-visitor-region-entry.mts": 413
+        },
+        "linkedEntryRaw": 13386,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "9d535e8aff65cf6a4be48381aec6517ec2fa63b5210c17d584ba7e33e9dc3502",
+        "extraction": [],
+        "route": "/",
+        "document": "page",
+        "application": "e679e5c1982887eb919c506fa715421fabb13da6aa7943558df7b6e7408c4378",
+        "definitions": [
+          "OUTCOME",
+          "ROWS",
+          "PREVIEW",
+          "PICK",
+          "FORMAT",
+          "NESTED"
+        ],
+        "receiver": [
+          392096,
+          126377,
+          107802
+        ],
+        "relationship": [
+          14921,
+          2478,
+          2010
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 225,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-maintained.js": 7128,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9219,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-draft-edit.js": 449
+        },
+        "applicationContributionRaw": 413,
+        "applicationModules": {
+          "tests/fixtures/bl-visitor-region-entry.mts": 413
+        },
+        "linkedEntryRaw": 13553,
+        "distinctMeasuredAssets": 1
+      }
+    },
+    {
+      "label": "Reviewed standing Part",
+      "baseline": {
+        "profile": "browser-local",
+        "digest": "8b20db9661f0283282bb3b5c11b54a095a426612eeff2956d40983205b96694a",
+        "extraction": [],
+        "route": "/withheld",
+        "document": "page",
+        "application": "726b7457d0aac902472f6beaa0988eaa5f85ce6cfe6fb5f3576ab66b06bd9314",
+        "definitions": [
+          "FORMAT",
+          "FINISH"
+        ],
+        "receiver": [
+          411052,
+          134443,
+          112674
+        ],
+        "relationship": [
+          2255,
+          783,
+          612
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 738,
+          "dist/api/livemap/closed/semantic-document.js": 11832,
+          "dist/internal/browser-query-plan.js": 8065,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9216,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 2975,
+          "dist/api/continuation/closed/browser-part-execution.js": 6718,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "applicationContributionRaw": 219,
+        "applicationModules": {
+          "tests/fixtures/bl-part-standing-entry.mts": 219
+        },
+        "linkedEntryRaw": 2191,
+        "distinctMeasuredAssets": 1
+      },
+      "combined": {
+        "profile": "browser-local",
+        "digest": "12bba8dbbd3d67ce74168ebde5d0cca086086ca4b1e12fb43004ed33359ce704",
+        "extraction": [],
+        "route": "/withheld",
+        "document": "page",
+        "application": "726b7457d0aac902472f6beaa0988eaa5f85ce6cfe6fb5f3576ab66b06bd9314",
+        "definitions": [
+          "FORMAT",
+          "FINISH"
+        ],
+        "receiver": [
+          359734,
+          117665,
+          100630
+        ],
+        "relationship": [
+          2255,
+          781,
+          611
+        ],
+        "modules": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/api/livemap/closed/document-charge.js": 739,
+          "dist/api/livemap/closed/semantic-document.js": 11833,
+          "dist/internal/browser-query-plan.js": 225,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-maintained.js": 7126,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720
+        },
+        "applicationContributionRaw": 219,
+        "applicationModules": {
+          "tests/fixtures/bl-part-standing-entry.mts": 219
+        },
+        "linkedEntryRaw": 2212,
+        "distinctMeasuredAssets": 1
+      }
+    }
+  ],
+  "http": {
+    "baseline": [
+      {
+        "fixture": "lang04-a",
+        "route": "/pointer",
+        "digest": "60f5ef56940e1f93d32d71f3fbd696322d7cde48a125d2f25f0826c8dec5062b",
+        "receiver": [
+          438934,
+          142223,
+          119235
+        ],
+        "html": [
+          57352,
+          6942,
+          5715
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          753,
+          337,
+          271
+        ],
+        "ignitionJson": [
+          42433,
+          3831,
+          2913
+        ],
+        "cut": [
+          2123,
+          768,
+          675
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          35317,
+          2365,
+          1936
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "ordinary-part-execution",
+        "route": "/inline",
+        "digest": "9c981ffc8071ebc357bed472587c9c3942a3f4ebeb1af10135dd0e73fb090781",
+        "receiver": [
+          439288,
+          142386,
+          119568
+        ],
+        "html": [
+          13641,
+          4404,
+          3976
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          385,
+          247,
+          188
+        ],
+        "ignitionJson": [
+          9926,
+          2226,
+          1901
+        ],
+        "cut": [
+          1149,
+          521,
+          458
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          6647,
+          1164,
+          983
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "ordinary-part-execution",
+        "route": "/fallback",
+        "digest": "808e185bd77922e7604495107067750cc132ae82fcf3d12cda03699e22be5cdb",
+        "receiver": [
+          439292,
+          142382,
+          119418
+        ],
+        "html": [
+          6464,
+          2707,
+          2502
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          291,
+          216,
+          169
+        ],
+        "ignitionJson": [
+          4614,
+          1616,
+          1388
+        ],
+        "cut": [
+          669,
+          357,
+          308
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          2270,
+          620,
+          504
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "ordinary-part-execution",
+        "route": "/late",
+        "digest": "d4f6184c0c256cffb1de2446d9a408d553886f9cf3030ccc8a78a93521cb5574",
+        "receiver": [
+          439284,
+          142386,
+          119367
+        ],
+        "html": [
+          5151,
+          2507,
+          2305
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          290,
+          222,
+          167
+        ],
+        "ignitionJson": [
+          3630,
+          1504,
+          1290
+        ],
+        "cut": [
+          505,
+          325,
+          287
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          1550,
+          536,
+          438
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "maintained-graphics",
+        "route": "/",
+        "digest": "eefefa1387c15735827b21176f9b145d64a84451083c56d2d65f97f315bfd040",
+        "receiver": [
+          439355,
+          142349,
+          119362
+        ],
+        "html": [
+          39098,
+          8492,
+          7422
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          1601,
+          639,
+          529
+        ],
+        "ignitionJson": [
+          28107,
+          4532,
+          3893
+        ],
+        "cut": [
+          2909,
+          1108,
+          967
+        ],
+        "queryInputs": [
+          259,
+          164,
+          129
+        ],
+        "layout": [
+          20981,
+          2841,
+          2431
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "maintained-graphics",
+        "route": "/unsigned",
+        "digest": "a4c12690d1cb717d251125dc38bb109171911829a5c1a7b2c82fad1280d3a52c",
+        "receiver": [
+          439350,
+          142466,
+          119676
+        ],
+        "html": [
+          2603,
+          1673,
+          1571
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          303,
+          233,
+          183
+        ],
+        "ignitionJson": [
+          1709,
+          958,
+          840
+        ],
+        "cut": [
+          362,
+          266,
+          236
+        ],
+        "queryInputs": [
+          13,
+          33,
+          17
+        ],
+        "layout": null,
+        "placements": null
+      }
+    ],
+    "combined": [
+      {
+        "fixture": "lang04-a",
+        "route": "/pointer",
+        "digest": "2ac90c3100b4d2347f0d97e3e056d4a80d2ce33733a8b849397055a2890ddfa7",
+        "receiver": [
+          370645,
+          118800,
+          101382
+        ],
+        "html": [
+          57352,
+          6943,
+          5677
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          753,
+          335,
+          261
+        ],
+        "ignitionJson": [
+          42433,
+          3834,
+          2920
+        ],
+        "cut": [
+          2123,
+          768,
+          673
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          35317,
+          2366,
+          1932
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "ordinary-part-execution",
+        "route": "/inline",
+        "digest": "fed6bf8ec7155823e46e9cfb4161d4c12a0bb5a21c45db00273d2c5f6ea8109d",
+        "receiver": [
+          385939,
+          123973,
+          105739
+        ],
+        "html": [
+          13641,
+          4404,
+          3964
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          385,
+          247,
+          194
+        ],
+        "ignitionJson": [
+          9926,
+          2223,
+          1912
+        ],
+        "cut": [
+          1149,
+          522,
+          463
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          6647,
+          1164,
+          981
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "ordinary-part-execution",
+        "route": "/fallback",
+        "digest": "0968e70ac9a994081787cfbff92946f39582034073a57c732a81c5f2d35d5c54",
+        "receiver": [
+          386041,
+          123986,
+          105863
+        ],
+        "html": [
+          6464,
+          2707,
+          2528
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          291,
+          216,
+          169
+        ],
+        "ignitionJson": [
+          4614,
+          1615,
+          1387
+        ],
+        "cut": [
+          669,
+          358,
+          311
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          2270,
+          620,
+          504
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "ordinary-part-execution",
+        "route": "/late",
+        "digest": "b699079945cce79503793e28046b072da80374cc32f2d5e68149d7dc8b2998fe",
+        "receiver": [
+          386033,
+          123983,
+          105805
+        ],
+        "html": [
+          5151,
+          2506,
+          2306
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          290,
+          222,
+          161
+        ],
+        "ignitionJson": [
+          3630,
+          1506,
+          1290
+        ],
+        "cut": [
+          505,
+          325,
+          284
+        ],
+        "queryInputs": [
+          2,
+          22,
+          6
+        ],
+        "layout": [
+          1550,
+          536,
+          438
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "maintained-graphics",
+        "route": "/",
+        "digest": "da9aaca70fa865aac4134a5801d41958d93e774fd4f904b5f86084aea56c86a4",
+        "receiver": [
+          386006,
+          123970,
+          105879
+        ],
+        "html": [
+          39098,
+          8498,
+          7408
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          1601,
+          638,
+          514
+        ],
+        "ignitionJson": [
+          28107,
+          4528,
+          3874
+        ],
+        "cut": [
+          2909,
+          1104,
+          964
+        ],
+        "queryInputs": [
+          259,
+          164,
+          129
+        ],
+        "layout": [
+          20981,
+          2841,
+          2435
+        ],
+        "placements": null
+      },
+      {
+        "fixture": "maintained-graphics",
+        "route": "/unsigned",
+        "digest": "c429e9980f022fcbcca7f0cce9c17b5fd67faeefd6e05100625dd12cc7e68977",
+        "receiver": [
+          367495,
+          118304,
+          101072
+        ],
+        "html": [
+          2603,
+          1676,
+          1571
+        ],
+        "htmlWithoutIgnitionAttribute": [
+          303,
+          233,
+          181
+        ],
+        "ignitionJson": [
+          1709,
+          953,
+          836
+        ],
+        "cut": [
+          362,
+          266,
+          237
+        ],
+        "queryInputs": [
+          13,
+          33,
+          17
+        ],
+        "layout": null,
+        "placements": null
+      }
+    ]
+  }
+}

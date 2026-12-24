@@ -1,0 +1,22 @@
+path	A-B added	A-B removed	A-B net	B-R5 added	B-R5 removed	B-R5 net	A-R5 added	A-R5 removed	A-R5 net
+editors/vscode-hson/src/appearance-renderer.ts	4	2	2	0	0	0	4	2	2
+editors/vscode-hson/src/appearance-spans.ts	23	9	14	0	0	0	23	9	14
+editors/vscode-hson/src/binding-intelligence.ts	48	31	17	0	0	0	48	31	17
+editors/vscode-hson/src/delimiter-depth.ts	14	54	-40	1	0	1	15	54	-39
+editors/vscode-hson/src/document-diagnostics.ts	48	37	11	13	5	8	56	37	19
+editors/vscode-hson/src/editor-completion.ts	20	16	4	5	32	-27	25	48	-23
+editors/vscode-hson/src/extension.ts	8	3	5	0	0	0	8	3	5
+editors/vscode-hson/src/highlighting.ts	122	138	-16	2	2	0	122	138	-16
+editors/vscode-hson/src/raw-regions.ts	12	23	-11	0	0	0	12	23	-11
+editors/vscode-hson/src/scratchpad-assistance.ts	6	3	3	0	0	0	6	3	3
+editors/vscode-hson/src/scratchpad-completion.ts	13	3	10	0	0	0	13	3	10
+editors/vscode-hson/src/semantic-tokens.ts	4	2	2	0	0	0	4	2	2
+editors/vscode-hson/src/source-revision.ts	208	0	208	21	14	7	215	0	215
+editors/vscode-hson/src/source-structure.ts	533	0	533	353	207	146	679	0	679
+editors/vscode-hson/src/static-interpolation-diagnostics.ts	11	15	-4	0	0	0	11	15	-4
+editors/vscode-hson/src/structural-editing.ts	94	344	-250	40	11	29	133	354	-221
+editors/vscode-hson/src/tag-admission.ts	16	18	-2	0	0	0	16	18	-2
+editors/vscode-hson/tests/source-revision.built.test.ts	209	0	209	570	1	569	778	0	778
+src/api/transform/parsers/tokenize-hson.ts	1	29	-28	377	74	303	378	103	275
+src/internal/embedded-hson/hson-tagged-source-admission.ts	5	5	0	0	0	0	5	5	0
+src/internal/event-authoring-source.ts	0	0	0	43	1	42	43	1	42

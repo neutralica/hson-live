@@ -1,0 +1,80 @@
+{
+  "baseline": {
+    "bundle": {
+      "raw": 1168200,
+      "gzip": 353501
+    },
+    "memory": {
+      "small": {
+        "encodedBytes": 1571962,
+        "baselineRssMiB": 169.328125,
+        "maxRssMiB": 188.71875,
+        "finalHeapMiB": 34.53076171875
+      },
+      "moderate": {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 173.25,
+        "maxRssMiB": 233.84375,
+        "finalHeapMiB": 61.553871154785156
+      },
+      "constrained": {
+        "encodedBytes": 12582410,
+        "baselineRssMiB": 175.46875,
+        "maxRssMiB": 309.4375,
+        "finalHeapMiB": 98.89192199707031
+      },
+      "large": {
+        "encodedBytes": 27262974,
+        "baselineRssMiB": 188.25,
+        "maxRssMiB": 436.875,
+        "finalHeapMiB": 183.51727294921875
+      }
+    },
+    "nearLimit": {
+      "encodedBytes": 62915858,
+      "baselineRssMiB": 213.15625,
+      "maxRssMiB": 649.0625,
+      "finalHeapMiB": 339.3252868652344
+    },
+    "moderateGrowthMiB": 60.59375
+  },
+  "candidate": {
+    "bundle": {
+      "raw": 1168200,
+      "gzip": 353501
+    },
+    "memory": {
+      "small": {
+        "encodedBytes": 1571962,
+        "baselineRssMiB": 169.859375,
+        "maxRssMiB": 187.671875,
+        "finalHeapMiB": 34.524169921875
+      },
+      "moderate": {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 170.421875,
+        "maxRssMiB": 231.109375,
+        "finalHeapMiB": 61.544898986816406
+      },
+      "constrained": {
+        "encodedBytes": 12582410,
+        "baselineRssMiB": 177.078125,
+        "maxRssMiB": 295.09375,
+        "finalHeapMiB": 98.8136215209961
+      },
+      "large": {
+        "encodedBytes": 27262974,
+        "baselineRssMiB": 189.28125,
+        "maxRssMiB": 434.875,
+        "finalHeapMiB": 183.52383422851562
+      }
+    },
+    "nearLimit": {
+      "encodedBytes": 62915858,
+      "baselineRssMiB": 219.953125,
+      "maxRssMiB": 654,
+      "finalHeapMiB": 339.76050567626953
+    },
+    "moderateGrowthMiB": 60.6875
+  }
+}

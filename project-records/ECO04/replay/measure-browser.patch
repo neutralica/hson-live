@@ -1,0 +1,38 @@
+--- project-records/ECO02/replay/measure-browser.mjs	2026-12-22 16:51:54
++++ measure-browser.mjs	2026-12-22 17:31:23
+@@ -33,6 +33,9 @@
+   const peer = input?.closest("section");
+   const pointer = document.querySelector(".tracking-surface");
+   const passive = [...document.querySelectorAll(".eco-passive")];
++  const passiveText = passive.map(node => node.firstChild);
++  const owned = [...peer.querySelectorAll("*")];
++  const characters = owned.map(node => node.firstChild);
+   if (!input || !peer || !pointer) throw Error("fixture missing");
+   const verify = value => {
+     if (wide && !peer.textContent.includes("Fahrenheit: " + Math.round((value * 9) / 5 + 32) + " °F")) {
+@@ -76,7 +79,9 @@
+   }
+   records.push(...observer.takeRecords());
+   observer.disconnect();
+-  if (!input.isConnected || !peer.isConnected || passive.some(node => !node.isConnected) || errors.length !== errorCount) {
++  const finalPeers = [...peer.querySelectorAll("*")];
++  if (!input.isConnected || !peer.isConnected || passive.some((node, index) => !node.isConnected || node.firstChild !== passiveText[index])
++    || owned.some((node, index) => node !== finalPeers[index] || node.firstChild !== characters[index]) || errors.length !== errorCount) {
+     throw Error("native continuity failed " + JSON.stringify(errors));
+   }
+   if (kind === "blocked") {
+@@ -118,10 +123,14 @@
+       if (mode === "all") {
+         if (!wide && kind === "blocked") await new Promise(resolve => setTimeout(resolve, 30));
+         await command("HeapProfiler.collectGarbage");
++        const heapBefore = await command("Runtime.getHeapUsage");
+         await command("HeapProfiler.startSampling", { samplingInterval: 16384,
+           includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+         await batch(kind, n);
+         row.allocation = sum((await command("HeapProfiler.stopSampling")).profile.head);
++        await command("HeapProfiler.collectGarbage");
++        const heapAfter = await command("Runtime.getHeapUsage");
++        row.heap = [heapBefore.usedSize, heapAfter.usedSize];
+         if (!wide && kind === "blocked") await new Promise(resolve => setTimeout(resolve, 30));
+         const trace = [], complete = [];
+         events.set("Tracing.dataCollected", trace);

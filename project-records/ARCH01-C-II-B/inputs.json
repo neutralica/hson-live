@@ -1,0 +1,115 @@
+{
+  "baselineReceipt": {
+    "bytes": 6911,
+    "path": ".git/integration-reports/d124c523c7f0a28295686e454a041dbc0aafad8d/attempt-Zg8yq6/receipt.json",
+    "sha256": "03e23fec74140c7298a6169d3b75cffa47c933ba964d6db22feb9f03d97b0a44"
+  },
+  "gitEvidence": {
+    "project-records/ECO01-B/REPORT.md": {
+      "blob": "6005b4fb56fc52e7ad34ca36064eb7fd4dbed61d",
+      "bytes": 11243,
+      "commit": "519715edc247a3f9e6c745246541e89cefe7ecdc",
+      "sha256": "7a9ede448d8a01593548d8993644574de001e71f77d08730d249a9b9c0140221"
+    },
+    "project-records/ECO01-B/delivery.json": {
+      "blob": "412b04bc2234f79f9114961214ba2d96c6ec70d0",
+      "bytes": 40867,
+      "commit": "519715edc247a3f9e6c745246541e89cefe7ecdc",
+      "sha256": "d842d470bda7d744afc8e3fc718efbb5ab422f13803e71fc92f9ebae7ff39e60"
+    },
+    "project-records/ECO02/REPORT.md": {
+      "blob": "be38a55a1229d52d0c892c551213aa1a5ecc0e63",
+      "bytes": 18698,
+      "commit": "ab2abd28e4af9b0d861eba530e56901aefb98df4",
+      "sha256": "56ba956fe6146d29b6bde593db7d6b345642b2aaa67d892f24ba53f338c11931"
+    },
+    "project-records/ECO04/REPORT.md": {
+      "blob": "2190755d20010424c3bdcf1a7d5824434e6b6eed",
+      "bytes": 16921,
+      "commit": "be3a2cadbd005ac5dacdb64835176004105d0a86",
+      "sha256": "0b78a1542c5862fe2d7c3aa6380e3327940ccb1cd953b4ed646fad66d16d6f9f"
+    },
+    "project-records/ECO04/replay/visitor-measure.inc": {
+      "blob": "df3644c609af5c1ca59bd522ab122672d5dc5ec1",
+      "bytes": 4480,
+      "commit": "be3a2cadbd005ac5dacdb64835176004105d0a86",
+      "sha256": "f7a3e54cc86f9b327191c72828978e606bffb8f6ebec08669301f33c6b663bc0"
+    },
+    "project-records/ECO05/QUALIFICATION.md": {
+      "blob": "97974bb55adba197d3eefa74c72ba502bd8d9d23",
+      "bytes": 4398,
+      "commit": "b538ed15e550e7578670e693ec0514cec54617eb",
+      "sha256": "8051dac891007f6d9819cd6bd86cb39db9a37dd4dc4a007f609b54b37e40801f"
+    },
+    "project-records/ECO05/canon-native-node22-status.txt": {
+      "blob": "c6c9df213a30331b2f4dd90f85d96218d56d970f",
+      "bytes": 197,
+      "commit": "b538ed15e550e7578670e693ec0514cec54617eb",
+      "sha256": "93c7ce3ae15aff3b19974a68b2c44717d33f553fec4e97bad6ba43a1ebbda8e2"
+    },
+    "project-records/ECO05/replay/assets.mjs": {
+      "blob": "35d5a756826830d20893b847dc93ea01a9fcaa83",
+      "bytes": 1954,
+      "commit": "b538ed15e550e7578670e693ec0514cec54617eb",
+      "sha256": "6ddbcb5aa4c564a7f4d2ae86ac1e937e7dba73243ce0ca974bbd476d99c12099"
+    },
+    "project-records/ECO05/replay/visitor-episodes.py": {
+      "blob": "e8afbcde11db098c557f871c2af2fa4895d7c818",
+      "bytes": 4220,
+      "commit": "b538ed15e550e7578670e693ec0514cec54617eb",
+      "sha256": "0ec818ef50d14a6d8a2b6132971d7eddfa5fa852a9a4291e6b119c30692f57a8"
+    },
+    "project-records/qualification/ledger.json": {
+      "blob": "8ede13799fbb9070e988b5c198f40c6a9d9e7a5f",
+      "bytes": 252828,
+      "commit": "d124c523c7f0a28295686e454a041dbc0aafad8d",
+      "sha256": "022273bb9c173ed14f49f4cccf479a8a4367825a98062e1a23eee8dcce972016"
+    },
+    "src/internal/browser-local-plan.js": {
+      "blob": "b2106c7ec11a030cd8482f167d612a11a638d47c",
+      "bytes": 9639,
+      "commit": "7f9bb7796601a6979e074c97967ab0d717e33fa0",
+      "sha256": "1d6a5d5efb56a23b6760e3df7fce9187dc210e4bd570c722065d140e3e9c6d90"
+    },
+    "tests/bl-part-standing.dist.test.mjs": {
+      "blob": "a4e07db5fdf5535e2ab22029db76491701deb763",
+      "bytes": 19625,
+      "commit": "6ebf0ddcbbea4c71c03ddb84240d2683081cb2c2",
+      "sha256": "cdbc7a89f74ed01579639d17b16622968083da980ab0bdfeaf713b3d6983a4cb"
+    }
+  },
+  "retainedFiles": {
+    "audit-reports/arch01-2026-12-19/REPORT.md": {
+      "bytes": 53031,
+      "sha256": "21651b604cb765e2c4d9222193e2d1b38d0ada7af0e09aacb581fc82daf8e6c9"
+    },
+    "audit-reports/arch01-ab-2026-12-22/assertion-disposition.md": {
+      "bytes": 4315,
+      "sha256": "25f58726aa76b4b68732cf06a78dc9c1a8365818681ad0ac18d2627cfb1dc6b4"
+    },
+    "audit-reports/arch01-c-i-2026-12-22/REPORT.md": {
+      "bytes": 35422,
+      "sha256": "c704ca9bc439452a67b5a8725b724aba9a429bc91c035cd556e542a33753c65d"
+    },
+    "audit-reports/arch01-c-ii-a-2026-12-22/REPORT.md": {
+      "bytes": 10872,
+      "sha256": "3ec217e6b3da17a934171434d0e183d11c16b1d94c405ca9a56a1e65a9f0e8a5"
+    },
+    "audit-reports/eco01-a-2026-12-22/REPORT.md": {
+      "bytes": 10691,
+      "sha256": "f4c02d0397cdb16ab3a198feeef23df01468025abb4ae8577e0d9c70718bbce6"
+    },
+    "audit-reports/eco03-a-2026-12-22/REPORT.md": {
+      "bytes": 10765,
+      "sha256": "a6b3dd5b35b94d1cbfaa858cb9bb478813faaf806694218c69ff2a5b45a9752b"
+    },
+    "audit-reports/eco03-bi-2026-12-22/identities.json": {
+      "bytes": 10458,
+      "sha256": "391dfb0e5832eb26e0b339fecb7f658d00a11b0ec9e46b4da44c44c3e3d75c10"
+    },
+    "audit-reports/eco03-biib-2026-12-22/REPORT.md": {
+      "bytes": 11250,
+      "sha256": "e455fbd7de7dd893e660ec367d00b5db34d8ce80ce0fafbe7090661e24135fa0"
+    }
+  }
+}

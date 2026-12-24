@@ -1,0 +1,3 @@
+864:Visitor Data establishes, moves and retires nested styled Parts and their native Events [Error [ERR_TEST_FAILURE]: test timed out after 60000ms] {
+867:  cause: 'test timed out after 60000ms'
+869:tests/bl-visitor-regions.dist.test.mjs failed: timeout

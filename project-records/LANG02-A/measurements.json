@@ -1,0 +1,266 @@
+{
+  "baseline": "748b6e151352eb411afb9d60fea5bd45a9a318b0",
+  "candidate": "81590d6ecc242e9e39f012589962ce40f5047923",
+  "measuredBuild": "73f99be77ca603da4bb043524e02da7ab6ab68df",
+  "buildNote": "Final fixture changes are outside the measured build inputs.",
+  "node": "v22.20.0",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "npm": "11.7.0",
+  "sizes": {
+    "baseline": {
+      "dist/hosted-document-closed.js": {
+        "raw": 318135,
+        "gzip": 100541
+      },
+      "dist/hosted-document-ordinary.js": {
+        "raw": 835750,
+        "gzip": 249812
+      },
+      "dist/hosted-document.js": {
+        "raw": 1174462,
+        "gzip": 354111
+      },
+      "editors/vscode-hson/dist/extension.js": {
+        "raw": 24516609,
+        "gzip": 4188316
+      },
+      "editors/vscode-hson/node_modules/hson-schema-typescript-plugin/dist/index.cjs": {
+        "raw": 21407214,
+        "gzip": 3550105
+      }
+    },
+    "candidate": {
+      "dist/hosted-document-closed.js": {
+        "raw": 318135,
+        "gzip": 100541
+      },
+      "dist/hosted-document-ordinary.js": {
+        "raw": 837908,
+        "gzip": 250297
+      },
+      "dist/hosted-document.js": {
+        "raw": 1176561,
+        "gzip": 354693
+      },
+      "editors/vscode-hson/dist/extension.js": {
+        "raw": 24522106,
+        "gzip": 4189314
+      },
+      "editors/vscode-hson/node_modules/hson-schema-typescript-plugin/dist/index.cjs": {
+        "raw": 21412032,
+        "gzip": 3550874
+      }
+    }
+  },
+  "pack": {
+    "baseline": {
+      "archive": 4657683,
+      "unpacked": 22299812,
+      "entries": 3383,
+      "dist": 15612224
+    },
+    "candidate": {
+      "archive": 4661310,
+      "unpacked": 22321159,
+      "entries": 3383,
+      "dist": 15628177
+    }
+  },
+  "deck": {
+    "pointer": {
+      "authoredUnits": [
+        358,
+        356
+      ],
+      "events": [
+        "track"
+      ],
+      "result": "equal native markup"
+    },
+    "livePreview": {
+      "authoredUnits": [
+        309,
+        307
+      ],
+      "events": [
+        "edit"
+      ],
+      "result": "equal native markup"
+    },
+    "colorMixer": {
+      "authoredUnits": [
+        968,
+        968
+      ],
+      "events": [
+        "red",
+        "green",
+        "blue"
+      ],
+      "result": "equal native markup"
+    },
+    "graphics": {
+      "authoredUnits": [
+        661,
+        661
+      ],
+      "events": [
+        "adjust"
+      ],
+      "result": "equal native markup"
+    }
+  },
+  "measurementOrder": [
+    "baseline",
+    "candidate"
+  ],
+  "first": {
+    "specimens": 5,
+    "iterations": 200,
+    "authoredUnits": [
+      1295,
+      1279
+    ],
+    "samples": [
+      [
+        {
+          "elapsedMs": 209.97,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 203.27,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 197.87,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 194.78,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 186.8,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 185.91,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 188.18,
+          "count": 222400
+        }
+      ],
+      [
+        {
+          "elapsedMs": 231.93,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 229.85,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 214.08,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 212.97,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 202.74,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 208.84,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 222.21,
+          "count": 219200
+        }
+      ]
+    ],
+    "medianMs": [
+      194.78,
+      214.08
+    ]
+  },
+  "repeat": {
+    "specimens": 5,
+    "iterations": 200,
+    "authoredUnits": [
+      1295,
+      1279
+    ],
+    "samples": [
+      [
+        {
+          "elapsedMs": 184.47,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 180.18,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 174.65,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 171.89,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 165.04,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 181.41,
+          "count": 222400
+        },
+        {
+          "elapsedMs": 171.79,
+          "count": 222400
+        }
+      ],
+      [
+        {
+          "elapsedMs": 202.02,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 200.85,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 192.4,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 188.1,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 190.86,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 190.98,
+          "count": 219200
+        },
+        {
+          "elapsedMs": 188.01,
+          "count": 219200
+        }
+      ]
+    ],
+    "medianMs": [
+      174.65,
+      190.98
+    ]
+  }
+}

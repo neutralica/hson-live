@@ -1,0 +1,21 @@
+{
+  "scope": "m07-npm-v1",
+  "status": "passed",
+  "sha256": "2de6440de9752e81dd1ec6b66c88de076e0801edfcd147c8a1a1869969fdd235",
+  "bytes": 4871254,
+  "moduleSha256": "3d0e6f8540267d0091408be1bd796ae0501fda11070f0725f2a713af666ec4ac",
+  "ordinaryModuleSha256": "9ac8571f3b054679b229724007b33815e89d94b20d11f5d6d944737c28ff7882",
+  "files": 3502,
+  "browser": {
+    "pid": 9830,
+    "version": "Chrome/159.0.8154.113",
+    "profile": "ordinary",
+    "servedSha256": "9ac8571f3b054679b229724007b33815e89d94b20d11f5d6d944737c28ff7882",
+    "negativeControls": [
+      "wrong profile",
+      "altered bytes",
+      "wrong URL digest"
+    ]
+  },
+  "consumerRemoved": true
+}

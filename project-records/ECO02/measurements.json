@@ -1,0 +1,6482 @@
+{
+  "browser": [
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": "deck",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 1.6791666666977108,
+        "p95": 2
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 1.6822916666666667,
+        "p95": 2
+      },
+      "passesMs": [
+        1.6828125000465661,
+        1.6546875000931323,
+        1.7093749998603016
+      ],
+      "allocationPerEvent": 2160757.5263157897,
+      "gcPer100": {
+        "minor": 51.31578947368421,
+        "major": 0.0,
+        "ms": 4.188815789473685
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 4.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 3.0,
+        "completeChecks": 1.0,
+        "schemaChecks": 1.0,
+        "resourceReconciliations": 4.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 408.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 3.0,
+        "nativeCharacterWrites": 1.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.35989583244857687,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 1.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.14166666637174785,
+        "nativeQualificationMs": 0.13906250063640377,
+        "localQueryMs": 0.0005208333798994621,
+        "localQueryReuses": 1.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 1.2343750000776101,
+        "exactRootBytes": 16233.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "attributes": 3.0,
+        "characterData": 1.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": "deck",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.047395833457509674,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.04791666675979892,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.046875,
+        0.046875000232830644,
+        0.05000000004656613
+      ],
+      "allocationPerEvent": 27632.07894736842,
+      "gcPer100": {
+        "minor": 1.3157894736842106,
+        "major": 0.0,
+        "ms": 0.2407894736842105
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 68.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.023958333457509678,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "baseline",
+      "width": "deck",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.0685185184357343,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.0685185184357343,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.06944444444444445,
+        0.06944444444444445,
+        0.06666666641831398
+      ],
+      "allocationPerEvent": 42550.10810810811,
+      "gcPer100": {
+        "minor": 2.7027027027027026,
+        "major": 0.0,
+        "ms": 0.5121621621621621
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 136.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.04259259239942939,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": "deck-instrument",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 1.5317708333798994,
+        "p95": 1.7999999970197678
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 1.534374999968956,
+        "p95": 1.7999999970197678
+      },
+      "passesMs": [
+        1.5265625000465661,
+        1.5453124998603016,
+        1.53125
+      ],
+      "allocationPerEvent": 2028722.0789473685,
+      "gcPer100": {
+        "minor": 47.36842105263158,
+        "major": 0.0,
+        "ms": 3.780263157894737
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 3.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 2.0,
+        "completeChecks": 1.0,
+        "schemaChecks": 1.0,
+        "resourceReconciliations": 3.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 408.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 2.0,
+        "nativeCharacterWrites": 1.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.3432291665424903,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 1.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.14114583275901774,
+        "nativeQualificationMs": 0.13229166677532098,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 1.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 1.098958333876605,
+        "exactRootBytes": 16236.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "attributes": 2.0,
+        "characterData": 1.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": "deck-instrument",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.0499999998913457,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.05052083327124516,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.045312499860301614,
+        0.046875,
+        0.05937499995343387
+      ],
+      "allocationPerEvent": 31302.815789473683,
+      "gcPer100": {
+        "minor": 1.3157894736842106,
+        "major": 0.0,
+        "ms": 0.2111842105263158
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 68.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.01770833336437742,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "baseline",
+      "width": "deck-instrument",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.0648148146768411,
+        "p95": 0.20000000298023224
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.0648148146768411,
+        "p95": 0.20000000298023224
+      },
+      "passesMs": [
+        0.06388888880610466,
+        0.06666666641831398,
+        0.06388888880610466
+      ],
+      "allocationPerEvent": 41286.81081081081,
+      "gcPer100": {
+        "minor": 2.7027027027027026,
+        "major": 0.0,
+        "ms": 0.41216216216216217
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 136.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.03796296235587862,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": "0",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 1.2895833333022892,
+        "p95": 1.5
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 2.5182291666666665,
+        "p95": 2.9000000059604645
+      },
+      "passesMs": [
+        2.520312499953434,
+        2.5203125001862645,
+        2.5140624998603016
+      ],
+      "allocationPerEvent": 3636926.236842105,
+      "gcPer100": {
+        "minor": 53.94736842105263,
+        "major": 0.0,
+        "ms": 4.882236842105263
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 836.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.6958333339231709,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.31093750048118335,
+        "nativeQualificationMs": 0.25000000015522045,
+        "localQueryMs": 0.001041666604578495,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 1.6760416666511446,
+        "exactRootBytes": 35316.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": "0",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.05260416663562258,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.05312499993791183,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.0546875,
+        0.053124999860301614,
+        0.05156249995343387
+      ],
+      "allocationPerEvent": 34744.89473684211,
+      "gcPer100": {
+        "minor": 1.3157894736842106,
+        "major": 0.0,
+        "ms": 0.24078947368421053
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 76.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.02239583347303172,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "baseline",
+      "width": "0",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.07222222205665377,
+        "p95": 0.19999998807907104
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.07314814806536392,
+        "p95": 0.19999998807907104
+      },
+      "passesMs": [
+        0.07222222205665377,
+        0.07500000008278424,
+        0.07222222205665377
+      ],
+      "allocationPerEvent": 51218.10810810811,
+      "gcPer100": {
+        "minor": 2.7027027027027026,
+        "major": 0.0,
+        "ms": 0.32432432432432434
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 152.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.038888889054457344,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": "192",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 5.663541666076829,
+        "p95": 6.299999997019768
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 11.128125000046566,
+        "p95": 12.5
+      },
+      "passesMs": [
+        11.029687500093132,
+        11.415624999906868,
+        10.939062500139698
+      ],
+      "allocationPerEvent": 17988385.55263158,
+      "gcPer100": {
+        "minor": 53.94736842105263,
+        "major": 0.0,
+        "ms": 9.411184210526315
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 5060.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 2.8494791675669453,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 1.3411458327124517,
+        "nativeQualificationMs": 0.9609375024835268,
+        "localQueryMs": 0.004166666728754838,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 7.89635416585952,
+        "exactRootBytes": 177780.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": "192",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.11250000012417634,
+        "p95": 0.20000000298023224
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.11302083342646559,
+        "p95": 0.20000000298023224
+      },
+      "passesMs": [
+        0.11406250018626451,
+        0.11250000004656613,
+        0.11250000004656613
+      ],
+      "allocationPerEvent": 78224.81578947368,
+      "gcPer100": {
+        "minor": 1.3157894736842106,
+        "major": 0.0,
+        "ms": 0.2118421052631579
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 460.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.08125000012417634,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "baseline",
+      "width": "192",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.19814814820333762,
+        "p95": 0.29999999701976776
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.19907407407407407,
+        "p95": 0.29999999701976776
+      },
+      "passesMs": [
+        0.20833333333333334,
+        0.19444444444444445,
+        0.19444444444444445
+      ],
+      "allocationPerEvent": 111239.94594594595,
+      "gcPer100": {
+        "minor": 5.405405405405405,
+        "major": 0.0,
+        "ms": 0.5040540540540541
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 920.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.16018518543353788,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": "500",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 12.528124999099722,
+        "p95": 13.300000011920929
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 24.681249999984477,
+        "p95": 26.299999997019768
+      },
+      "passesMs": [
+        24.5218749998603,
+        24.943750000093132,
+        24.578125
+      ],
+      "allocationPerEvent": 41398262.815789476,
+      "gcPer100": {
+        "minor": 115.78947368421052,
+        "major": 0.0,
+        "ms": 26.15328947368421
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 11836.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 6.1645833337679505,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 2.9723958335040757,
+        "nativeQualificationMs": 2.0562500002173087,
+        "localQueryMs": 0.004687499953433871,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 17.771354167101283,
+        "exactRootBytes": 406316.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": "500",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.20833333341094354,
+        "p95": 0.30000001192092896
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.2088541667132328,
+        "p95": 0.30000001192092896
+      },
+      "passesMs": [
+        0.20781250018626451,
+        0.20625000004656613,
+        0.21249999990686774
+      ],
+      "allocationPerEvent": 102054.84210526316,
+      "gcPer100": {
+        "minor": 3.9473684210526314,
+        "major": 0.0,
+        "ms": 0.38223684210526315
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 1076.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.18281249973612526,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "baseline",
+      "width": "500",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.3851851851299957,
+        "p95": 0.5
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.3851851851299957,
+        "p95": 0.5
+      },
+      "passesMs": [
+        0.3833333332505491,
+        0.3833333332505491,
+        0.3888888888888889
+      ],
+      "allocationPerEvent": 187734.91891891893,
+      "gcPer100": {
+        "minor": 8.108108108108109,
+        "major": 0.0,
+        "ms": 0.7337837837837838
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 2152.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.3574074070762705,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": "1000",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 24.165624999984477,
+        "p95": 25.099999994039536
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 47.654687499937914,
+        "p95": 49.3999999910593
+      },
+      "passesMs": [
+        47.609375,
+        47.903124999953434,
+        47.4515624998603
+      ],
+      "allocationPerEvent": 79316648.55263159,
+      "gcPer100": {
+        "minor": 224.3421052631579,
+        "major": 2.6315789473684212,
+        "ms": 80.52894736842106
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 22836.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 11.682812499736125,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 5.630208333876605,
+        "nativeQualificationMs": 3.8161458329608045,
+        "localQueryMs": 0.005208333410943548,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 34.68489583255723,
+        "exactRootBytes": 777316.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": "1000",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.3635416665735344,
+        "p95": 0.4000000059604645
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.3640624998758237,
+        "p95": 0.4000000059604645
+      },
+      "passesMs": [
+        0.36093749990686774,
+        0.3703124998137355,
+        0.36093749990686774
+      ],
+      "allocationPerEvent": 130754.71052631579,
+      "gcPer100": {
+        "minor": 6.578947368421052,
+        "major": 0.0,
+        "ms": 0.6098684210526315
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 2076.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.34114583356616396,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "baseline",
+      "width": "1000",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.7129629631009367,
+        "p95": 0.800000011920929
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.7129629631009367,
+        "p95": 0.800000011920929
+      },
+      "passesMs": [
+        0.6944444444444444,
+        0.7111111113594638,
+        0.7333333334989018
+      ],
+      "allocationPerEvent": 246388.1081081081,
+      "gcPer100": {
+        "minor": 10.81081081081081,
+        "major": 0.0,
+        "ms": 0.9243243243243244
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "nativeQualifications": 4152.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.6777777771155039,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "exactRootBytes": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": "deck",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 1.6604166667287548,
+        "p95": 2
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 1.6635416666201006,
+        "p95": 2
+      },
+      "passesMs": [
+        1.6421874999068677,
+        1.6656250001396984,
+        1.6828124998137355
+      ],
+      "allocationPerEvent": 2180157.2105263155,
+      "gcPer100": {
+        "minor": 51.31578947368421,
+        "major": 0.0,
+        "ms": 4.325000000000001
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 4.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 3.0,
+        "completeChecks": 1.0,
+        "schemaChecks": 1.0,
+        "resourceReconciliations": 4.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 16233.0,
+        "fullRootAccounting": 1.0,
+        "fullRootAccountingBytes": 16233.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 408.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 3.0,
+        "nativeCharacterWrites": 1.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.3572916667132328,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 1.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.1463541661699613,
+        "nativeQualificationMs": 0.13437499982925752,
+        "localQueryMs": 0.0010416666821887095,
+        "localQueryReuses": 1.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 1.209895833550642,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "attributes": 3.0,
+        "characterData": 1.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": "deck",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.046875,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.04791666668218871,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.048437500139698386,
+        0.046875,
+        0.04843749990686774
+      ],
+      "allocationPerEvent": 34525.52631578947,
+      "gcPer100": {
+        "minor": 1.3157894736842106,
+        "major": 0.0,
+        "ms": 0.23947368421052634
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 68.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.017708333286767203,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "candidate",
+      "width": "deck",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.06666666669426141,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.06759259256499785,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.06944444444444445,
+        0.06944444444444445,
+        0.06388888880610466
+      ],
+      "allocationPerEvent": 46999.94594594595,
+      "gcPer100": {
+        "minor": 2.7027027027027026,
+        "major": 0.0,
+        "ms": 0.4554054054054054
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 136.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.03703703689906332,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": "deck-instrument",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.9838541666977108,
+        "p95": 1.2000000029802322
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.9864583333643774,
+        "p95": 1.2000000029802322
+      },
+      "passesMs": [
+        0.9968749999534339,
+        0.9750000000931323,
+        0.9875000000465661
+      ],
+      "allocationPerEvent": 1034590.3157894737,
+      "gcPer100": {
+        "minor": 37.5,
+        "major": 0.0,
+        "ms": 3.0046052631578943
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 3.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 2.0,
+        "completeChecks": 1.0,
+        "schemaChecks": 1.0,
+        "resourceReconciliations": 3.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 3.0,
+        "nativeQualifications": 408.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 2.0,
+        "nativeCharacterWrites": 1.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.34687499965851504,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 1.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.13750000041909516,
+        "nativeQualificationMs": 0.13750000057431558,
+        "localQueryMs": 0.0005208333798994621,
+        "localQueryReuses": 1.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.5499999998913457,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "attributes": 2.0,
+        "characterData": 1.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": "deck-instrument",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.04791666668218871,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.04895833336437742,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.048437500139698386,
+        0.04843749990686774,
+        0.05000000004656613
+      ],
+      "allocationPerEvent": 31179.57894736842,
+      "gcPer100": {
+        "minor": 2.6315789473684212,
+        "major": 0.0,
+        "ms": 0.26973684210526316
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 68.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.02187499962747097,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "candidate",
+      "width": "deck-instrument",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.06666666669426141,
+        "p95": 0.19999998807907104
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.06666666669426141,
+        "p95": 0.19999998807907104
+      },
+      "passesMs": [
+        0.06944444444444445,
+        0.06666666683223513,
+        0.06388888880610466
+      ],
+      "allocationPerEvent": 36394.75675675676,
+      "gcPer100": {
+        "minor": 2.7027027027027026,
+        "major": 0.0,
+        "ms": 0.4783783783783784
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 136.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.028703704062435362,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": "0",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.680208333224679,
+        "p95": 0.800000011920929
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 1.3010416667287548,
+        "p95": 1.5
+      },
+      "passesMs": [
+        1.3109375000931323,
+        1.3015624999534339,
+        1.2906250001396984
+      ],
+      "allocationPerEvent": 1461572.394736842,
+      "gcPer100": {
+        "minor": 34.21052631578947,
+        "major": 0.0,
+        "ms": 2.8578947368421055
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 2.0,
+        "nativeQualifications": 836.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.6671875001241764,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.30312500055879354,
+        "nativeQualificationMs": 0.22916666674427688,
+        "localQueryMs": 0.0015625000620881717,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.49687500003104407,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": "0",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.05052083327124516,
+        "p95": 0.10000000894069672
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.051041666651144624,
+        "p95": 0.10000000894069672
+      },
+      "passesMs": [
+        0.05156249995343387,
+        0.05312500009313226,
+        0.04843749990686774
+      ],
+      "allocationPerEvent": 34316.55263157895,
+      "gcPer100": {
+        "minor": 1.3157894736842106,
+        "major": 0.0,
+        "ms": 0.2421052631578947
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 76.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.02239583347303172,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "candidate",
+      "width": "0",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.07129629618591732,
+        "p95": 0.19999998807907104
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.07222222219462748,
+        "p95": 0.19999998807907104
+      },
+      "passesMs": [
+        0.07222222205665377,
+        0.07500000008278424,
+        0.06944444444444445
+      ],
+      "allocationPerEvent": 45214.648648648654,
+      "gcPer100": {
+        "minor": 2.7027027027027026,
+        "major": 0.0,
+        "ms": 0.33513513513513515
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 152.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.049074074184453045,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": "192",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 2.7411458333954215,
+        "p95": 3.2000000029802322
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 5.2953124999379115,
+        "p95": 6.0999999940395355
+      },
+      "passesMs": [
+        5.606249999953434,
+        5.162499999860302,
+        5.1171875
+      ],
+      "allocationPerEvent": 6493165.815789473,
+      "gcPer100": {
+        "minor": 38.1578947368421,
+        "major": 0.0,
+        "ms": 5.613157894736842
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 2.0,
+        "nativeQualifications": 5060.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 2.88333333353512,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 1.3578125004811834,
+        "nativeQualificationMs": 0.9843749994567285,
+        "localQueryMs": 0.002083333364377419,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 2.0453124998603016,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": "192",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.11093750006208818,
+        "p95": 0.20000000298023224
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.11145833336437742,
+        "p95": 0.20000000298023224
+      },
+      "passesMs": [
+        0.11093749990686774,
+        0.11250000004656613,
+        0.11093750013969839
+      ],
+      "allocationPerEvent": 74117.73684210525,
+      "gcPer100": {
+        "minor": 1.3157894736842106,
+        "major": 0.0,
+        "ms": 0.2118421052631579
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 460.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.08125000020178656,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "candidate",
+      "width": "192",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.19722222219462748,
+        "p95": 0.29999999701976776
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.19722222219462748,
+        "p95": 0.29999999701976776
+      },
+      "passesMs": [
+        0.20000000008278424,
+        0.19722222205665377,
+        0.19444444444444445
+      ],
+      "allocationPerEvent": 117270.59459459459,
+      "gcPer100": {
+        "minor": 2.7027027027027026,
+        "major": 0.0,
+        "ms": 0.44864864864864873
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 920.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.15925925942482771,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": "500",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 5.705208333441988,
+        "p95": 6.0999999940395355
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 11.049999999968955,
+        "p95": 11.799999997019768
+      },
+      "passesMs": [
+        10.973437499953434,
+        11.051562499953434,
+        11.125
+      ],
+      "allocationPerEvent": 14866541.131578948,
+      "gcPer100": {
+        "minor": 43.421052631578945,
+        "major": 0.0,
+        "ms": 8.74671052631579
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 2.0,
+        "nativeQualifications": 11836.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 6.12708333445092,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 2.933854165331771,
+        "nativeQualificationMs": 2.00572916935198,
+        "localQueryMs": 0.0026041666666666665,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 4.285937498866891,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": "500",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.2119791666045785,
+        "p95": 0.30000001192092896
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.21249999998447797,
+        "p95": 0.30000001192092896
+      },
+      "passesMs": [
+        0.2109375,
+        0.21562499995343387,
+        0.2109375
+      ],
+      "allocationPerEvent": 100225.3947368421,
+      "gcPer100": {
+        "minor": 4.605263157894737,
+        "major": 0.0,
+        "ms": 0.42894736842105263
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 1076.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.19114583249514303,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "candidate",
+      "width": "500",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.397222222139438,
+        "p95": 0.5
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.39814814801017445,
+        "p95": 0.5
+      },
+      "passesMs": [
+        0.39444444411330754,
+        0.4027777777777778,
+        0.397222222139438
+      ],
+      "allocationPerEvent": 188585.24324324325,
+      "gcPer100": {
+        "minor": 12.162162162162163,
+        "major": 0.0,
+        "ms": 0.8635135135135135
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 2152.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.36111111124908485,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": "1000",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 10.673958332665885,
+        "p95": 11.200000002980232
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 20.67083333339542,
+        "p95": 21.600000008940697
+      },
+      "passesMs": [
+        20.6546874998603,
+        20.58750000037253,
+        20.770312499953434
+      ],
+      "allocationPerEvent": 28207113.89473684,
+      "gcPer100": {
+        "minor": 85.52631578947368,
+        "major": 0.0,
+        "ms": 23.990131578947373
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 2.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 2.0,
+        "schemaChecks": 2.0,
+        "resourceReconciliations": 2.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 2.0,
+        "nativeQualifications": 22836.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 2.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 11.454687498897934,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 2.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 5.445833333069459,
+        "nativeQualificationMs": 3.7859374997206032,
+        "localQueryMs": 0.0026041665890564523,
+        "localQueryReuses": 2.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 8.061979167318592,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {
+        "characterData": 2.0
+      }
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": "1000",
+      "passes": 3,
+      "count": 192,
+      "synchronous": {
+        "n": 192,
+        "mean": 0.37395833324020106,
+        "p95": 0.5
+      },
+      "throughMicrotasks": {
+        "n": 192,
+        "mean": 0.3760416666045785,
+        "p95": 0.5
+      },
+      "passesMs": [
+        0.37031250004656613,
+        0.3703124998137355,
+        0.38749999995343387
+      ],
+      "allocationPerEvent": 133985.44736842107,
+      "gcPer100": {
+        "minor": 6.578947368421052,
+        "major": 0.0,
+        "ms": 0.6269736842105262
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 2076.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.3442708331470688,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    },
+    {
+      "kind": "blocked",
+      "arm": "candidate",
+      "width": "1000",
+      "passes": 3,
+      "count": 108,
+      "synchronous": {
+        "n": 108,
+        "mean": 0.706481481315913,
+        "p95": 0.7999999970197678
+      },
+      "throughMicrotasks": {
+        "n": 108,
+        "mean": 0.706481481315913,
+        "p95": 0.7999999970197678
+      },
+      "passesMs": [
+        0.7083333333333334,
+        0.7083333329194121,
+        0.7027777776949935
+      ],
+      "allocationPerEvent": 240711.45945945947,
+      "gcPer100": {
+        "minor": 10.81081081081081,
+        "major": 0.0,
+        "ms": 0.8027027027027027
+      },
+      "countersPerEvent": {
+        "operandBytes": 0.0,
+        "graphOperations": 0.0,
+        "pathNodeVisits": 0.0,
+        "clonedNodes": 0.0,
+        "edgeArrays": 0.0,
+        "copiedEdges": 0.0,
+        "displacedEdges": 0.0,
+        "wrapperNodes": 0.0,
+        "lineagePairs": 0.0,
+        "fingerprintCalls": 0.0,
+        "fingerprintUtf8Bytes": 0.0,
+        "structuralChecks": 0.0,
+        "completeChecks": 0.0,
+        "schemaChecks": 0.0,
+        "resourceReconciliations": 0.0,
+        "identityVisits": 0.0,
+        "issued": 0.0,
+        "mintAttempts": 0.0,
+        "copiedLedgerEntries": 0.0,
+        "copiedIdentityEntries": 0.0,
+        "demandVisits": 0.0,
+        "encodedNodeTerms": 0.0,
+        "decodedNodeTerms": 0.0,
+        "derivedOccurrenceRetirements": 0.0,
+        "derivedBindingRemovals": 0.0,
+        "exactRootBytes": 0.0,
+        "fullRootAccounting": 0.0,
+        "fullRootAccountingBytes": 0.0,
+        "incrementalRootAccounting": 0.0,
+        "nativeQualifications": 4152.0,
+        "nativePlacements": 0.0,
+        "nativeAllocations": 0.0,
+        "nativeAttributeWrites": 0.0,
+        "nativeCharacterWrites": 0.0,
+        "listenerAdds": 0.0,
+        "listenerRemoves": 0.0,
+        "cuts": 0.0,
+        "updates": 0.0,
+        "nativeMs": 0.0,
+        "semanticMs": 0.0,
+        "admittedPeers": 0.0,
+        "registeredEvents": 0.0,
+        "scopeIds": 0.0,
+        "ledgerIds": 0.0,
+        "localRevision": 0.0,
+        "localAttempts": 0.0,
+        "localInvocationMs": 0.0,
+        "nativePlanningMs": 0.0,
+        "nativeQualificationMs": 0.679629629270898,
+        "localQueryMs": 0.0,
+        "localQueryReuses": 0.0,
+        "localInvalidationMs": 0.0,
+        "localCompositionMs": 0.0,
+        "legacyEventBudgetBytes": 0.0,
+        "hashes": 0.0,
+        "hashInputBytes": 0.0
+      },
+      "nativePerEvent": {}
+    }
+  ],
+  "authority": [
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.7822858095238105,
+        "p95": 1.0947920000000124
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.24673219047619319,
+        "p95": 0.5333750000000066
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.32386899999999924,
+        "p95": 0.7139160000000118
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 1475.7142857142858,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.42857142857142,
+        176.76190476190476
+      ],
+      "roots": [
+        "4f81fab25fac37834104eb12a9fa9528fa1503d432f9f2d892fe012c5f37c1b4",
+        "b80b9d8575a1249e02db340a0edfdfb435a455214c5a3129be03272fbbec1462"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.9653333809523791,
+        "p95": 1.3747079999999983
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.18075390476190295,
+        "p95": 0.26420799999999645
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.40698223809523815,
+        "p95": 0.6021670000000086
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 1572,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        189.57142857142858,
+        169.14285714285714
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.15572209523809497,
+        "p95": 0.24279200000000856
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.2568095238095225,
+        "p95": 0.6862500000000011
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.14467247619047016,
+        "p95": 0.23404100000001904
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.007476238095235777,
+        "p95": 0.010707999999993945
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.14285714285714,
+        99.85714285714286
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.5410495714285839,
+        "p95": 0.5935420000000136
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.22116076190475756,
+        "p95": 0.24500000000000455
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.2692360476190526,
+        "p95": 0.29391700000002174
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 1475.7142857142858,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        189.47619047619048,
+        173.95238095238096
+      ],
+      "roots": [
+        "4f81fab25fac37834104eb12a9fa9528fa1503d432f9f2d892fe012c5f37c1b4",
+        "b80b9d8575a1249e02db340a0edfdfb435a455214c5a3129be03272fbbec1462"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.7759206190476188,
+        "p95": 1.0810839999999757
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.23232728571428835,
+        "p95": 0.25149999999996453
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.3202976666666662,
+        "p95": 0.39666699999997945
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 1572,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        189.0952380952381,
+        170.57142857142858
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.1187520952380997,
+        "p95": 0.3272500000000491
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.13248604761903812,
+        "p95": 0.1522499999999809
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.19986114285714102,
+        "p95": 0.2125000000000341
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.003551666666675417,
+        "p95": 0.004082999999980075
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.23809523809524,
+        100.57142857142857
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 5.793220095238093,
+        "p95": 6.009750000000054
+      },
+      "publish": {
+        "n": 21,
+        "mean": 2.068283619047623,
+        "p95": 2.1894999999999527
+      },
+      "receive": {
+        "n": 21,
+        "mean": 4.017658809523799,
+        "p95": 4.164625000000001
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 59459.71428571428,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.04761904761904,
+        175.38095238095238
+      ],
+      "roots": [
+        "10d1cd70e4d14d86383bd44498057bc4b256e4364887194411f49b04dfe37f10",
+        "11e1edd0b6207dff82a282eba24c1dae56590ba8b78486632c2f38462444660b"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 5.872432619047621,
+        "p95": 6.1027089999999475
+      },
+      "publish": {
+        "n": 21,
+        "mean": 2.116238142857155,
+        "p95": 2.302084000000036
+      },
+      "receive": {
+        "n": 21,
+        "mean": 4.068186523809529,
+        "p95": 4.203708000000006
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 59556,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        188.8095238095238,
+        169.52380952380952
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.1392083333333479,
+        "p95": 0.17162500000006276
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.18735899999999597,
+        "p95": 0.26416600000004564
+      },
+      "publish": {
+        "n": 21,
+        "mean": 2.1320733333333344,
+        "p95": 2.2868330000000014
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.005178619047615571,
+        "p95": 0.007083999999963453
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.23809523809524,
+        100
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 5.803587285714278,
+        "p95": 5.983833000000004
+      },
+      "publish": {
+        "n": 21,
+        "mean": 6.356237999999989,
+        "p95": 6.70737500000007
+      },
+      "receive": {
+        "n": 21,
+        "mean": 8.241910714285696,
+        "p95": 8.45679199999995
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 59459.71428571428,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        188.9047619047619,
+        173.8095238095238
+      ],
+      "roots": [
+        "10d1cd70e4d14d86383bd44498057bc4b256e4364887194411f49b04dfe37f10",
+        "11e1edd0b6207dff82a282eba24c1dae56590ba8b78486632c2f38462444660b"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 5.886664619047581,
+        "p95": 6.086166999999932
+      },
+      "publish": {
+        "n": 21,
+        "mean": 6.358369095238102,
+        "p95": 6.541167000000087
+      },
+      "receive": {
+        "n": 21,
+        "mean": 8.29798014285713,
+        "p95": 8.49716699999999
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 59556,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        188.14285714285714,
+        172.61904761904762
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.16291266666669235,
+        "p95": 0.188083000000006
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.2107122857142832,
+        "p95": 0.2576249999999618
+      },
+      "publish": {
+        "n": 21,
+        "mean": 6.291190571428555,
+        "p95": 6.454208999999992
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.00619638095239831,
+        "p95": 0.007499999999936335
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.42857142857143,
+        100.52380952380952
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.578900761904833,
+        "p95": 16.359875000000102
+      },
+      "publish": {
+        "n": 21,
+        "mean": 5.790345333333324,
+        "p95": 6.28145799999993
+      },
+      "receive": {
+        "n": 21,
+        "mean": 10.533569523809525,
+        "p95": 10.921957999999904
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 152475.7142857143,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        191.0952380952381,
+        175.04761904761904
+      ],
+      "roots": [
+        "1b6f49454bfda3e2c1be2825bfefc817fe3f833cbb19f5a47e6c6fcf0b72ca02",
+        "e1154b0bc70fa3cf85433b8578551cafb35bc1af32398d6c090bcf3cbc904211"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.472880904761972,
+        "p95": 16.156416000000263
+      },
+      "publish": {
+        "n": 21,
+        "mean": 5.836466190476239,
+        "p95": 6.502250000000004
+      },
+      "receive": {
+        "n": 21,
+        "mean": 10.659815523809465,
+        "p95": 11.262499999999818
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 152572,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        188.71428571428572,
+        171.52380952380952
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.21470052380954302,
+        "p95": 0.2397080000000642
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.26612700000002104,
+        "p95": 0.32666599999993196
+      },
+      "publish": {
+        "n": 21,
+        "mean": 5.631569476190482,
+        "p95": 5.829500000000053
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.007236095238059057,
+        "p95": 0.007792000000335975
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.38095238095238,
+        99.76190476190476
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.51424195238098,
+        "p95": 15.830666999999721
+      },
+      "publish": {
+        "n": 21,
+        "mean": 16.84731147619052,
+        "p95": 17.35879100000011
+      },
+      "receive": {
+        "n": 21,
+        "mean": 21.92644052380956,
+        "p95": 22.89520900000025
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 152475.7142857143,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.1904761904762,
+        173.52380952380952
+      ],
+      "roots": [
+        "1b6f49454bfda3e2c1be2825bfefc817fe3f833cbb19f5a47e6c6fcf0b72ca02",
+        "e1154b0bc70fa3cf85433b8578551cafb35bc1af32398d6c090bcf3cbc904211"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.766041666666686,
+        "p95": 16.632333000000017
+      },
+      "publish": {
+        "n": 21,
+        "mean": 16.980156809523837,
+        "p95": 17.69637499999999
+      },
+      "receive": {
+        "n": 21,
+        "mean": 21.778357047619053,
+        "p95": 22.18637499999977
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 152572,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        188.85714285714286,
+        169.04761904761904
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.21413685714285402,
+        "p95": 0.2401249999998072
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.2742084285713905,
+        "p95": 0.313083000000006
+      },
+      "publish": {
+        "n": 21,
+        "mean": 16.914138761904724,
+        "p95": 17.826042000000143
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.02411314285711255,
+        "p95": 0.01070800000024974
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.33333333333333,
+        100.52380952380952
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 30.40645228571421,
+        "p95": 31.59295800000018
+      },
+      "publish": {
+        "n": 21,
+        "mean": 11.672458238095194,
+        "p95": 12.226082999999562
+      },
+      "receive": {
+        "n": 21,
+        "mean": 21.635926714285624,
+        "p95": 23.075667000000067
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 303475.71428571426,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        189.61904761904762,
+        173.71428571428572
+      ],
+      "roots": [
+        "44a8c3c6e33c6d1ced499de7ea1012bdabdf0a1ec1f22f510059b48104184341",
+        "adcd018f47c74bac992096622780585b544d8736a696c00f1fe7cac818266663"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 30.850547619047617,
+        "p95": 32.89770800000042
+      },
+      "publish": {
+        "n": 21,
+        "mean": 11.606553523809582,
+        "p95": 12.043083999999908
+      },
+      "receive": {
+        "n": 21,
+        "mean": 21.53053776190479,
+        "p95": 22.230875000000196
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 303572,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        190.1904761904762,
+        169
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.23875990476192652,
+        "p95": 0.2617920000002414
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.29023409523813914,
+        "p95": 0.32645899999988615
+      },
+      "publish": {
+        "n": 21,
+        "mean": 11.729692380952397,
+        "p95": 12.15320900000006
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.010686523809627466,
+        "p95": 0.0245840000006865
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.52380952380952,
+        101.42857142857143
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 30.80406123809518,
+        "p95": 31.57837499999914
+      },
+      "publish": {
+        "n": 21,
+        "mean": 34.93895857142841,
+        "p95": 36.32420899999943
+      },
+      "receive": {
+        "n": 21,
+        "mean": 44.40484333333327,
+        "p95": 46.234458000000814
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 303475.71428571426,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.33333333333334,
+        173.52380952380952
+      ],
+      "roots": [
+        "44a8c3c6e33c6d1ced499de7ea1012bdabdf0a1ec1f22f510059b48104184341",
+        "adcd018f47c74bac992096622780585b544d8736a696c00f1fe7cac818266663"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 30.423720190476292,
+        "p95": 31.518583999999464
+      },
+      "publish": {
+        "n": 21,
+        "mean": 34.33909923809543,
+        "p95": 34.86800000000039
+      },
+      "receive": {
+        "n": 21,
+        "mean": 44.664986142857096,
+        "p95": 48.581207999999606
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 303572,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        189.28571428571428,
+        168.0952380952381
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.24002176190489471,
+        "p95": 0.2654580000016722
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "baseline",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.2969047142857259,
+        "p95": 0.33683299999938754
+      },
+      "publish": {
+        "n": 21,
+        "mean": 35.65199800000015,
+        "p95": 38.04462500000045
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.01143057142837192,
+        "p95": 0.01375000000007276
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.57142857142857,
+        99.80952380952381
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.8363989523809553,
+        "p95": 1.0694999999999766
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.21137090476190815,
+        "p95": 0.49362500000000864
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.17887304761904402,
+        "p95": 0.35395800000000577
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.52380952380952,
+        177.57142857142858
+      ],
+      "roots": [
+        "4f81fab25fac37834104eb12a9fa9528fa1503d432f9f2d892fe012c5f37c1b4",
+        "b80b9d8575a1249e02db340a0edfdfb435a455214c5a3129be03272fbbec1462"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.9966588095238107,
+        "p95": 1.4108750000000043
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.18890880952381212,
+        "p95": 0.25458399999999415
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.3762995238095262,
+        "p95": 0.638417000000004
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 1572,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 1398.142857142857,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        190,
+        170.14285714285714
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.14215676190476398,
+        "p95": 0.18991700000000833
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.279773857142854,
+        "p95": 0.6708329999999876
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.15594238095238075,
+        "p95": 0.2464999999999975
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.007454428571427181,
+        "p95": 0.01029199999999264
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.19047619047619,
+        99.61904761904762
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.5441090952380921,
+        "p95": 0.6064580000000319
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.2179283809523792,
+        "p95": 0.23266699999999219
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.20140857142856594,
+        "p95": 0.21558299999998098
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.04761904761904,
+        174.52380952380952
+      ],
+      "roots": [
+        "4f81fab25fac37834104eb12a9fa9528fa1503d432f9f2d892fe012c5f37c1b4",
+        "b80b9d8575a1249e02db340a0edfdfb435a455214c5a3129be03272fbbec1462"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.7047856666666694,
+        "p95": 0.7821250000000077
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.22774214285714747,
+        "p95": 0.23720899999995027
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.3205753809523804,
+        "p95": 0.37658400000003667
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 1572,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 1398.142857142857,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        189.14285714285714,
+        171.14285714285714
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.10165471428571696,
+        "p95": 0.10704100000003791
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 0,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.15794442857141922,
+        "p95": 0.37941699999998946
+      },
+      "publish": {
+        "n": 21,
+        "mean": 0.2170098571428601,
+        "p95": 0.23033399999997073
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.0035377142857122464,
+        "p95": 0.0038339999999834617
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.33333333333333,
+        101.38095238095238
+      ],
+      "roots": [
+        "59b33244628152b7a90e57788476db44a8149defbfc587e42ed322e2f18c71d4",
+        "a58ce7509f7b9a141dd32ff10f85b0790e318522eb2838b00d901683b9beee10"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 5.800789571428562,
+        "p95": 5.990832999999952
+      },
+      "publish": {
+        "n": 21,
+        "mean": 2.1980654761904823,
+        "p95": 2.4099579999999605
+      },
+      "receive": {
+        "n": 21,
+        "mean": 1.0962378095238055,
+        "p95": 1.1240410000000338
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.04761904761904,
+        176.04761904761904
+      ],
+      "roots": [
+        "10d1cd70e4d14d86383bd44498057bc4b256e4364887194411f49b04dfe37f10",
+        "11e1edd0b6207dff82a282eba24c1dae56590ba8b78486632c2f38462444660b"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 6.057009904761931,
+        "p95": 6.295249999999953
+      },
+      "publish": {
+        "n": 21,
+        "mean": 2.147021952380956,
+        "p95": 2.2895000000000323
+      },
+      "receive": {
+        "n": 21,
+        "mean": 4.08818657142857,
+        "p95": 4.306125000000009
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 59556,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 59382.142857142855,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        188.61904761904762,
+        167.47619047619048
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.15404961904762007,
+        "p95": 0.2084159999999997
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.20481766666666718,
+        "p95": 0.232291000000032
+      },
+      "publish": {
+        "n": 21,
+        "mean": 2.105615095238087,
+        "p95": 2.242666999999983
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.0052065238095202575,
+        "p95": 0.0060829999999896245
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.23809523809524,
+        100.71428571428571
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 5.869924571428566,
+        "p95": 6.066291999999976
+      },
+      "publish": {
+        "n": 21,
+        "mean": 6.322489999999967,
+        "p95": 6.427874999999972
+      },
+      "receive": {
+        "n": 21,
+        "mean": 5.63218857142859,
+        "p95": 5.912167000000181
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        189.9047619047619,
+        174.57142857142858
+      ],
+      "roots": [
+        "10d1cd70e4d14d86383bd44498057bc4b256e4364887194411f49b04dfe37f10",
+        "11e1edd0b6207dff82a282eba24c1dae56590ba8b78486632c2f38462444660b"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 5.915369190476207,
+        "p95": 6.134625000000142
+      },
+      "publish": {
+        "n": 21,
+        "mean": 6.38852400000001,
+        "p95": 6.597625000000107
+      },
+      "receive": {
+        "n": 21,
+        "mean": 8.716103190476181,
+        "p95": 8.981250000000045
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 59556,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 59382.142857142855,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        189.85714285714286,
+        171.61904761904762
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.1612440476190202,
+        "p95": 0.1875
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 192,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.21370233333334454,
+        "p95": 0.3002080000001115
+      },
+      "publish": {
+        "n": 21,
+        "mean": 6.364387000000014,
+        "p95": 6.53875000000005
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.0059503333333222625,
+        "p95": 0.007499999999936335
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.95238095238095,
+        99.9047619047619
+      ],
+      "roots": [
+        "08e38f985b55b2293da1b057fe34c77a995aba39202e20effcb9c640e83f6cdf",
+        "c59cd1c63213a7fb2a8ddb5138e4264aa49c44d83353648c2760246b67ef4c44"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.707144904761966,
+        "p95": 18.5021670000001
+      },
+      "publish": {
+        "n": 21,
+        "mean": 5.7534740952381265,
+        "p95": 6.268665999999939
+      },
+      "receive": {
+        "n": 21,
+        "mean": 2.7153671428571733,
+        "p95": 2.8110830000000533
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.76190476190476,
+        175.0952380952381
+      ],
+      "roots": [
+        "1b6f49454bfda3e2c1be2825bfefc817fe3f833cbb19f5a47e6c6fcf0b72ca02",
+        "e1154b0bc70fa3cf85433b8578551cafb35bc1af32398d6c090bcf3cbc904211"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.516305714285712,
+        "p95": 15.878708999999844
+      },
+      "publish": {
+        "n": 21,
+        "mean": 5.760374904761929,
+        "p95": 5.851999999999862
+      },
+      "receive": {
+        "n": 21,
+        "mean": 10.608660714285731,
+        "p95": 11.025082999999995
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 152572,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 152398.14285714287,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        188.8095238095238,
+        171.52380952380952
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.2159246666666539,
+        "p95": 0.23454199999991943
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.26504761904762053,
+        "p95": 0.2976250000001528
+      },
+      "publish": {
+        "n": 21,
+        "mean": 5.7336149999999595,
+        "p95": 6.036082999999962
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.007172714285670303,
+        "p95": 0.00825000000008913
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.57142857142857,
+        99.9047619047619
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.483712285714297,
+        "p95": 15.772542000000158
+      },
+      "publish": {
+        "n": 21,
+        "mean": 17.074255857142838,
+        "p95": 17.6489160000001
+      },
+      "receive": {
+        "n": 21,
+        "mean": 15.684345142857183,
+        "p95": 16.3078330000003
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.14285714285714,
+        174.0952380952381
+      ],
+      "roots": [
+        "1b6f49454bfda3e2c1be2825bfefc817fe3f833cbb19f5a47e6c6fcf0b72ca02",
+        "e1154b0bc70fa3cf85433b8578551cafb35bc1af32398d6c090bcf3cbc904211"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 15.472763904761884,
+        "p95": 15.821665999999823
+      },
+      "publish": {
+        "n": 21,
+        "mean": 16.77764499999999,
+        "p95": 17.091333000000304
+      },
+      "receive": {
+        "n": 21,
+        "mean": 23.465404809523836,
+        "p95": 23.637959000000137
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 152572,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 152398.14285714287,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        188.57142857142858,
+        168.9047619047619
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.2142936190476099,
+        "p95": 0.23629200000004857
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 500,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.272095238095257,
+        "p95": 0.3184590000000753
+      },
+      "publish": {
+        "n": 21,
+        "mean": 17.161400714285676,
+        "p95": 17.737082999999984
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.00913295238099939,
+        "p95": 0.010209000000031665
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.38095238095238,
+        99.85714285714286
+      ],
+      "roots": [
+        "8b6bf64a1e2e0fb0b01d31699081a7939021c55ce11b8974da498c4460957160",
+        "f889cad87be41dae555dc663d98a2e367545160ecfbda6f310aba8f6d8be4428"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 30.51843457142864,
+        "p95": 31.35608400000001
+      },
+      "publish": {
+        "n": 21,
+        "mean": 11.785573476190491,
+        "p95": 12.313333999999486
+      },
+      "receive": {
+        "n": 21,
+        "mean": 5.651799476190544,
+        "p95": 6.074915999999575
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        189.85714285714286,
+        170.85714285714286
+      ],
+      "roots": [
+        "44a8c3c6e33c6d1ced499de7ea1012bdabdf0a1ec1f22f510059b48104184341",
+        "adcd018f47c74bac992096622780585b544d8736a696c00f1fe7cac818266663"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 30.639545523809655,
+        "p95": 31.813750000000255
+      },
+      "publish": {
+        "n": 21,
+        "mean": 11.625676523809446,
+        "p95": 11.941541999999572
+      },
+      "receive": {
+        "n": 21,
+        "mean": 21.47498433333333,
+        "p95": 22.23412499999995
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 303572,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 303398.14285714284,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        190.0952380952381,
+        168.28571428571428
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.23856547619063695,
+        "p95": 0.2725000000000364
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "compact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.28986914285719867,
+        "p95": 0.32004199999937555
+      },
+      "publish": {
+        "n": 21,
+        "mean": 12.326389047618985,
+        "p95": 13.403000000000247
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.011005999999897972,
+        "p95": 0.023334000000431843
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        116.61904761904762,
+        101.28571428571429
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    },
+    {
+      "kind": "changing",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 31.152216333333378,
+        "p95": 32.26600000000053
+      },
+      "publish": {
+        "n": 21,
+        "mean": 35.04510719047613,
+        "p95": 36.99162499999966
+      },
+      "receive": {
+        "n": 21,
+        "mean": 31.305315428571486,
+        "p95": 33.308750000000146
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 77.28571428571429,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 1,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        252.14285714285714,
+        190.85714285714286,
+        173.95238095238096
+      ],
+      "roots": [
+        "44a8c3c6e33c6d1ced499de7ea1012bdabdf0a1ec1f22f510059b48104184341",
+        "adcd018f47c74bac992096622780585b544d8736a696c00f1fe7cac818266663"
+      ]
+    },
+    {
+      "kind": "maintained",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 30.801087238095402,
+        "p95": 31.73191599999973
+      },
+      "publish": {
+        "n": 21,
+        "mean": 35.30798609523832,
+        "p95": 36.44062500000109
+      },
+      "receive": {
+        "n": 21,
+        "mean": 48.66950604761907,
+        "p95": 52.4247919999998
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 303572,
+        "fullRootAccounting": 1,
+        "fullRootAccountingBytes": 303398.14285714284,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 1,
+        "resourceReconciliations": 1,
+        "completeChecks": 1,
+        "schemaChecks": 1
+      },
+      "wire": [
+        257.7142857142857,
+        189.76190476190476,
+        168.14285714285714
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    },
+    {
+      "kind": "equal",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.24308138095247636,
+        "p95": 0.2760420000013255
+      },
+      "publish": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "receive": {
+        "n": 0,
+        "mean": null,
+        "p95": null
+      },
+      "countersPerEvent": {
+        "exactRootBytes": null,
+        "fullRootAccounting": null,
+        "fullRootAccountingBytes": null,
+        "incrementalRootAccounting": null,
+        "graphOperations": null,
+        "resourceReconciliations": null,
+        "completeChecks": null,
+        "schemaChecks": null
+      },
+      "wire": [
+        null,
+        null,
+        null
+      ],
+      "roots": []
+    },
+    {
+      "kind": "hidden",
+      "arm": "candidate",
+      "width": 1000,
+      "profile": "exact",
+      "passes": 3,
+      "stage": {
+        "n": 21,
+        "mean": 0.30596028571437184,
+        "p95": 0.3807919999999285
+      },
+      "publish": {
+        "n": 21,
+        "mean": 35.575547666666786,
+        "p95": 38.419167000000016
+      },
+      "receive": {
+        "n": 21,
+        "mean": 0.011940380952355986,
+        "p95": 0.018332999999984168
+      },
+      "countersPerEvent": {
+        "exactRootBytes": 0,
+        "fullRootAccounting": 0,
+        "fullRootAccountingBytes": 0,
+        "incrementalRootAccounting": 0,
+        "graphOperations": 0,
+        "resourceReconciliations": 0,
+        "completeChecks": 0,
+        "schemaChecks": 0
+      },
+      "wire": [
+        139.71428571428572,
+        117.0952380952381,
+        99.95238095238095
+      ],
+      "roots": [
+        "393ee9e03990dd860ef28942e826dcf56204e99bac7c6254c2d82afe7d989d87",
+        "837a0126e007da73e83e4c6953829442404d29e01b2b523f635d1202c9826eb3"
+      ]
+    }
+  ],
+  "delivery": [
+    {
+      "arm": "baseline",
+      "width": "deck",
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d",
+      "linked": [
+        437387,
+        141676,
+        118786
+      ],
+      "linkedSamples": [
+        [
+          437387,
+          141677,
+          118760
+        ],
+        [
+          437387,
+          141676,
+          118786
+        ],
+        [
+          437387,
+          141676,
+          118867
+        ]
+      ],
+      "linkedDigests": [
+        "0404a48ac690539a074a6cd8248c9f8e1d03d969d4f57c7fe1460e229c7c6abe",
+        "3d587de21d57de16061899eab0f226047180af39a6047dae7c221fa026789fec",
+        "b237b48ef5b449d28c324ff7f29c8788db811d3a18e4ec0c852c918206f257e1"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193245,
+          360215,
+          296105
+        ],
+        "hosted-document-closed": [
+          321516,
+          101712,
+          87305
+        ],
+        "hosted-document-ordinary": [
+          852609,
+          255248,
+          213760
+        ]
+      },
+      "html": [
+        [
+          36136,
+          9892,
+          8599
+        ],
+        [
+          36136,
+          9914,
+          8568
+        ],
+        [
+          36136,
+          9930,
+          8604
+        ]
+      ]
+    },
+    {
+      "arm": "baseline",
+      "width": "deck-instrument",
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d",
+      "linked": [
+        437387,
+        141677,
+        118834
+      ],
+      "linkedSamples": [
+        [
+          437387,
+          141673,
+          118724
+        ],
+        [
+          437387,
+          141677,
+          118834
+        ],
+        [
+          437387,
+          141677,
+          118875
+        ]
+      ],
+      "linkedDigests": [
+        "cc5b45a80fc1b240d3953e314008e222d19481938adac8230c24eb885b99a4ee",
+        "d5d4278569515c414b552931cab59d03de886ab9f602e1df7b3d55d335b726eb",
+        "d95f104870aa5eb88acc93618f0b12144cf9194dbc99c0653c57ca8a8e07d3bf"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193245,
+          360215,
+          296105
+        ],
+        "hosted-document-closed": [
+          321516,
+          101712,
+          87305
+        ],
+        "hosted-document-ordinary": [
+          852609,
+          255248,
+          213760
+        ]
+      },
+      "html": [
+        [
+          36136,
+          9925,
+          8601
+        ],
+        [
+          36136,
+          9918,
+          8579
+        ],
+        [
+          36136,
+          9915,
+          8578
+        ]
+      ]
+    },
+    {
+      "arm": "baseline",
+      "width": "0",
+      "partsDigest": "2f55d00a28d3f2912b9a1ac98cc01a0f23ef6ee386eac5689122639029722fb1",
+      "linked": [
+        437573,
+        141756,
+        118906
+      ],
+      "linkedSamples": [
+        [
+          437573,
+          141760,
+          118906
+        ],
+        [
+          437573,
+          141756,
+          119003
+        ],
+        [
+          437573,
+          141755,
+          118887
+        ]
+      ],
+      "linkedDigests": [
+        "0e455fb735d19de49dbe2956003d2c71531deebafa2a329cdd280d62e021bfbf",
+        "afb22e61f14f6731ac274986243b4f874c568de292784add9a1e5c5ea0810049",
+        "c4e9546a0b0e1f4bd563a5a71280a3f0f6db10766bb4b7e931b1e8529439532f"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193245,
+          360215,
+          296105
+        ],
+        "hosted-document-closed": [
+          321516,
+          101712,
+          87305
+        ],
+        "hosted-document-ordinary": [
+          852609,
+          255248,
+          213760
+        ]
+      },
+      "html": [
+        [
+          40588,
+          10602,
+          9100
+        ],
+        [
+          40588,
+          10627,
+          9125
+        ],
+        [
+          40588,
+          10628,
+          9116
+        ]
+      ]
+    },
+    {
+      "arm": "baseline",
+      "width": "192",
+      "partsDigest": "14712a6c5454f4b12c38b91432f97ae1f439128420229d1a64b17b07a167f6eb",
+      "linked": [
+        437573,
+        141759,
+        118878
+      ],
+      "linkedSamples": [
+        [
+          437573,
+          141759,
+          118885
+        ],
+        [
+          437573,
+          141755,
+          118878
+        ],
+        [
+          437573,
+          141760,
+          118811
+        ]
+      ],
+      "linkedDigests": [
+        "53e1fdd285d834f06b933ee729b4bc79df97ac37069a2a65092080086d5b0653",
+        "7aca7a72bb0153a75d42bdeea4ca103eb9acd49946bc7ba7ce6cd70a26199c96",
+        "fc339e5296ea1db4224109e26b091684ffbb05c8c2eda89cba6f6eba6f7195a1"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193245,
+          360215,
+          296105
+        ],
+        "hosted-document-closed": [
+          321516,
+          101712,
+          87305
+        ],
+        "hosted-document-ordinary": [
+          852609,
+          255248,
+          213760
+        ]
+      },
+      "html": [
+        [
+          58508,
+          11487,
+          9229
+        ],
+        [
+          58508,
+          11453,
+          9202
+        ],
+        [
+          58508,
+          11479,
+          9200
+        ]
+      ]
+    },
+    {
+      "arm": "baseline",
+      "width": "500",
+      "partsDigest": "91123fe785006c39dd9618cd692271297f316f495dc6650b9805173e74d5dd88",
+      "linked": [
+        437573,
+        141756,
+        118898
+      ],
+      "linkedSamples": [
+        [
+          437573,
+          141756,
+          118898
+        ],
+        [
+          437573,
+          141755,
+          118986
+        ],
+        [
+          437573,
+          141759,
+          118794
+        ]
+      ],
+      "linkedDigests": [
+        "bbc4bf42d2d3eb7689890795f8f9f8ac8515d7ac1b5304a15f50692b114d8f1d",
+        "d18613128bf104319ce977b02ae3aae1af8438890a19c3662ae978531c4b6fdf",
+        "d223856a13c0bd6fd3b2c698df64de9edc9b7122d3278429d478ccc53595b19b"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193245,
+          360215,
+          296105
+        ],
+        "hosted-document-closed": [
+          321516,
+          101712,
+          87305
+        ],
+        "hosted-document-ordinary": [
+          852609,
+          255248,
+          213760
+        ]
+      },
+      "html": [
+        [
+          87254,
+          11729,
+          9713
+        ],
+        [
+          87254,
+          11740,
+          9714
+        ],
+        [
+          87254,
+          11729,
+          9693
+        ]
+      ]
+    },
+    {
+      "arm": "baseline",
+      "width": "1000",
+      "partsDigest": "00a74ac161b1b898d955e1be2e29f5986023a4c392964a8543ee0e7b08f80803",
+      "linked": [
+        437573,
+        141757,
+        118886
+      ],
+      "linkedSamples": [
+        [
+          437573,
+          141759,
+          118895
+        ],
+        [
+          437573,
+          141757,
+          118886
+        ],
+        [
+          437573,
+          141756,
+          118849
+        ]
+      ],
+      "linkedDigests": [
+        "2ace6d8b948dda8488bd40d3c55d53b0f15c50720e846936ba38fe975fe25c31",
+        "c870f5d467d500b7f2fede8af892281a7f1ce5db6bb7e227e5b475b10f84a12e",
+        "e5b9d9e2aa2eb405feb80489f8e00cc3c84679c6f6a1cc57e13723aaa2f4a7f0"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193245,
+          360215,
+          296105
+        ],
+        "hosted-document-closed": [
+          321516,
+          101712,
+          87305
+        ],
+        "hosted-document-ordinary": [
+          852609,
+          255248,
+          213760
+        ]
+      },
+      "html": [
+        [
+          133921,
+          12093,
+          9729
+        ],
+        [
+          133921,
+          12065,
+          9726
+        ],
+        [
+          133921,
+          12069,
+          9717
+        ]
+      ]
+    },
+    {
+      "arm": "candidate",
+      "width": "deck",
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d",
+      "linked": [
+        438927,
+        142221,
+        119212
+      ],
+      "linkedSamples": [
+        [
+          438927,
+          142222,
+          119212
+        ],
+        [
+          438927,
+          142221,
+          119266
+        ],
+        [
+          438927,
+          142219,
+          119200
+        ]
+      ],
+      "linkedDigests": [
+        "0b0f50826141bf878799c8e17357141b4a5b3c0cd504def50e4e9eb2621c40e4",
+        "534be023553a6e962c6382ac52f5be05a3093dc7893c3feee932bd57c342eb50",
+        "703533a49cc129d6055c2411e2307942c57b900478fb4bf2c58255b3070b7209"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323055,
+          102204,
+          87804
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "html": [
+        [
+          36136,
+          9878,
+          8596
+        ],
+        [
+          36136,
+          9937,
+          8592
+        ],
+        [
+          36136,
+          9901,
+          8574
+        ]
+      ]
+    },
+    {
+      "arm": "candidate",
+      "width": "deck-instrument",
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d",
+      "linked": [
+        438927,
+        142221,
+        119217
+      ],
+      "linkedSamples": [
+        [
+          438927,
+          142221,
+          119217
+        ],
+        [
+          438927,
+          142222,
+          119316
+        ],
+        [
+          438927,
+          142221,
+          119183
+        ]
+      ],
+      "linkedDigests": [
+        "2a95eb95dcf706ea833d3ad398a84d9ffe74f13c60e1aa3f86339794b1c6fa19",
+        "497d45b7752ff0852ba1cea7025b11f2c67098a120ef33ea2a69a74425775f70",
+        "aeb9fbe7707210362a0aea8aa813d02d413942fa0fd85f1174e4e8d8ad2fa46c"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323055,
+          102204,
+          87804
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "html": [
+        [
+          36136,
+          9903,
+          8627
+        ],
+        [
+          36136,
+          9915,
+          8582
+        ],
+        [
+          36136,
+          9899,
+          8576
+        ]
+      ]
+    },
+    {
+      "arm": "candidate",
+      "width": "0",
+      "partsDigest": "2f55d00a28d3f2912b9a1ac98cc01a0f23ef6ee386eac5689122639029722fb1",
+      "linked": [
+        439113,
+        142300,
+        119298
+      ],
+      "linkedSamples": [
+        [
+          439113,
+          142299,
+          119278
+        ],
+        [
+          439113,
+          142300,
+          119298
+        ],
+        [
+          439113,
+          142300,
+          119327
+        ]
+      ],
+      "linkedDigests": [
+        "7356f18927966124b9c46b27e8a58a46c4269813404658aaa909f67f83b32787",
+        "86e71d4cfaef6d7c8b749ea14bf3856db2751519dcec181468793b022422f52d",
+        "dbbc083cdf2567baf320d22cc2849676fc1cc79b4a9b32f3f2c8969dd8e46850"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323055,
+          102204,
+          87804
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "html": [
+        [
+          40588,
+          10600,
+          9088
+        ],
+        [
+          40588,
+          10603,
+          9105
+        ],
+        [
+          40588,
+          10595,
+          9093
+        ]
+      ]
+    },
+    {
+      "arm": "candidate",
+      "width": "192",
+      "partsDigest": "14712a6c5454f4b12c38b91432f97ae1f439128420229d1a64b17b07a167f6eb",
+      "linked": [
+        439113,
+        142300,
+        119304
+      ],
+      "linkedSamples": [
+        [
+          439113,
+          142299,
+          119450
+        ],
+        [
+          439113,
+          142303,
+          119304
+        ],
+        [
+          439113,
+          142300,
+          119303
+        ]
+      ],
+      "linkedDigests": [
+        "051fdc36019e514ebed95eb27c05082c89a261c0604e695e2ef1919b4871068e",
+        "4cda49df4112214721b1892c494ae8fda9f35cf9dce8d6a74ad99538d204fb10",
+        "c17cf9f6dabf3e3b9af2cf87c6e44168b514e80db60ce679ab94f6546d7dc57e"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323055,
+          102204,
+          87804
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "html": [
+        [
+          58508,
+          11477,
+          9208
+        ],
+        [
+          58508,
+          11480,
+          9223
+        ],
+        [
+          58508,
+          11497,
+          9233
+        ]
+      ]
+    },
+    {
+      "arm": "candidate",
+      "width": "500",
+      "partsDigest": "91123fe785006c39dd9618cd692271297f316f495dc6650b9805173e74d5dd88",
+      "linked": [
+        439113,
+        142301,
+        119419
+      ],
+      "linkedSamples": [
+        [
+          439113,
+          142301,
+          119294
+        ],
+        [
+          439113,
+          142298,
+          119419
+        ],
+        [
+          439113,
+          142301,
+          119443
+        ]
+      ],
+      "linkedDigests": [
+        "5289dc2354792cb2d0245a9cf34af88e2f5b7e8ec86118058cf45e505bed135d",
+        "5cee9019e3886b9efb86fea8020b4006d71f5f63441a17cd9952f818d5b686de",
+        "e94550eeb9599bed1329dbcabea7ea665c11d081086bf2ccd33116b4226f5fb9"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323055,
+          102204,
+          87804
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "html": [
+        [
+          87254,
+          11736,
+          9722
+        ],
+        [
+          87254,
+          11728,
+          9699
+        ],
+        [
+          87254,
+          11749,
+          9704
+        ]
+      ]
+    },
+    {
+      "arm": "candidate",
+      "width": "1000",
+      "partsDigest": "00a74ac161b1b898d955e1be2e29f5986023a4c392964a8543ee0e7b08f80803",
+      "linked": [
+        439113,
+        142300,
+        119338
+      ],
+      "linkedSamples": [
+        [
+          439113,
+          142301,
+          119214
+        ],
+        [
+          439113,
+          142300,
+          119338
+        ],
+        [
+          439113,
+          142300,
+          119346
+        ]
+      ],
+      "linkedDigests": [
+        "114a4cd51e4d1f90f7982b21fda991982ac9c29688197ede676fb671abd95954",
+        "68fc7b0f37a4cd668a8ac3dbe6fe69f8624bd62601de9fb2fb23be32532af1c0",
+        "f22166d4144b5f11c8588b0825a24b17e8e2d792e9f43ade93a4a1bae447e50c"
+      ],
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323055,
+          102204,
+          87804
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "html": [
+        [
+          133921,
+          12030,
+          9694
+        ],
+        [
+          133921,
+          12061,
+          9706
+        ],
+        [
+          133921,
+          12079,
+          9755
+        ]
+      ]
+    }
+  ]
+}

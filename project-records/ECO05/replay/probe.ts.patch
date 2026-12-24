@@ -1,0 +1,27 @@
+--- probe.ts
++++ probe.ts
+@@ -40,17 +40,22 @@
+     });
+   }
+   const before = memory();
++  const beforeCpu = process.cpuUsage();
+   const start = performance.now();
+   const value = await run();
+   const ms = performance.now() - start;
+   const after = memory();
++  const cpu = process.cpuUsage(beforeCpu);
+   if (session) {
+     const { profile: sampled } = profile === "cpu" ? await session.post("Profiler.stop")
+       : await session.post("HeapProfiler.stopSampling");
+     writeFileSync(out + "/" + tag + "-" + name + "." + (profile === "cpu" ? "cpuprofile" : "heapprofile"), JSON.stringify(sampled));
+   }
+-  if (retained) globalThis.gc!();
+-  (result.phases as Record<string, unknown>)[name] = { ms, before, after, ...(retained ? { afterGC: memory() } : {}) };
++  if (retained) {
++    await new Promise<void>(resolve => setImmediate(resolve));
++    globalThis.gc!();
++  }
++  (result.phases as Record<string, unknown>)[name] = { ms, cpuMs: (cpu.user + cpu.system) / 1000, before, after, ...(retained ? { afterGC: memory() } : {}) };
+   return value;
+ }
+ 

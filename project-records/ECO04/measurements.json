@@ -1,0 +1,2326 @@
+{
+  "results": {
+    "0": {
+      "changing": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.695,
+          "p95Ms": 0.9,
+          "throughMicrotasksMs": 1.329,
+          "planMs": 0.293,
+          "qualifyMs": 0.249,
+          "qualifications": 836,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 1.455,
+          "heapAfterBytes": 3453196,
+          "heapDeltaBytes": 193336,
+          "gc": {
+            "minor": 84.868,
+            "major": 0,
+            "ms": 6.307
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            53504,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.545,
+          "p95Ms": 0.7,
+          "throughMicrotasksMs": 1.019,
+          "planMs": 0.085,
+          "qualifyMs": 0.216,
+          "qualifications": 836,
+          "passes": 11,
+          "planningPasses": 2,
+          "applicationVisits": 152,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 1.095,
+          "heapAfterBytes": 3486888,
+          "heapDeltaBytes": 200186,
+          "gc": {
+            "minor": 52.632,
+            "major": 0,
+            "ms": 3.513
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            53504,
+            null
+          ]
+        }
+      },
+      "equal": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.053,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.053,
+          "planMs": 0,
+          "qualifyMs": 0.02,
+          "qualifications": 76,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.035,
+          "heapAfterBytes": 3499310,
+          "heapDeltaBytes": 6332,
+          "gc": {
+            "minor": 2.632,
+            "major": 0,
+            "ms": 0.303
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4864,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.049,
+          "p95Ms": 0.1,
+          "throughMicrotasksMs": 0.051,
+          "planMs": 0,
+          "qualifyMs": 0.024,
+          "qualifications": 76,
+          "passes": 1,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.031,
+          "heapAfterBytes": 3536400,
+          "heapDeltaBytes": 6972,
+          "gc": {
+            "minor": 2.632,
+            "major": 0,
+            "ms": 0.349
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4864,
+            null
+          ]
+        }
+      },
+      "blocked": {
+        "baseline": {
+          "n": 72,
+          "meanMs": 0.074,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.074,
+          "planMs": 0,
+          "qualifyMs": 0.05,
+          "qualifications": 152,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.042,
+          "heapAfterBytes": 3560400,
+          "heapDeltaBytes": 284,
+          "gc": {
+            "minor": 2.703,
+            "major": 0,
+            "ms": 0.393
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            5472,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 72,
+          "meanMs": 0.071,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.071,
+          "planMs": 0,
+          "qualifyMs": 0.047,
+          "qualifications": 152,
+          "passes": 2,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.032,
+          "heapAfterBytes": 3597082,
+          "heapDeltaBytes": 320,
+          "gc": {
+            "minor": 2.703,
+            "major": 0,
+            "ms": 0.516
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            5472,
+            null
+          ]
+        }
+      }
+    },
+    "192": {
+      "changing": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 2.705,
+          "p95Ms": 3.1,
+          "throughMicrotasksMs": 5.173,
+          "planMs": 1.343,
+          "qualifyMs": 0.938,
+          "qualifications": 5060,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 6.485,
+          "heapAfterBytes": 3735574,
+          "heapDeltaBytes": 166022,
+          "gc": {
+            "minor": 106.579,
+            "major": 0,
+            "ms": 11.099
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            323840,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 2.02,
+          "p95Ms": 2.3,
+          "throughMicrotasksMs": 3.871,
+          "planMs": 0.328,
+          "qualifyMs": 0.841,
+          "qualifications": 5060,
+          "passes": 11,
+          "planningPasses": 2,
+          "applicationVisits": 920,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 4.676,
+          "heapAfterBytes": 3776490,
+          "heapDeltaBytes": 155042,
+          "gc": {
+            "minor": 108.553,
+            "major": 0,
+            "ms": 8.87
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            323840,
+            null
+          ]
+        }
+      },
+      "equal": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.111,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.112,
+          "planMs": 0,
+          "qualifyMs": 0.088,
+          "qualifications": 460,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.075,
+          "heapAfterBytes": 3781814,
+          "heapDeltaBytes": 6048,
+          "gc": {
+            "minor": 6.579,
+            "major": 0,
+            "ms": 0.515
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            29440,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.102,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.102,
+          "planMs": 0,
+          "qualifyMs": 0.077,
+          "qualifications": 460,
+          "passes": 1,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.042,
+          "heapAfterBytes": 3831912,
+          "heapDeltaBytes": 8408,
+          "gc": {
+            "minor": 3.947,
+            "major": 0,
+            "ms": 0.418
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            29440,
+            null
+          ]
+        }
+      },
+      "blocked": {
+        "baseline": {
+          "n": 72,
+          "meanMs": 0.19,
+          "p95Ms": 0.3,
+          "throughMicrotasksMs": 0.19,
+          "planMs": 0,
+          "qualifyMs": 0.169,
+          "qualifications": 920,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.128,
+          "heapAfterBytes": 3807126,
+          "heapDeltaBytes": 284,
+          "gc": {
+            "minor": 10.811,
+            "major": 0,
+            "ms": 0.776
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            33120,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 72,
+          "meanMs": 0.181,
+          "p95Ms": 0.3,
+          "throughMicrotasksMs": 0.181,
+          "planMs": 0,
+          "qualifyMs": 0.139,
+          "qualifications": 920,
+          "passes": 2,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.056,
+          "heapAfterBytes": 3847992,
+          "heapDeltaBytes": 304,
+          "gc": {
+            "minor": 5.405,
+            "major": 0,
+            "ms": 0.672
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            33120,
+            null
+          ]
+        }
+      }
+    },
+    "500": {
+      "changing": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 5.727,
+          "p95Ms": 6.2,
+          "throughMicrotasksMs": 11.057,
+          "planMs": 2.941,
+          "qualifyMs": 2.013,
+          "qualifications": 11836,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 14.912,
+          "heapAfterBytes": 4090460,
+          "heapDeltaBytes": 139744,
+          "gc": {
+            "minor": 101.316,
+            "major": 0,
+            "ms": 16.857
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            757504,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 4.384,
+          "p95Ms": 4.7,
+          "throughMicrotasksMs": 8.392,
+          "planMs": 0.721,
+          "qualifyMs": 1.966,
+          "qualifications": 11836,
+          "passes": 11,
+          "planningPasses": 2,
+          "applicationVisits": 2152,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 10.8,
+          "heapAfterBytes": 4150254,
+          "heapDeltaBytes": 162558,
+          "gc": {
+            "minor": 118.421,
+            "major": 0,
+            "ms": 14.067
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            757504,
+            null
+          ]
+        }
+      },
+      "equal": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.205,
+          "p95Ms": 0.3,
+          "throughMicrotasksMs": 0.205,
+          "planMs": 0,
+          "qualifyMs": 0.181,
+          "qualifications": 1076,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.11,
+          "heapAfterBytes": 4157606,
+          "heapDeltaBytes": 6180,
+          "gc": {
+            "minor": 9.211,
+            "major": 0,
+            "ms": 0.728
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            68864,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.19,
+          "p95Ms": 0.3,
+          "throughMicrotasksMs": 0.191,
+          "planMs": 0,
+          "qualifyMs": 0.167,
+          "qualifications": 1076,
+          "passes": 1,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.069,
+          "heapAfterBytes": 4201364,
+          "heapDeltaBytes": 7616,
+          "gc": {
+            "minor": 6.579,
+            "major": 0,
+            "ms": 0.518
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            68864,
+            null
+          ]
+        }
+      },
+      "blocked": {
+        "baseline": {
+          "n": 72,
+          "meanMs": 0.392,
+          "p95Ms": 0.5,
+          "throughMicrotasksMs": 0.393,
+          "planMs": 0,
+          "qualifyMs": 0.36,
+          "qualifications": 2152,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.179,
+          "heapAfterBytes": 4190554,
+          "heapDeltaBytes": 338,
+          "gc": {
+            "minor": 16.216,
+            "major": 0,
+            "ms": 1.031
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            77472,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 72,
+          "meanMs": 0.365,
+          "p95Ms": 0.5,
+          "throughMicrotasksMs": 0.365,
+          "planMs": 0,
+          "qualifyMs": 0.332,
+          "qualifications": 2152,
+          "passes": 2,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.102,
+          "heapAfterBytes": 4252072,
+          "heapDeltaBytes": 284,
+          "gc": {
+            "minor": 8.108,
+            "major": 0,
+            "ms": 0.704
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            77472,
+            null
+          ]
+        }
+      }
+    },
+    "1000": {
+      "changing": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 10.838,
+          "p95Ms": 11.7,
+          "throughMicrotasksMs": 20.995,
+          "planMs": 5.512,
+          "qualifyMs": 3.827,
+          "qualifications": 22836,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 28.25,
+          "heapAfterBytes": 4596094,
+          "heapDeltaBytes": 154020,
+          "gc": {
+            "minor": 124.342,
+            "major": 0,
+            "ms": 30.001
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            1461504,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 8.242,
+          "p95Ms": 8.6,
+          "throughMicrotasksMs": 15.773,
+          "planMs": 1.384,
+          "qualifyMs": 3.724,
+          "qualifications": 22836,
+          "passes": 11,
+          "planningPasses": 2,
+          "applicationVisits": 4152,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 20.616,
+          "heapAfterBytes": 4693994,
+          "heapDeltaBytes": 154518,
+          "gc": {
+            "minor": 123.026,
+            "major": 0,
+            "ms": 20.961
+          },
+          "effects": [
+            64,
+            {
+              "characterData": 128
+            },
+            128,
+            0,
+            128,
+            0,
+            0,
+            0,
+            0,
+            1461504,
+            null
+          ]
+        }
+      },
+      "equal": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.363,
+          "p95Ms": 0.5,
+          "throughMicrotasksMs": 0.363,
+          "planMs": 0,
+          "qualifyMs": 0.334,
+          "qualifications": 2076,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.138,
+          "heapAfterBytes": 4656054,
+          "heapDeltaBytes": 8348,
+          "gc": {
+            "minor": 13.158,
+            "major": 0,
+            "ms": 0.889
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            132864,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.327,
+          "p95Ms": 0.4,
+          "throughMicrotasksMs": 0.33,
+          "planMs": 0,
+          "qualifyMs": 0.301,
+          "qualifications": 2076,
+          "passes": 1,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.098,
+          "heapAfterBytes": 4748802,
+          "heapDeltaBytes": 8402,
+          "gc": {
+            "minor": 9.211,
+            "major": 0,
+            "ms": 0.648
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            132864,
+            null
+          ]
+        }
+      },
+      "blocked": {
+        "baseline": {
+          "n": 72,
+          "meanMs": 0.706,
+          "p95Ms": 0.8,
+          "throughMicrotasksMs": 0.706,
+          "planMs": 0,
+          "qualifyMs": 0.679,
+          "qualifications": 4152,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.265,
+          "heapAfterBytes": 4761668,
+          "heapDeltaBytes": 536,
+          "gc": {
+            "minor": 24.324,
+            "major": 0,
+            "ms": 1.408
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            149472,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 72,
+          "meanMs": 0.651,
+          "p95Ms": 0.7,
+          "throughMicrotasksMs": 0.651,
+          "planMs": 0,
+          "qualifyMs": 0.622,
+          "qualifications": 4152,
+          "passes": 2,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.166,
+          "heapAfterBytes": 4852714,
+          "heapDeltaBytes": 284,
+          "gc": {
+            "minor": 16.216,
+            "major": 0,
+            "ms": 0.953
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            149472,
+            null
+          ]
+        }
+      }
+    },
+    "deck": {
+      "changing": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 1.796,
+          "p95Ms": 2.2,
+          "throughMicrotasksMs": 1.799,
+          "planMs": 0.156,
+          "qualifyMs": 0.133,
+          "qualifications": 408,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 2.167,
+          "heapAfterBytes": 3280638,
+          "heapDeltaBytes": 126888,
+          "gc": {
+            "minor": 81.579,
+            "major": 0,
+            "ms": 6.571
+          },
+          "effects": [
+            64,
+            {
+              "attributes": 192,
+              "characterData": 64
+            },
+            256,
+            0,
+            64,
+            192,
+            0,
+            0,
+            0,
+            26112,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 1.558,
+          "p95Ms": 1.8,
+          "throughMicrotasksMs": 1.558,
+          "planMs": 0.057,
+          "qualifyMs": 0.118,
+          "qualifications": 408,
+          "passes": 6,
+          "planningPasses": 1,
+          "applicationVisits": 68,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 2.038,
+          "heapAfterBytes": 3303868,
+          "heapDeltaBytes": 118532,
+          "gc": {
+            "minor": 88.158,
+            "major": 0,
+            "ms": 6.997
+          },
+          "effects": [
+            64,
+            {
+              "attributes": 192,
+              "characterData": 64
+            },
+            256,
+            0,
+            64,
+            192,
+            0,
+            0,
+            0,
+            26112,
+            null
+          ]
+        }
+      },
+      "equal": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.048,
+          "p95Ms": 0.1,
+          "throughMicrotasksMs": 0.049,
+          "planMs": 0,
+          "qualifyMs": 0.016,
+          "qualifications": 68,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.033,
+          "heapAfterBytes": 3391170,
+          "heapDeltaBytes": 712,
+          "gc": {
+            "minor": 2.632,
+            "major": 0,
+            "ms": 0.369
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4352,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.045,
+          "p95Ms": 0.1,
+          "throughMicrotasksMs": 0.045,
+          "planMs": 0,
+          "qualifyMs": 0.02,
+          "qualifications": 68,
+          "passes": 1,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.022,
+          "heapAfterBytes": 3407648,
+          "heapDeltaBytes": 204,
+          "gc": {
+            "minor": 2.632,
+            "major": 0,
+            "ms": 0.269
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4352,
+            null
+          ]
+        }
+      },
+      "blocked": {
+        "baseline": {
+          "n": 72,
+          "meanMs": 0.069,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.069,
+          "planMs": 0,
+          "qualifyMs": 0.033,
+          "qualifications": 136,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.048,
+          "heapAfterBytes": 3407434,
+          "heapDeltaBytes": -40,
+          "gc": {
+            "minor": 2.703,
+            "major": 0,
+            "ms": 0.47
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4896,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 72,
+          "meanMs": 0.068,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.068,
+          "planMs": 0,
+          "qualifyMs": 0.037,
+          "qualifications": 136,
+          "passes": 2,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.033,
+          "heapAfterBytes": 3423610,
+          "heapDeltaBytes": 338,
+          "gc": {
+            "minor": 2.703,
+            "major": 0,
+            "ms": 0.435
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4896,
+            null
+          ]
+        }
+      }
+    },
+    "deck-instrument": {
+      "changing": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.979,
+          "p95Ms": 1.2,
+          "throughMicrotasksMs": 0.981,
+          "planMs": 0.134,
+          "qualifyMs": 0.128,
+          "qualifications": 408,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 1.043,
+          "heapAfterBytes": 3114126,
+          "heapDeltaBytes": 7692,
+          "gc": {
+            "minor": 50,
+            "major": 0,
+            "ms": 3.697
+          },
+          "effects": [
+            64,
+            {
+              "attributes": 128,
+              "characterData": 64
+            },
+            192,
+            0,
+            64,
+            128,
+            0,
+            0,
+            0,
+            26112,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.851,
+          "p95Ms": 1,
+          "throughMicrotasksMs": 0.853,
+          "planMs": 0.048,
+          "qualifyMs": 0.129,
+          "qualifications": 408,
+          "passes": 6,
+          "planningPasses": 1,
+          "applicationVisits": 68,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.883,
+          "heapAfterBytes": 3134080,
+          "heapDeltaBytes": -3348,
+          "gc": {
+            "minor": 43.421,
+            "major": 0,
+            "ms": 3.234
+          },
+          "effects": [
+            64,
+            {
+              "attributes": 128,
+              "characterData": 64
+            },
+            192,
+            0,
+            64,
+            128,
+            0,
+            0,
+            0,
+            26112,
+            null
+          ]
+        }
+      },
+      "equal": {
+        "baseline": {
+          "n": 128,
+          "meanMs": 0.048,
+          "p95Ms": 0.1,
+          "throughMicrotasksMs": 0.048,
+          "planMs": 0,
+          "qualifyMs": 0.023,
+          "qualifications": 68,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.034,
+          "heapAfterBytes": 3276958,
+          "heapDeltaBytes": 132,
+          "gc": {
+            "minor": 2.632,
+            "major": 0,
+            "ms": 0.34
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4352,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 128,
+          "meanMs": 0.048,
+          "p95Ms": 0.1,
+          "throughMicrotasksMs": 0.048,
+          "planMs": 0,
+          "qualifyMs": 0.018,
+          "qualifications": 68,
+          "passes": 1,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.029,
+          "heapAfterBytes": 3289084,
+          "heapDeltaBytes": 228,
+          "gc": {
+            "minor": 1.974,
+            "major": 0,
+            "ms": 0.246
+          },
+          "effects": [
+            64,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4352,
+            null
+          ]
+        }
+      },
+      "blocked": {
+        "baseline": {
+          "n": 72,
+          "meanMs": 0.069,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.071,
+          "planMs": 0,
+          "qualifyMs": 0.037,
+          "qualifications": 136,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 0.047,
+          "heapAfterBytes": 3340530,
+          "heapDeltaBytes": 308,
+          "gc": {
+            "minor": 2.703,
+            "major": 0,
+            "ms": 0.411
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4896,
+            null
+          ]
+        },
+        "candidate": {
+          "n": 72,
+          "meanMs": 0.069,
+          "p95Ms": 0.2,
+          "throughMicrotasksMs": 0.069,
+          "planMs": 0,
+          "qualifyMs": 0.042,
+          "qualifications": 136,
+          "passes": 2,
+          "planningPasses": 0,
+          "applicationVisits": 0,
+          "actualResourceReconciliations": 0,
+          "allocationMB": 0.035,
+          "heapAfterBytes": 3353238,
+          "heapDeltaBytes": 344,
+          "gc": {
+            "minor": 2.703,
+            "major": 0,
+            "ms": 0.424
+          },
+          "effects": [
+            36,
+            {},
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4896,
+            null
+          ]
+        }
+      }
+    },
+    "visitor": {
+      "changing": {
+        "baseline": {
+          "n": 48,
+          "meanMs": 4.54,
+          "p95Ms": 4.9,
+          "throughMicrotasksMs": 9.008,
+          "planMs": 0.3,
+          "qualifyMs": 0.383,
+          "qualifications": 572,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 10.32,
+          "heapAfterBytes": 4649668,
+          "heapDeltaBytes": 272396,
+          "gc": {
+            "minor": 198.333,
+            "major": 0,
+            "ms": 21.693
+          },
+          "effects": [
+            48,
+            {
+              "attributes": 144
+            },
+            1824,
+            0,
+            0,
+            144,
+            0,
+            0,
+            0,
+            27456,
+            [
+              "--probe: .25",
+              "--probe:.25",
+              "--probe: .25"
+            ]
+          ]
+        },
+        "candidate": {
+          "n": 48,
+          "meanMs": 4.25,
+          "p95Ms": 4.6,
+          "throughMicrotasksMs": 8.502,
+          "planMs": 0.235,
+          "qualifyMs": 0.335,
+          "qualifications": 572,
+          "passes": 11,
+          "planningPasses": 2,
+          "applicationVisits": 104,
+          "actualResourceReconciliations": 2,
+          "allocationMB": 10.232,
+          "heapAfterBytes": 4662156,
+          "heapDeltaBytes": 275864,
+          "gc": {
+            "minor": 198.333,
+            "major": 0,
+            "ms": 20.962
+          },
+          "effects": [
+            48,
+            {
+              "attributes": 144
+            },
+            1824,
+            0,
+            0,
+            144,
+            0,
+            0,
+            0,
+            27456,
+            [
+              "--probe: .25",
+              "--probe:.25",
+              "--probe: .25"
+            ]
+          ]
+        }
+      },
+      "equal": {
+        "baseline": {
+          "n": 48,
+          "meanMs": 4.017,
+          "p95Ms": 4.2,
+          "throughMicrotasksMs": 4.023,
+          "planMs": 0.117,
+          "qualifyMs": 0.156,
+          "qualifications": 312,
+          "passes": null,
+          "planningPasses": null,
+          "applicationVisits": null,
+          "actualResourceReconciliations": null,
+          "allocationMB": 5.178,
+          "heapAfterBytes": 4790012,
+          "heapDeltaBytes": 34612,
+          "gc": {
+            "minor": 145,
+            "major": 1.667,
+            "ms": 15.187
+          },
+          "effects": [
+            48,
+            {},
+            912,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            14976,
+            [
+              "--probe: .25",
+              "--probe:.25",
+              "--probe: .25"
+            ]
+          ]
+        },
+        "candidate": {
+          "n": 48,
+          "meanMs": 3.948,
+          "p95Ms": 4.2,
+          "throughMicrotasksMs": 3.948,
+          "planMs": 0.085,
+          "qualifyMs": 0.16,
+          "qualifications": 312,
+          "passes": 6,
+          "planningPasses": 1,
+          "applicationVisits": 52,
+          "actualResourceReconciliations": 1,
+          "allocationMB": 5.131,
+          "heapAfterBytes": 4823964,
+          "heapDeltaBytes": 35460,
+          "gc": {
+            "minor": 153.333,
+            "major": 0,
+            "ms": 14.408
+          },
+          "effects": [
+            48,
+            {},
+            912,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            14976,
+            [
+              "--probe: .25",
+              "--probe:.25",
+              "--probe: .25"
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "assets": [
+    {
+      "arm": "baseline",
+      "witness": "deck",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        370638,
+        118796,
+        101451
+      ],
+      "linkedDigest": "d14cf030798e0754f863e098c245b223d067bdd4ed6171ba258d662545abee1d",
+      "html": [
+        36136,
+        9907,
+        8591
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "candidate",
+      "witness": "deck",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        371887,
+        119221,
+        101755
+      ],
+      "linkedDigest": "6739b16dc8937242bc7133b9b960abe934b02507673d6413c98d310a35b671cf",
+      "html": [
+        36136,
+        9910,
+        8607
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "baseline",
+      "witness": "deck-instrument",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        370638,
+        118795,
+        101479
+      ],
+      "linkedDigest": "c62e5c2b373611a0546ca19a53d2b90ca8054ec7f0205ad6e671e5ddbe841691",
+      "html": [
+        36136,
+        9910,
+        8569
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "candidate",
+      "witness": "deck-instrument",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        371887,
+        119221,
+        101724
+      ],
+      "linkedDigest": "4726831295e29c6ac3213c24aba4519185587059e0b1040737b389cedc70d9c7",
+      "html": [
+        36136,
+        9918,
+        8574
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "baseline",
+      "witness": "0",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123907,
+        105689
+      ],
+      "linkedDigest": "d18b02f68ac2aaa7741897b938b513cbc4ec40de2db45c19d6e1cbbb90151cdb",
+      "html": [
+        40588,
+        10617,
+        9109
+      ],
+      "partsDigest": "2f55d00a28d3f2912b9a1ac98cc01a0f23ef6ee386eac5689122639029722fb1"
+    },
+    {
+      "arm": "candidate",
+      "witness": "0",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124393,
+        106153
+      ],
+      "linkedDigest": "b8ba3aa87bba5eb63dde7b745bb30ab006e1b26fb2398d83a3635369e9c58609",
+      "html": [
+        40588,
+        10608,
+        9111
+      ],
+      "partsDigest": "2f55d00a28d3f2912b9a1ac98cc01a0f23ef6ee386eac5689122639029722fb1"
+    },
+    {
+      "arm": "baseline",
+      "witness": "192",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123906,
+        105901
+      ],
+      "linkedDigest": "59e89900cb49e63c8b876ef1f7b5f9f28e665e79b484353918642cfcd04458b5",
+      "html": [
+        58508,
+        11489,
+        9231
+      ],
+      "partsDigest": "14712a6c5454f4b12c38b91432f97ae1f439128420229d1a64b17b07a167f6eb"
+    },
+    {
+      "arm": "candidate",
+      "witness": "192",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124394,
+        106151
+      ],
+      "linkedDigest": "91263cfd8f930e9f221168f8802fe622fab21a1a4eb8d508063d41ef735f59ba",
+      "html": [
+        58508,
+        11484,
+        9253
+      ],
+      "partsDigest": "14712a6c5454f4b12c38b91432f97ae1f439128420229d1a64b17b07a167f6eb"
+    },
+    {
+      "arm": "baseline",
+      "witness": "500",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123906,
+        105722
+      ],
+      "linkedDigest": "4e50c4b332d5fa3475badf67d6a9dc02f606ab56073c9693f12cdde024c3d55c",
+      "html": [
+        87254,
+        11735,
+        9725
+      ],
+      "partsDigest": "91123fe785006c39dd9618cd692271297f316f495dc6650b9805173e74d5dd88"
+    },
+    {
+      "arm": "candidate",
+      "witness": "500",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124393,
+        106194
+      ],
+      "linkedDigest": "7705022a3f20bf551aeeacde8881b1559f6ca600b8f2f94bffccc39aca884d70",
+      "html": [
+        87254,
+        11737,
+        9757
+      ],
+      "partsDigest": "91123fe785006c39dd9618cd692271297f316f495dc6650b9805173e74d5dd88"
+    },
+    {
+      "arm": "baseline",
+      "witness": "1000",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123908,
+        105722
+      ],
+      "linkedDigest": "374bf52f54ed04394cf401c13b68e1d3c022d952d79448e5bc6c940215a81ddc",
+      "html": [
+        133921,
+        12067,
+        9707
+      ],
+      "partsDigest": "00a74ac161b1b898d955e1be2e29f5986023a4c392964a8543ee0e7b08f80803"
+    },
+    {
+      "arm": "candidate",
+      "witness": "1000",
+      "pass": "1",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124391,
+        106140
+      ],
+      "linkedDigest": "b9c26fc48f6c957d9c7226dae70877332cd5374014d530de667ca94b6453c46c",
+      "html": [
+        133921,
+        12069,
+        9715
+      ],
+      "partsDigest": "00a74ac161b1b898d955e1be2e29f5986023a4c392964a8543ee0e7b08f80803"
+    },
+    {
+      "arm": "candidate",
+      "witness": "1000",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124391,
+        106175
+      ],
+      "linkedDigest": "0b86b201da2a2d07874dac491706cf8a3d021c6a13910c096eee4338a40e5b46",
+      "html": [
+        133921,
+        12064,
+        9719
+      ],
+      "partsDigest": "00a74ac161b1b898d955e1be2e29f5986023a4c392964a8543ee0e7b08f80803"
+    },
+    {
+      "arm": "baseline",
+      "witness": "1000",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123906,
+        105712
+      ],
+      "linkedDigest": "a6d235f3a0edbc46f5be1f898e234cf10ce11c72d111d829a1febdc12a73e046",
+      "html": [
+        133921,
+        12067,
+        9709
+      ],
+      "partsDigest": "00a74ac161b1b898d955e1be2e29f5986023a4c392964a8543ee0e7b08f80803"
+    },
+    {
+      "arm": "candidate",
+      "witness": "500",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124391,
+        106179
+      ],
+      "linkedDigest": "07355508a7882faf25142a55dbfb35fded5e5df94472fb04a84ed26e6e140085",
+      "html": [
+        87254,
+        11730,
+        9699
+      ],
+      "partsDigest": "91123fe785006c39dd9618cd692271297f316f495dc6650b9805173e74d5dd88"
+    },
+    {
+      "arm": "baseline",
+      "witness": "500",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123905,
+        105791
+      ],
+      "linkedDigest": "45fa8b3b50546f7fbcf8abba1f1210e4be87a1cc6b3611156f3e834bb83e7b77",
+      "html": [
+        87254,
+        11722,
+        9695
+      ],
+      "partsDigest": "91123fe785006c39dd9618cd692271297f316f495dc6650b9805173e74d5dd88"
+    },
+    {
+      "arm": "candidate",
+      "witness": "192",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124389,
+        106185
+      ],
+      "linkedDigest": "2d278f7aec52af00cd8d0b314b535895493a23eded14f39b97b3902a051151f8",
+      "html": [
+        58508,
+        11469,
+        9225
+      ],
+      "partsDigest": "14712a6c5454f4b12c38b91432f97ae1f439128420229d1a64b17b07a167f6eb"
+    },
+    {
+      "arm": "baseline",
+      "witness": "192",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123907,
+        105672
+      ],
+      "linkedDigest": "151b57f7d70d0a06971fcc5bf09bd687ffa72ad99095ae7038ef18fa55747c2a",
+      "html": [
+        58508,
+        11491,
+        9217
+      ],
+      "partsDigest": "14712a6c5454f4b12c38b91432f97ae1f439128420229d1a64b17b07a167f6eb"
+    },
+    {
+      "arm": "candidate",
+      "witness": "0",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        387013,
+        124392,
+        106101
+      ],
+      "linkedDigest": "146adadfacb23884b431d9065daa06de0e49d73f1873c7cfb377d134ed0ddd32",
+      "html": [
+        40588,
+        10628,
+        9095
+      ],
+      "partsDigest": "2f55d00a28d3f2912b9a1ac98cc01a0f23ef6ee386eac5689122639029722fb1"
+    },
+    {
+      "arm": "baseline",
+      "witness": "0",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        385764,
+        123907,
+        105856
+      ],
+      "linkedDigest": "9599d009c93eecc1010a6c74126b1f240c42d5ba470fb992800e3ac706a745e1",
+      "html": [
+        40588,
+        10626,
+        9130
+      ],
+      "partsDigest": "2f55d00a28d3f2912b9a1ac98cc01a0f23ef6ee386eac5689122639029722fb1"
+    },
+    {
+      "arm": "candidate",
+      "witness": "deck-instrument",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        371887,
+        119221,
+        101661
+      ],
+      "linkedDigest": "f1630c7f9308134bfbf456caa5b483796619e19fbd7d67e31f0926c30538f16c",
+      "html": [
+        36136,
+        9918,
+        8601
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "baseline",
+      "witness": "deck-instrument",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        370638,
+        118798,
+        101418
+      ],
+      "linkedDigest": "1f52ff1f243b23c202ff5d73619f7f0a247cb5462b5a1dc78e088818242107e6",
+      "html": [
+        36136,
+        9912,
+        8603
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "candidate",
+      "witness": "deck",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          324324,
+          102672,
+          88228
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        371887,
+        119221,
+        101716
+      ],
+      "linkedDigest": "c889e26eeb4d5852488b3fe0377904c7eb8abd25f01284e3d06fd646ea3bd82b",
+      "html": [
+        36136,
+        9907,
+        8580
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "baseline",
+      "witness": "deck",
+      "pass": "2",
+      "chrome": "Chrome/159.0.8154.113",
+      "stock": {
+        "hosted-document": [
+          1193269,
+          360221,
+          296245
+        ],
+        "hosted-document-closed": [
+          323029,
+          102192,
+          87773
+        ],
+        "hosted-document-ordinary": [
+          852631,
+          255256,
+          213562
+        ]
+      },
+      "linked": [
+        370638,
+        118798,
+        101403
+      ],
+      "linkedDigest": "a52f3fa3617320410b6d3836d0c9dcc47faae3947694830a61c601a49817b014",
+      "html": [
+        36136,
+        9904,
+        8584
+      ],
+      "partsDigest": "88b5689d433d265d5fa3d250c3a5c6b64fec320fb611789a6adac10027628e6d"
+    },
+    {
+      "arm": "baseline",
+      "witness": "visitor",
+      "linked": [
+        392096,
+        126377,
+        107802
+      ]
+    },
+    {
+      "arm": "candidate",
+      "witness": "visitor",
+      "linked": [
+        393354,
+        126855,
+        108195
+      ]
+    }
+  ]
+}

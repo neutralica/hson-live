@@ -1,0 +1,37 @@
+--- a/src/api/livemap/closed/semantic-document.js
++++ b/src/api/livemap/closed/semantic-document.js
+@@ -32,9 +32,14 @@
+ import { encode_closed_exact_hson_value } from "../livemap.document.view-state-codec.js";
+ const key=JSON.stringify;
+ const byteLength=text=>new TextEncoder().encode(text).length;
+-function rootBudget(root,metrics,maxPayloadBytes){
++function rootBudget(root,metrics,maxPayloadBytes,isRoot=true){
+   const encoded=encode_closed_exact_hson_value(root,{maxPayloadBytes});
+-  const length=byteLength(encoded);metrics.exactRootBytes=(metrics.exactRootBytes??0)+length;return length;
++  const length=byteLength(encoded);
++  if (isRoot) {
++    metrics.fullRootAccounting=(metrics.fullRootAccounting??0)+1;
++    metrics.fullRootAccountingBytes=(metrics.fullRootAccountingBytes??0)+length;
++  }
++  metrics.exactRootBytes=(metrics.exactRootBytes??0)+length;return length;
+ }
+
+ const equal=(a,b)=>key(a)===key(b);
+@@ -351,7 +356,7 @@
+   function operation(term) {
+     const op=unpackOperation(term,m,options.limits,options.decodeValue);
+     const operand=op.op==="insert-content"?op.content:op.op==="replace-content"?op.replacement:op.op==="replace-root"?op.root:undefined;
+-    if(operand!==undefined) rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
++    if(operand!==undefined) rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES,false);
+     return op;
+   }
+   const decoded=records.map(wire=>{
+@@ -365,7 +370,7 @@
+     const record=decodePackedScoped(wire,m,options.limits,options.decodeValue);
+     const op=record.op;
+     const operand=op.op==="insert-content"?op.content:op.op==="replace-content"?op.replacement:op.op==="replace-root"?op.root:undefined;
+-    if(operand!==undefined)rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
++    if(operand!==undefined)rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES,false);
+     return {type:"scoped",...record};
+   });
+   return prepareDecodedDocument(before,decoded,{...options,metrics:m,finalRootBudget:decoded.at(-1).type!=="plain"});

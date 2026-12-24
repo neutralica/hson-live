@@ -1,0 +1,22 @@
+{
+  "packetOnly": {
+    "internal/executable-receiving.js": 0,
+    "internal/executable-authored-binding.js": 0,
+    "internal/executable-invocation.js": 0,
+    "api/continuation/closed/browser-executable-graph.js": 0,
+    "api/continuation/closed/browser-part-execution.js": 0,
+    "api/continuation/closed/browser-query-results.js": 8583,
+    "internal/browser-query-plan.js": 8716,
+    "api/livemap/livemap.core.js": 0
+  },
+  "lateScalar": {
+    "internal/executable-receiving.js": 5568,
+    "internal/executable-authored-binding.js": 0,
+    "internal/executable-invocation.js": 1079,
+    "api/continuation/closed/browser-executable-graph.js": 350,
+    "api/continuation/closed/browser-part-execution.js": 6370,
+    "api/continuation/closed/browser-query-results.js": 8564,
+    "internal/browser-query-plan.js": 8716,
+    "api/livemap/livemap.core.js": 0
+  }
+}

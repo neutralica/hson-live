@@ -128,7 +128,7 @@ Earlier distributions used different implementation cuts and in some cases diffe
 | Delivered increment | Retained source and evidence |
 | --- | --- |
 | LANG00 | Integrated `748b6e151352eb411afb9d60fea5bd45a9a318b0`, `attempt-EYWPOz`. Shared grammar record on `codex/lang00-a-records:project-records/LANG00-A/REPORT.md` and consolidated clearance at `audit-reports/lang00-a-remediation-2026-12-20/REPORT.md`. |
-| LANG02 and LANG03 | Integrated `81590d6e` and `a48b6f9f`, `attempt-KaAJCE` and `attempt-GaC9uW`. Independent and economy evidence on `records/LANG02-A:project-records/LANG02-A` and `records/LANG03-A:project-records/LANG03-A`. |
+| LANG02 and LANG03 | Integrated `81590d6e` and `a48b6f9f`, `attempt-KaAJCE` and `attempt-GaC9uW`. Independent and economy evidence: [LANG02-A](../LANG02-A/) and [LANG03-A](../LANG03-A/). |
 | LANG04 | Integrated `e8d9c906`, `attempt-zNDGEc`. Reviewed fixed-receiver behavior, paired native witnesses and reader costs at `audit-reports/lang04-a-2026-12-20/REPORT.md`. Reuse is scoped to the recorded placement and continuity profiles. |
 | LANG01-A | Integrated `1fa7eeec`, `attempt-UC9RGW`. Active corpus migration and historical evidence boundary in [SCHEMA-CORPUS](../LANG01-A/SCHEMA-CORPUS.md). Independent and application qualification at `audit-reports/lang01-a-2026-12-21.md`. |
 | LANG06-A1 and A2 | Integrated `f070d744` and `0db7177c`, `attempt-5UwocD` and `attempt-rtSfJ6`. [LANG06-A1-R1](../LANG06-A1/R1.md) supersedes intermediate open implementation results. [LANG06-A2](../LANG06-A2/REPORT.md) preserves the original transfer history. |

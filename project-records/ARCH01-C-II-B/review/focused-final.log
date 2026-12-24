@@ -1,0 +1,172 @@
+TAP version 13
+# Subtest: compiled Queries agree with rich HSON for structured values, typed paths and signed zero
+ok 1 - compiled Queries agree with rich HSON for structured values, typed paths and signed zero
+  ---
+  duration_ms: 30.025166
+  type: 'test'
+  ...
+# Subtest: an independently owned preference survives unavailable results and can be read for a later edit
+ok 2 - an independently owned preference survives unavailable results and can be read for a later edit
+  ---
+  duration_ms: 20.827584
+  type: 'test'
+  ...
+# Subtest: a closed maintained writer cannot sample its own accepted preference as an input
+ok 3 - a closed maintained writer cannot sample its own accepted preference as an input
+  ---
+  duration_ms: 1.322166
+  type: 'test'
+  ...
+# Subtest: shared pick operands select nested members identically in rich and residual Queries
+ok 4 - shared pick operands select nested members identically in rich and residual Queries
+  ---
+  duration_ms: 6.463209
+  type: 'test'
+  ...
+# Subtest: inline Query OR selects the first present value in rich and linked evaluation
+ok 5 - inline Query OR selects the first present value in rich and linked evaluation
+  ---
+  duration_ms: 11.952917
+  type: 'test'
+  ...
+# Subtest: linked Document text proves the entire authored choice and agrees with its rich updates
+ok 6 - linked Document text proves the entire authored choice and agrees with its rich updates
+  ---
+  duration_ms: 93.323
+  type: 'test'
+  ...
+# Subtest: missing and invalid operands do not yield an enclosing Query or revive a previous snapshot
+ok 7 - missing and invalid operands do not yield an enclosing Query or revive a previous snapshot
+  ---
+  duration_ms: 0.943209
+  type: 'test'
+  ...
+# Subtest: residual plans reject forward slots, negative-zero coordinates and unqualified native text sinks
+ok 8 - residual plans reject forward slots, negative-zero coordinates and unqualified native text sinks
+  ---
+  duration_ms: 0.331792
+  type: 'test'
+  ...
+# Subtest: a covered replacement cannot transfer a receiving binding through native element lineage
+ok 9 - a covered replacement cannot transfer a receiving binding through native element lineage
+  ---
+  duration_ms: 2.313333
+  type: 'test'
+  ...
+# Subtest: authored maintained Data copies agree with LiveMap and close unavailable ancestor reads
+ok 10 - authored maintained Data copies agree with LiveMap and close unavailable ancestor reads
+  ---
+  duration_ms: 8.25625
+  type: 'test'
+  ...
+# Subtest: a malformed fallback is distinguishable from an absent fallback
+ok 11 - a malformed fallback is distinguishable from an absent fallback
+  ---
+  duration_ms: 0.276375
+  type: 'test'
+  ...
+# Subtest: applications reuse Hson Data constructions and retain operand order and source spans
+ok 12 - applications reuse Hson Data constructions and retain operand order and source spans
+  ---
+  duration_ms: 5.149208
+  type: 'test'
+  ...
+# Subtest: application grammar refuses ambiguous and effectful value positions
+ok 13 - application grammar refuses ambiguous and effectful value positions
+  ---
+  duration_ms: 1.217208
+  type: 'test'
+  ...
+# Subtest: TypeScript inference resolves the checked static export and fixed JavaScript slots
+ok 14 - TypeScript inference resolves the checked static export and fixed JavaScript slots
+  ---
+  duration_ms: 374.104084
+  type: 'test'
+  ...
+# Subtest: the receiving source preserves authored positions and keeps ordinary Data inert
+ok 15 - the receiving source preserves authored positions and keeps ordinary Data inert
+  ---
+  duration_ms: 6.630709
+  type: 'test'
+  ...
+# Subtest: checked runtime arguments distinguish missing required reads, optional slots, null and exact Data
+ok 16 - checked runtime arguments distinguish missing required reads, optional slots, null and exact Data
+  ---
+  duration_ms: 0.405333
+  type: 'test'
+  ...
+# Subtest: equal acceptance advances freshness and dependent computations without a duplicate publication
+ok 17 - equal acceptance advances freshness and dependent computations without a duplicate publication
+  ---
+  duration_ms: 7.286833
+  type: 'test'
+  ...
+# Subtest: successive results keep accepted intermediate answers and retire an outstanding iterator
+ok 18 - successive results keep accepted intermediate answers and retire an outstanding iterator
+  ---
+  duration_ms: 2.617125
+  type: 'test'
+  ...
+# Subtest: the successive result bound refuses an extra value and closes the iterator
+ok 19 - the successive result bound refuses an extra value and closes the iterator
+  ---
+  duration_ms: 8.05175
+  type: 'test'
+  ...
+# Subtest: a whole receiving-member dependency cycle is refused before any invocation
+ok 20 - a whole receiving-member dependency cycle is refused before any invocation
+  ---
+  duration_ms: 0.47275
+  type: 'test'
+  ...
+# Subtest: LiveMap reserves receiving members and commits accepted results through Queries and copies
+ok 21 - LiveMap reserves receiving members and commits accepted results through Queries and copies
+  ---
+  duration_ms: 541.545
+  type: 'test'
+  ...
+# Subtest: a rejected LiveMap result preserves the previous accepted value and its independently stale proof
+ok 22 - a rejected LiveMap result preserves the previous accepted value and its independently stale proof
+  ---
+  duration_ms: 12.018833
+  type: 'test'
+  ...
+# Subtest: rich executable inputs follow ordered alternatives and retain equal-value source freshness
+ok 23 - rich executable inputs follow ordered alternatives and retain equal-value source freshness
+  ---
+  duration_ms: 7.403542
+  type: 'test'
+  ...
+# Subtest: a rich executable receives its independent maintained fallback before activation and after withdrawal
+ok 24 - a rich executable receives its independent maintained fallback before activation and after withdrawal
+  ---
+  duration_ms: 8.049833
+  type: 'test'
+  ...
+# Subtest: successive executable Query answers realize two ordinary Documents at one authoritative revision
+ok 25 - successive executable Query answers realize two ordinary Documents at one authoritative revision
+  ---
+  duration_ms: 105.332125
+  type: 'test'
+  ...
+# Subtest: a dependent executable Query uses accepted answers and loses publication rights on disposal
+ok 26 - a dependent executable Query uses accepted answers and loses publication rights on disposal
+  ---
+  duration_ms: 15.653791
+  type: 'test'
+  ...
+# Subtest: editable executable Queries retain exact Data answers and project their members
+ok 27 - editable executable Queries retain exact Data answers and project their members
+  ---
+  duration_ms: 8.884792
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1186.675458

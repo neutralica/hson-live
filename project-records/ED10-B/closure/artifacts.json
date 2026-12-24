@@ -1,0 +1,837 @@
+{
+  "checkpoints": {
+    "a": {
+      "fixture": {
+        "source": "62d68c88564ff2e422adbf8cea607b3f8a400bb77677de68be42607735e20863",
+        "handler": "279545d6893127747d580cbca66c57a7f603bd24faddadd98d83f3281553a925",
+        "plan": {
+          "abi": 1,
+          "receiver": "d7c1aaa0f784e483a6fdd2baaa2df2ec9b4383e692a734e771aaa45184a87c56",
+          "application": "62d68c88564ff2e422adbf8cea607b3f8a400bb77677de68be42607735e20863",
+          "route": "/linked",
+          "document": "page",
+          "collection": {
+            "path": [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              2
+            ],
+            "tag": "ul",
+            "id": "preview",
+            "member": []
+          },
+          "outputs": [
+            {
+              "path": [
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                3
+              ],
+              "tag": "output",
+              "id": "selection",
+              "kind": "index"
+            }
+          ],
+          "definitions": [
+            {
+              "name": "FOCUS",
+              "version": "v1",
+              "capabilities": [
+                "focus"
+              ],
+              "bindings": [
+                "[[0,0,1,0,0,0,0,0,0],\"[\\\"\\\",[\\\"Review:Focus\\\",\\\"element\\\",\\\"ignore\\\",false,false,null,false,false,false],null,\\\"browser\\\",\\\"FOCUS\\\",null,null,\\\"[\\\\n  [\\\\n    \\\\\\\"@apply\\\\\\\",\\\\n    []\\\\n  ]\\\\n]\\\"]\"]",
+                "[[0,0,1,0,0,0,0,0,1],\"[\\\"\\\",[\\\"Review:Focus\\\",\\\"element\\\",\\\"ignore\\\",false,false,null,false,false,false],null,\\\"browser\\\",\\\"FOCUS\\\",null,null,\\\"[\\\\n  [\\\\n    \\\\\\\"@apply\\\\\\\",\\\\n    []\\\\n  ]\\\\n]\\\"]\"]"
+              ]
+            }
+          ]
+        },
+        "normalizedPlanDigest": "7c3e7b3541bc8d240f3994af6685451bfc8acb4d3f27d389c9a2a9dfb76e59a8"
+      },
+      "bundles": {
+        "closed": {
+          "raw": 318135,
+          "gzip": 100481,
+          "sha256": "9980eefa554f92aeb3e82bd499eef6d15c7ce1b87ae81d1280b92bf88fe867d6",
+          "symbols": []
+        },
+        "public": {
+          "raw": 1154861,
+          "gzip": 348001,
+          "sha256": "6093291334480a32511f71bac28b10d9e2d24f42351fee26a610c944eb404329",
+          "symbols": [
+            "editorRejectedSlot"
+          ]
+        },
+        "ordinary": {
+          "raw": 817447,
+          "gzip": 244085,
+          "sha256": "db723694191d752ff5a9c62157a06f7bcb5732ab9d2bfec836690b1b251f3d6b",
+          "symbols": [
+            "editorRejectedSlot"
+          ]
+        },
+        "browser-local": {
+          "raw": 396530,
+          "gzip": 126790,
+          "sha256": "f9f335485791bc42831792f543f9573580065fc26b82c44ababf0fa90b1bf9de",
+          "normalizedSha256": "0eacf462b6a07494fdc11fbf730cda2654237a25a05fec76d34ceb2477ba7e9f",
+          "symbols": []
+        }
+      },
+      "executable": {
+        "dist/extension.js": {
+          "raw": 24435868,
+          "gzip": 4170606,
+          "sha256": "5f84e6da3c4b75ac95b3ace3b65035b52d3cd7840382745e3e5683550cf7bbc5",
+          "map": {
+            "raw": 37483862,
+            "gzip": 7139024,
+            "sha256": "cb12152e1fcba5f7cf8fd9cb7dc2088a8c8e39710955367b4341d53968804ffa"
+          }
+        },
+        "dist/local-host-runner.cjs": {
+          "raw": 14023,
+          "gzip": 3875,
+          "sha256": "c3bd6fa1b2a295b27c68f0a6b74a1053b6ae003f16e1fa013cb2e54673d3ced1",
+          "map": {
+            "raw": 35108,
+            "gzip": 9503,
+            "sha256": "c310e291dd9fc42a569b33417f8cfdafc6583037d41cb1825856a9384e426fcf"
+          }
+        },
+        "node_modules/hson-schema-typescript-plugin/dist/index.cjs": {
+          "raw": 21315228,
+          "gzip": 3529664,
+          "sha256": "2b2804bc1860bc4c793b2de9a5cfa10ff8855441b63cabc2f64de09b04b33181",
+          "map": {
+            "raw": 31425295,
+            "gzip": 5756735,
+            "sha256": "bbbb6c1862bb57b71c10ee0e36a9959bc8f3377a9489709e2d4ff97e367de0a6"
+          }
+        }
+      },
+      "npm": {
+        "archive": 4615716,
+        "unpacked": 22110281,
+        "dist": 15471174,
+        "files": 3378,
+        "groups": {
+          "documentation and licenses": {
+            "files": 3,
+            "raw": 37893
+          },
+          "packaged source": {
+            "files": 683,
+            "raw": 6523967
+          },
+          "dist executable modules": {
+            "files": 666,
+            "raw": 5782506
+          },
+          "dist test support": {
+            "files": 8,
+            "raw": 17525
+          },
+          "dist stock browser bundles": {
+            "files": 3,
+            "raw": 2290443
+          },
+          "dist metadata": {
+            "files": 1,
+            "raw": 584
+          },
+          "package metadata": {
+            "files": 2,
+            "raw": 22416
+          },
+          "packaged tooling": {
+            "files": 6,
+            "raw": 54831
+          },
+          "declaration maps": {
+            "files": 665,
+            "raw": 858150
+          },
+          "JS maps": {
+            "files": 665,
+            "raw": 5254777
+          },
+          "dist declarations": {
+            "files": 676,
+            "raw": 1267189
+          }
+        }
+      },
+      "vsix": {
+        "archive": 21589762,
+        "unpacked": 118621450,
+        "zipOverhead": 20936,
+        "groups": {
+          "package and editor metadata": {
+            "files": 6,
+            "raw": 99075,
+            "compressed": 9788
+          },
+          "documentation and notices": {
+            "files": 3,
+            "raw": 89386,
+            "compressed": 24449
+          },
+          "presentation assets": {
+            "files": 10,
+            "raw": 108619,
+            "compressed": 44751
+          },
+          "executable code and WASM": {
+            "files": 4,
+            "raw": 46238270,
+            "compressed": 7932461
+          },
+          "source maps": {
+            "files": 3,
+            "raw": 68944265,
+            "compressed": 13069649
+          },
+          "TypeScript library declarations": {
+            "files": 100,
+            "raw": 3141835,
+            "compressed": 487728
+          }
+        }
+      }
+    },
+    "b": {
+      "fixture": {
+        "source": "62d68c88564ff2e422adbf8cea607b3f8a400bb77677de68be42607735e20863",
+        "handler": "279545d6893127747d580cbca66c57a7f603bd24faddadd98d83f3281553a925",
+        "plan": {
+          "abi": 1,
+          "receiver": "5175e256b0b991528b1d05d9f55c27b6d67d60195e55b4ea18b7f2c6f826c897",
+          "application": "62d68c88564ff2e422adbf8cea607b3f8a400bb77677de68be42607735e20863",
+          "route": "/linked",
+          "document": "page",
+          "collection": {
+            "path": [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              2
+            ],
+            "tag": "ul",
+            "id": "preview",
+            "member": []
+          },
+          "outputs": [
+            {
+              "path": [
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                3
+              ],
+              "tag": "output",
+              "id": "selection",
+              "kind": "index"
+            }
+          ],
+          "definitions": [
+            {
+              "name": "FOCUS",
+              "version": "v1",
+              "capabilities": [
+                "focus"
+              ],
+              "bindings": [
+                "[[0,0,1,0,0,0,0,0,0],\"[\\\"\\\",[\\\"Review:Focus\\\",\\\"element\\\",\\\"ignore\\\",false,false,null,false,false,false],null,\\\"browser\\\",\\\"FOCUS\\\",null,null,\\\"[\\\\n  [\\\\n    \\\\\\\"@apply\\\\\\\",\\\\n    []\\\\n  ]\\\\n]\\\"]\"]",
+                "[[0,0,1,0,0,0,0,0,1],\"[\\\"\\\",[\\\"Review:Focus\\\",\\\"element\\\",\\\"ignore\\\",false,false,null,false,false,false],null,\\\"browser\\\",\\\"FOCUS\\\",null,null,\\\"[\\\\n  [\\\\n    \\\\\\\"@apply\\\\\\\",\\\\n    []\\\\n  ]\\\\n]\\\"]\"]"
+              ]
+            }
+          ]
+        },
+        "normalizedPlanDigest": "7c3e7b3541bc8d240f3994af6685451bfc8acb4d3f27d389c9a2a9dfb76e59a8"
+      },
+      "bundles": {
+        "closed": {
+          "raw": 318135,
+          "gzip": 100481,
+          "sha256": "9980eefa554f92aeb3e82bd499eef6d15c7ce1b87ae81d1280b92bf88fe867d6",
+          "symbols": []
+        },
+        "public": {
+          "raw": 1154464,
+          "gzip": 347850,
+          "sha256": "d6a5bc1bebbfb053839912da560f9f0330d4519f0728603f9e43d0524ad8ccdf",
+          "symbols": [
+            "editorRejectedSlot"
+          ]
+        },
+        "ordinary": {
+          "raw": 817050,
+          "gzip": 243948,
+          "sha256": "800c0b5c4d25e69c349e8b0b844042be7dcfbbaf7782b91f9ea0cad47a526c48",
+          "symbols": [
+            "editorRejectedSlot"
+          ]
+        },
+        "browser-local": {
+          "raw": 396530,
+          "gzip": 126794,
+          "sha256": "99422356ff5055620c8560db9b622a1678c3e7bb2a0ed55c4c7c96c1b1995640",
+          "normalizedSha256": "0eacf462b6a07494fdc11fbf730cda2654237a25a05fec76d34ceb2477ba7e9f",
+          "symbols": []
+        }
+      },
+      "executable": {
+        "dist/extension.js": {
+          "raw": 24455400,
+          "gzip": 4175691,
+          "sha256": "6446eacc79bec38d939d3c55fb0a4470d8317203fc9d79b1febcdf03c36604de",
+          "map": {
+            "raw": 37523653,
+            "gzip": 7147979,
+            "sha256": "3cfc0867026a45f59e4bd3b10ce32bd0f9bd4bff4a8caf412d2edd1f477f2232"
+          }
+        },
+        "dist/local-host-runner.cjs": {
+          "raw": 14023,
+          "gzip": 3875,
+          "sha256": "c3bd6fa1b2a295b27c68f0a6b74a1053b6ae003f16e1fa013cb2e54673d3ced1",
+          "map": {
+            "raw": 35108,
+            "gzip": 9503,
+            "sha256": "c310e291dd9fc42a569b33417f8cfdafc6583037d41cb1825856a9384e426fcf"
+          }
+        },
+        "node_modules/hson-schema-typescript-plugin/dist/index.cjs": {
+          "raw": 21353481,
+          "gzip": 3538458,
+          "sha256": "7670acb520d7490e1a0719575a660bf22c21b3aff46625300890ac62b0ac812f",
+          "map": {
+            "raw": 31494399,
+            "gzip": 5771856,
+            "sha256": "ddfff0ef7102c1b532e779d482872fe94baf3aeaf2f6a74d786081763c5f2b20"
+          }
+        }
+      },
+      "npm": {
+        "archive": 4614417,
+        "unpacked": 22104694,
+        "dist": 15467099,
+        "files": 3378,
+        "groups": {
+          "documentation and licenses": {
+            "files": 3,
+            "raw": 37893
+          },
+          "packaged source": {
+            "files": 683,
+            "raw": 6522455
+          },
+          "dist executable modules": {
+            "files": 666,
+            "raw": 5780918
+          },
+          "dist test support": {
+            "files": 8,
+            "raw": 17525
+          },
+          "dist stock browser bundles": {
+            "files": 3,
+            "raw": 2289649
+          },
+          "dist metadata": {
+            "files": 1,
+            "raw": 584
+          },
+          "package metadata": {
+            "files": 2,
+            "raw": 22416
+          },
+          "packaged tooling": {
+            "files": 6,
+            "raw": 54831
+          },
+          "declaration maps": {
+            "files": 665,
+            "raw": 858037
+          },
+          "JS maps": {
+            "files": 665,
+            "raw": 5253289
+          },
+          "dist declarations": {
+            "files": 676,
+            "raw": 1267097
+          }
+        }
+      },
+      "vsix": {
+        "archive": 21628218,
+        "unpacked": 118788130,
+        "zipOverhead": 20936,
+        "groups": {
+          "package and editor metadata": {
+            "files": 6,
+            "raw": 99075,
+            "compressed": 9788
+          },
+          "documentation and notices": {
+            "files": 3,
+            "raw": 89386,
+            "compressed": 24449
+          },
+          "presentation assets": {
+            "files": 10,
+            "raw": 108619,
+            "compressed": 44751
+          },
+          "executable code and WASM": {
+            "files": 4,
+            "raw": 46296055,
+            "compressed": 7946425
+          },
+          "source maps": {
+            "files": 3,
+            "raw": 69053160,
+            "compressed": 13094141
+          },
+          "TypeScript library declarations": {
+            "files": 100,
+            "raw": 3141835,
+            "compressed": 487728
+          }
+        }
+      }
+    },
+    "r5": {
+      "fixture": {
+        "source": "62d68c88564ff2e422adbf8cea607b3f8a400bb77677de68be42607735e20863",
+        "handler": "279545d6893127747d580cbca66c57a7f603bd24faddadd98d83f3281553a925",
+        "plan": {
+          "abi": 1,
+          "receiver": "339370e850eb38873a73d76569a09cd57f1aa016a9b8ab7e2e5bdf6eafddc768",
+          "application": "62d68c88564ff2e422adbf8cea607b3f8a400bb77677de68be42607735e20863",
+          "route": "/linked",
+          "document": "page",
+          "collection": {
+            "path": [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              2
+            ],
+            "tag": "ul",
+            "id": "preview",
+            "member": []
+          },
+          "outputs": [
+            {
+              "path": [
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                3
+              ],
+              "tag": "output",
+              "id": "selection",
+              "kind": "index"
+            }
+          ],
+          "definitions": [
+            {
+              "name": "FOCUS",
+              "version": "v1",
+              "capabilities": [
+                "focus"
+              ],
+              "bindings": [
+                "[[0,0,1,0,0,0,0,0,0],\"[\\\"\\\",[\\\"Review:Focus\\\",\\\"element\\\",\\\"ignore\\\",false,false,null,false,false,false],null,\\\"browser\\\",\\\"FOCUS\\\",null,null,\\\"[\\\\n  [\\\\n    \\\\\\\"@apply\\\\\\\",\\\\n    []\\\\n  ]\\\\n]\\\"]\"]",
+                "[[0,0,1,0,0,0,0,0,1],\"[\\\"\\\",[\\\"Review:Focus\\\",\\\"element\\\",\\\"ignore\\\",false,false,null,false,false,false],null,\\\"browser\\\",\\\"FOCUS\\\",null,null,\\\"[\\\\n  [\\\\n    \\\\\\\"@apply\\\\\\\",\\\\n    []\\\\n  ]\\\\n]\\\"]\"]"
+              ]
+            }
+          ]
+        },
+        "normalizedPlanDigest": "7c3e7b3541bc8d240f3994af6685451bfc8acb4d3f27d389c9a2a9dfb76e59a8"
+      },
+      "bundles": {
+        "closed": {
+          "raw": 318135,
+          "gzip": 100481,
+          "sha256": "9980eefa554f92aeb3e82bd499eef6d15c7ce1b87ae81d1280b92bf88fe867d6",
+          "symbols": []
+        },
+        "public": {
+          "raw": 1161185,
+          "gzip": 349620,
+          "sha256": "1556479d5aca279a70b09649a12270f25ebb59123e0764e76df5cd6b072203eb",
+          "symbols": [
+            "observeElementHeader",
+            "observeInlineEvent",
+            "lastDataClose",
+            "attachmentClose",
+            "editorRejectedSlot"
+          ]
+        },
+        "ordinary": {
+          "raw": 823768,
+          "gzip": 245621,
+          "sha256": "4ac79c538e3f4e7ba6ff67ca4f7aedf86dba52ba628fa44a6c0f7b4ff51171b1",
+          "symbols": [
+            "observeElementHeader",
+            "observeInlineEvent",
+            "lastDataClose",
+            "attachmentClose",
+            "editorRejectedSlot"
+          ]
+        },
+        "browser-local": {
+          "raw": 396530,
+          "gzip": 126791,
+          "sha256": "ff3742a4e7456ce1509d3672b6d0567f2a5969d9b8248a1d59bc76fb835bbfe3",
+          "normalizedSha256": "0eacf462b6a07494fdc11fbf730cda2654237a25a05fec76d34ceb2477ba7e9f",
+          "symbols": []
+        }
+      },
+      "executable": {
+        "dist/extension.js": {
+          "raw": 24478562,
+          "gzip": 4180412,
+          "sha256": "f3ffd55aee4dffa4ff9c983a570a555ac376cd53352f61da489d7f72f84e0ff4",
+          "map": {
+            "raw": 37566880,
+            "gzip": 7156871,
+            "sha256": "8c3f45201681f25e86c13e64898209abe7f80017216deebe7f4705bebd6fc7fc"
+          }
+        },
+        "dist/local-host-runner.cjs": {
+          "raw": 14023,
+          "gzip": 3875,
+          "sha256": "c3bd6fa1b2a295b27c68f0a6b74a1053b6ae003f16e1fa013cb2e54673d3ced1",
+          "map": {
+            "raw": 35108,
+            "gzip": 9503,
+            "sha256": "c310e291dd9fc42a569b33417f8cfdafc6583037d41cb1825856a9384e426fcf"
+          }
+        },
+        "node_modules/hson-schema-typescript-plugin/dist/index.cjs": {
+          "raw": 21372560,
+          "gzip": 3542232,
+          "sha256": "481c3bc373637725897cdfee8ec1e15aad50c71da946434e857e5f75f579a789",
+          "map": {
+            "raw": 31532917,
+            "gzip": 5780574,
+            "sha256": "8726cda13249fd638961e696c0c0be37a3afd6a85930609e8edd7a7bcfc96c14"
+          }
+        }
+      },
+      "npm": {
+        "archive": 4627854,
+        "unpacked": 22169430,
+        "dist": 15514978,
+        "files": 3378,
+        "groups": {
+          "documentation and licenses": {
+            "files": 3,
+            "raw": 37893
+          },
+          "packaged source": {
+            "files": 683,
+            "raw": 6539312
+          },
+          "dist executable modules": {
+            "files": 666,
+            "raw": 5796809
+          },
+          "dist test support": {
+            "files": 8,
+            "raw": 17525
+          },
+          "dist stock browser bundles": {
+            "files": 3,
+            "raw": 2303088
+          },
+          "dist metadata": {
+            "files": 1,
+            "raw": 584
+          },
+          "package metadata": {
+            "files": 2,
+            "raw": 22416
+          },
+          "packaged tooling": {
+            "files": 6,
+            "raw": 54831
+          },
+          "declaration maps": {
+            "files": 665,
+            "raw": 859725
+          },
+          "JS maps": {
+            "files": 665,
+            "raw": 5268294
+          },
+          "dist declarations": {
+            "files": 676,
+            "raw": 1268953
+          }
+        }
+      },
+      "vsix": {
+        "archive": 21655016,
+        "unpacked": 118912116,
+        "zipOverhead": 20936,
+        "groups": {
+          "package and editor metadata": {
+            "files": 6,
+            "raw": 99075,
+            "compressed": 9788
+          },
+          "documentation and notices": {
+            "files": 3,
+            "raw": 89386,
+            "compressed": 24449
+          },
+          "presentation assets": {
+            "files": 10,
+            "raw": 108619,
+            "compressed": 44751
+          },
+          "executable code and WASM": {
+            "files": 4,
+            "raw": 46338296,
+            "compressed": 7954777
+          },
+          "source maps": {
+            "files": 3,
+            "raw": 69134905,
+            "compressed": 13112587
+          },
+          "TypeScript library declarations": {
+            "files": 100,
+            "raw": 3141835,
+            "compressed": 487728
+          }
+        }
+      }
+    }
+  },
+  "changedBrowserInputBytes": {
+    "closed": {},
+    "public": {
+      "dist/api/continuation/continue-hosted-document.js": [
+        13514,
+        13514,
+        13525
+      ],
+      "dist/api/echo/echo.aggregate-replica.js": [
+        25763,
+        25763,
+        25776
+      ],
+      "dist/api/echo/echo.endpoint.js": [
+        11193,
+        11193,
+        11200
+      ],
+      "dist/api/echo/echo.http.internal.js": [
+        9237,
+        9237,
+        9242
+      ],
+      "dist/api/echo/echo.lazy.js": [
+        7400,
+        7400,
+        7406
+      ],
+      "dist/api/interactions/interactions.js": [
+        12914,
+        12914,
+        12963
+      ],
+      "dist/api/livemap/livemap.core.js": [
+        129163,
+        129163,
+        128761
+      ],
+      "dist/api/livemap/livemap.document.scoped-effects.js": [
+        10928,
+        10928,
+        10933
+      ],
+      "dist/api/livemap/livemap.executable-receiving.js": [
+        4920,
+        4920,
+        4936
+      ],
+      "dist/api/livemap/livemap.libraries.js": [
+        44693,
+        44693,
+        44802
+      ],
+      "dist/api/livemap/livemap.staged.js": [
+        5847,
+        5847,
+        5849
+      ],
+      "dist/api/livetree/managers/bound-document-css.js": [
+        5205,
+        5205,
+        5213
+      ],
+      "dist/api/livetree/managers/listener-builder.js": [
+        10542,
+        10542,
+        10559
+      ],
+      "dist/api/livetree/runtime/receiving-document-attachment.js": [
+        34834,
+        34834,
+        34846
+      ],
+      "dist/api/locus/locus.authority-projection-snapshot.js": [
+        6896,
+        6896,
+        6910
+      ],
+      "dist/api/transform/parsers/assemble-hson-tokens.js": [
+        8394,
+        8394,
+        8403
+      ],
+      "dist/api/transform/parsers/tokenize-hson.js": [
+        77993,
+        77596,
+        84344
+      ],
+      "dist/internal/authored-events.js": [
+        15663,
+        15663,
+        15668
+      ],
+      "dist/internal/browser-realization/browser-realization-dom.js": [
+        11638,
+        11638,
+        11662
+      ],
+      "dist/internal/browser-realization/compound-browser-placement.js": [
+        11375,
+        11375,
+        11381
+      ],
+      "dist/internal/hson-schema/compiler.js": [
+        35084,
+        35084,
+        35090
+      ],
+      "dist/internal/part-definition.js": [
+        11594,
+        11594,
+        11645
+      ]
+    },
+    "ordinary": {
+      "dist/api/continuation/continue-hosted-document.js": [
+        12596,
+        12596,
+        12595
+      ],
+      "dist/api/echo/echo.endpoint.js": [
+        11196,
+        11196,
+        11197
+      ],
+      "dist/api/echo/echo.http.internal.js": [
+        9239,
+        9239,
+        9240
+      ],
+      "dist/api/echo/echo.lazy.js": [
+        6844,
+        6844,
+        6847
+      ],
+      "dist/api/interactions/interactions.js": [
+        12925,
+        12925,
+        12933
+      ],
+      "dist/api/livemap/livemap.core.js": [
+        61901,
+        61901,
+        61898
+      ],
+      "dist/api/livemap/livemap.document.scoped-effects.js": [
+        10144,
+        10144,
+        10141
+      ],
+      "dist/api/livetree/managers/bound-document-css.js": [
+        5208,
+        5208,
+        5209
+      ],
+      "dist/api/livetree/managers/listener-builder.js": [
+        10551,
+        10551,
+        10552
+      ],
+      "dist/api/livetree/runtime/receiving-document-attachment.js": [
+        33871,
+        33871,
+        33865
+      ],
+      "dist/api/locus/locus.authority-projection-snapshot.js": [
+        6898,
+        6898,
+        6904
+      ],
+      "dist/api/transform/parsers/assemble-hson-tokens.js": [
+        8397,
+        8397,
+        8396
+      ],
+      "dist/api/transform/parsers/tokenize-hson.js": [
+        77886,
+        77489,
+        84231
+      ],
+      "dist/internal/browser-realization/browser-realization-dom.js": [
+        11644,
+        11644,
+        11650
+      ],
+      "dist/internal/event-argument-plan.js": [
+        15815,
+        15815,
+        15813
+      ],
+      "dist/internal/part-definition.js": [
+        11649,
+        11649,
+        11614
+      ]
+    },
+    "browser-local": {}
+  }
+}

@@ -1,0 +1,1396 @@
+{
+  "baseline": {
+    "commit": "b5b66c06e2fc3e0d19fadc584ceb7c43acb3c62a",
+    "tree": "c2d4f8eee73c456e017b5db8429f8b3064e43336",
+    "receipt": "attempt-xVMwBg"
+  },
+  "candidate": {
+    "commit": "b691e6fe93cfeeff2775048d523f4689c1c64a89",
+    "tree": "24573952578ccd429c2c237431973b677f6706dc"
+  },
+  "method": {
+    "measurements": [
+      "rawBytes",
+      "gzip9Bytes",
+      "brotli11Bytes"
+    ],
+    "node": "22.20.0",
+    "npm": "11.7.0",
+    "esbuild": "0.28.2",
+    "platform": "darwin-arm64",
+    "attribution": "Esbuild minified output metafile contributions where bytesInOutput > 0",
+    "delivery": "Matched fresh economic HTTP GET, received receiver checked byte-for-byte; null fields were absent.",
+    "entry": "Standalone executable is a separate ESM build retaining the same reviewed exports. Link glue and application links report their raw assigned contribution to the receiver."
+  },
+  "profiles": [
+    {
+      "before": {
+        "name": "packet-pointer",
+        "receiver": [
+          437394,
+          141677,
+          118831
+        ],
+        "receiverDigest": "5ee8b64dc3cf6b654b8f77a0c8504c90cea92228d1503669b54a85deec6e22d6",
+        "relationshipDescription": [
+          38965,
+          2620,
+          2111
+        ],
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 455,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            57352,
+            6964,
+            5707
+          ],
+          "htmlWithoutIgnition": [
+            753,
+            335,
+            267
+          ],
+          "ignitionJson": [
+            42433,
+            3833,
+            2928
+          ],
+          "documentCut": [
+            2123,
+            768,
+            666
+          ],
+          "layout": [
+            35317,
+            2365,
+            1939
+          ],
+          "placements": null,
+          "inputs": [
+            2,
+            22,
+            6
+          ],
+          "standingExecution": false,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "packet-pointer",
+        "receiver": [
+          369105,
+          118303,
+          100926
+        ],
+        "receiverDigest": "0682d1cf773f76850ab1aa5fd3c6d2c530e1c9d809dd9713492b64f798b7aa3b",
+        "relationshipDescription": [
+          38815,
+          2576,
+          2060
+        ],
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 488,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8803
+        },
+        "delivery": {
+          "html": [
+            57352,
+            6942,
+            5693
+          ],
+          "htmlWithoutIgnition": [
+            753,
+            335,
+            271
+          ],
+          "ignitionJson": [
+            42433,
+            3848,
+            2910
+          ],
+          "documentCut": [
+            2123,
+            769,
+            667
+          ],
+          "layout": [
+            35317,
+            2371,
+            1939
+          ],
+          "placements": null,
+          "inputs": [
+            2,
+            22,
+            6
+          ],
+          "standingExecution": false,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "packet-pointer-extraction-empty",
+        "receiver": [
+          414093,
+          135677,
+          113719
+        ],
+        "receiverDigest": "295a3e5abcedc930fc13b4045bc458c6ab761aefdc211cae93a07531760bf485",
+        "relationshipDescription": [
+          38985,
+          2630,
+          2123
+        ],
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 469,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        }
+      },
+      "after": {
+        "name": "packet-pointer-extraction-empty",
+        "receiver": [
+          345804,
+          112325,
+          95845
+        ],
+        "receiverDigest": "65d64a1ac02218146d6e19eec50aaaac6d1e5addf94d6df91e2075193e299096",
+        "relationshipDescription": [
+          38835,
+          2588,
+          2087
+        ],
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 502,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8803
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "scalar-part",
+        "receiver": [
+          437748,
+          141843,
+          118906
+        ],
+        "receiverDigest": "f9113364c2f2a592a0713bed69e42bce12263299692701d26dd518acdd1d70f5",
+        "relationshipDescription": [
+          2904,
+          865,
+          719
+        ],
+        "standaloneExecutable": [
+          222,
+          200,
+          155
+        ],
+        "applicationContributionRaw": 200,
+        "linkedEntryContributionRaw": 609,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            13641,
+            4409,
+            3956
+          ],
+          "htmlWithoutIgnition": [
+            385,
+            247,
+            191
+          ],
+          "ignitionJson": [
+            9926,
+            2227,
+            1901
+          ],
+          "documentCut": [
+            1149,
+            521,
+            462
+          ],
+          "layout": [
+            6647,
+            1164,
+            979
+          ],
+          "placements": null,
+          "inputs": [
+            2,
+            22,
+            6
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "scalar-part",
+        "receiver": [
+          384399,
+          123494,
+          105361
+        ],
+        "receiverDigest": "22403f85a078b9000ff4af5fdfb8d4f206e3127738442591fa5b999ea1f758a8",
+        "relationshipDescription": [
+          2754,
+          830,
+          691
+        ],
+        "standaloneExecutable": [
+          222,
+          200,
+          155
+        ],
+        "applicationContributionRaw": 200,
+        "linkedEntryContributionRaw": 672,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        },
+        "delivery": {
+          "html": [
+            13641,
+            4415,
+            3980
+          ],
+          "htmlWithoutIgnition": [
+            385,
+            248,
+            191
+          ],
+          "ignitionJson": [
+            9926,
+            2228,
+            1906
+          ],
+          "documentCut": [
+            1149,
+            520,
+            458
+          ],
+          "layout": [
+            6647,
+            1163,
+            976
+          ],
+          "placements": null,
+          "inputs": [
+            2,
+            22,
+            6
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "scalar-part-extraction-empty",
+        "receiver": [
+          414447,
+          135843,
+          113820
+        ],
+        "receiverDigest": "5d95bacfb226137184de431864465fae6942fc04129303db61aba26213bc1e03",
+        "relationshipDescription": [
+          2924,
+          875,
+          725
+        ],
+        "standaloneExecutable": [
+          222,
+          200,
+          155
+        ],
+        "applicationContributionRaw": 200,
+        "linkedEntryContributionRaw": 623,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        }
+      },
+      "after": {
+        "name": "scalar-part-extraction-empty",
+        "receiver": [
+          361098,
+          117526,
+          100284
+        ],
+        "receiverDigest": "11a17815c20e33e9398d7198400d344d1b0eae7e906cf17547121875f1d823b1",
+        "relationshipDescription": [
+          2774,
+          841,
+          698
+        ],
+        "standaloneExecutable": [
+          222,
+          200,
+          155
+        ],
+        "applicationContributionRaw": 200,
+        "linkedEntryContributionRaw": 686,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "scalar-query",
+        "receiver": [
+          437752,
+          141844,
+          118953
+        ],
+        "receiverDigest": "16ac9128d22ab05442e7590e880dd74c5d5f618d569820ea31c56c5d7524dbeb",
+        "relationshipDescription": [
+          3246,
+          832,
+          662
+        ],
+        "standaloneExecutable": [
+          222,
+          200,
+          155
+        ],
+        "applicationContributionRaw": 200,
+        "linkedEntryContributionRaw": 613,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            6464,
+            2709,
+            2518
+          ],
+          "htmlWithoutIgnition": [
+            291,
+            214,
+            168
+          ],
+          "ignitionJson": [
+            4614,
+            1618,
+            1389
+          ],
+          "documentCut": [
+            669,
+            357,
+            307
+          ],
+          "layout": [
+            2270,
+            620,
+            504
+          ],
+          "placements": null,
+          "inputs": [
+            2,
+            22,
+            6
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "scalar-query",
+        "receiver": [
+          384501,
+          123500,
+          105413
+        ],
+        "receiverDigest": "404d1b6cfbb9578c713d967d8f835be8e44a9726aa5de570892decbf43862be7",
+        "relationshipDescription": [
+          3096,
+          793,
+          636
+        ],
+        "standaloneExecutable": [
+          222,
+          200,
+          155
+        ],
+        "applicationContributionRaw": 200,
+        "linkedEntryContributionRaw": 774,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        },
+        "delivery": {
+          "html": [
+            6464,
+            2706,
+            2511
+          ],
+          "htmlWithoutIgnition": [
+            291,
+            214,
+            170
+          ],
+          "ignitionJson": [
+            4614,
+            1614,
+            1383
+          ],
+          "documentCut": [
+            669,
+            357,
+            310
+          ],
+          "layout": [
+            2270,
+            620,
+            504
+          ],
+          "placements": null,
+          "inputs": [
+            2,
+            22,
+            6
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "maintained-graphics",
+        "receiver": [
+          437815,
+          141818,
+          118936
+        ],
+        "receiverDigest": "871d126f933d0bd30827a8e3c790bcd7c454157ce3299223c85b6df59d03a88c",
+        "relationshipDescription": [
+          5617,
+          1412,
+          1181
+        ],
+        "standaloneExecutable": [
+          133,
+          128,
+          105
+        ],
+        "applicationContributionRaw": 103,
+        "linkedEntryContributionRaw": 773,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            39098,
+            8490,
+            7370
+          ],
+          "htmlWithoutIgnition": [
+            1601,
+            638,
+            526
+          ],
+          "ignitionJson": [
+            28107,
+            4527,
+            3895
+          ],
+          "documentCut": [
+            2909,
+            1106,
+            974
+          ],
+          "layout": [
+            20981,
+            2837,
+            2437
+          ],
+          "placements": null,
+          "inputs": [
+            259,
+            164,
+            129
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "maintained-graphics",
+        "receiver": [
+          384466,
+          123482,
+          105343
+        ],
+        "receiverDigest": "ee09651a5431205f12a6d6f0a9216dfa4e7909cae29e6e572093e894a73a4d5e",
+        "relationshipDescription": [
+          5467,
+          1379,
+          1146
+        ],
+        "standaloneExecutable": [
+          133,
+          128,
+          105
+        ],
+        "applicationContributionRaw": 103,
+        "linkedEntryContributionRaw": 836,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8785,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6722
+        },
+        "delivery": {
+          "html": [
+            39098,
+            8512,
+            7407
+          ],
+          "htmlWithoutIgnition": [
+            1601,
+            637,
+            526
+          ],
+          "ignitionJson": [
+            28107,
+            4534,
+            3888
+          ],
+          "documentCut": [
+            2909,
+            1107,
+            973
+          ],
+          "layout": [
+            20981,
+            2839,
+            2437
+          ],
+          "placements": null,
+          "inputs": [
+            259,
+            164,
+            129
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "scalar-unsigned-query",
+        "receiver": [
+          437810,
+          141925,
+          119019
+        ],
+        "receiverDigest": "cc9b343e049970e0009db97aa06fd345ccce03ff633605d79bfac6909327ad9f",
+        "relationshipDescription": [
+          1438,
+          559,
+          457
+        ],
+        "standaloneExecutable": [
+          80,
+          96,
+          84
+        ],
+        "applicationContributionRaw": 58,
+        "linkedEntryContributionRaw": 813,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8716,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 8868,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            2603,
+            1671,
+            1565
+          ],
+          "htmlWithoutIgnition": [
+            303,
+            232,
+            183
+          ],
+          "ignitionJson": [
+            1709,
+            954,
+            841
+          ],
+          "documentCut": [
+            362,
+            265,
+            231
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": [
+            13,
+            33,
+            17
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "scalar-unsigned-query",
+        "receiver": [
+          365955,
+          117811,
+          100677
+        ],
+        "receiverDigest": "1afddc2f9f69e2489cdce60b5c0743635ca53afa2838c516fe2d1848500f26a1",
+        "relationshipDescription": [
+          1288,
+          522,
+          433
+        ],
+        "standaloneExecutable": [
+          80,
+          96,
+          84
+        ],
+        "applicationContributionRaw": 58,
+        "linkedEntryContributionRaw": 810,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-query-plan.js": 903,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-scalar-presentation.js": 594,
+          "dist/api/continuation/closed/browser-query-results.js": 8803,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902
+        },
+        "delivery": {
+          "html": [
+            2603,
+            1671,
+            1566
+          ],
+          "htmlWithoutIgnition": [
+            303,
+            233,
+            183
+          ],
+          "ignitionJson": [
+            1709,
+            954,
+            838
+          ],
+          "documentCut": [
+            362,
+            265,
+            237
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": [
+            13,
+            33,
+            17
+          ],
+          "standingExecution": true,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "action-only",
+        "receiver": [
+          423946,
+          136668,
+          114537
+        ],
+        "receiverDigest": "019199645ddf95a48880ef46d388ed40694fd8b23a2cd17abf739389098346f5",
+        "relationshipDescription": [
+          5246,
+          720,
+          585
+        ],
+        "standaloneExecutable": [
+          448,
+          245,
+          188
+        ],
+        "applicationContributionRaw": 399,
+        "linkedEntryContributionRaw": 5143,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 13139,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8065,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-query-results.js": 2975,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            6113,
+            3127,
+            2869
+          ],
+          "htmlWithoutIgnition": [
+            624,
+            376,
+            280
+          ],
+          "ignitionJson": [
+            4101,
+            1700,
+            1468
+          ],
+          "documentCut": [
+            2613,
+            1076,
+            905
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "action-only",
+        "receiver": [
+          356368,
+          113095,
+          95202
+        ],
+        "receiverDigest": "124e5c369ae37cb310b994266b53874c8d1aa799edb6654eb7bd9539b0b5dd05",
+        "relationshipDescription": [
+          5210,
+          700,
+          567
+        ],
+        "standaloneExecutable": [
+          448,
+          245,
+          188
+        ],
+        "applicationContributionRaw": 399,
+        "linkedEntryContributionRaw": 5144,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 13139,
+          "dist/internal/browser-query-plan.js": 225,
+          "dist/api/continuation/closed/browser-action-bindings.js": 437
+        },
+        "delivery": {
+          "html": [
+            6113,
+            3128,
+            2833
+          ],
+          "htmlWithoutIgnition": [
+            624,
+            375,
+            280
+          ],
+          "ignitionJson": [
+            4101,
+            1702,
+            1468
+          ],
+          "documentCut": [
+            2613,
+            1076,
+            899
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "stock",
+        "receiver": [
+          321516,
+          101712,
+          87305
+        ],
+        "receiverDigest": "1072b64b99e8d1586a49227b66569d06a8c17163865339d5bc2650cc5c0d3828",
+        "relationshipDescription": null,
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 0,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-query-plan.js": 260
+        },
+        "delivery": {
+          "html": [
+            3573,
+            2091,
+            1924
+          ],
+          "htmlWithoutIgnition": [
+            624,
+            374,
+            287
+          ],
+          "ignitionJson": [
+            2196,
+            1098,
+            957
+          ],
+          "documentCut": [
+            876,
+            478,
+            396
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "stock",
+        "receiver": [
+          321490,
+          101712,
+          87523
+        ],
+        "receiverDigest": "ab32fa5cf9c99de99428c9d98475e2f285277bddb88bf5a23cf6998d62d28c3b",
+        "relationshipDescription": null,
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 0,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 18996,
+          "dist/internal/native-event-structured.js": 17706,
+          "dist/internal/browser-query-plan.js": 189
+        },
+        "delivery": {
+          "html": [
+            3573,
+            2087,
+            1923
+          ],
+          "htmlWithoutIgnition": [
+            624,
+            374,
+            280
+          ],
+          "ignitionJson": [
+            2196,
+            1099,
+            957
+          ],
+          "documentCut": [
+            876,
+            477,
+            397
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "stock-extraction-empty",
+        "receiver": [
+          298187,
+          95812,
+          82258
+        ],
+        "receiverDigest": "d65ac988c085b2e5bb5e8eeaa406f22b441775ab0b8e5028db5052ee500d785a",
+        "relationshipDescription": null,
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 0,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-query-plan.js": 260
+        },
+        "delivery": {
+          "html": [
+            3573,
+            2094,
+            1921
+          ],
+          "htmlWithoutIgnition": [
+            624,
+            373,
+            280
+          ],
+          "ignitionJson": [
+            2196,
+            1102,
+            953
+          ],
+          "documentCut": [
+            876,
+            478,
+            395
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "stock-extraction-empty",
+        "receiver": [
+          298161,
+          95807,
+          82261
+        ],
+        "receiverDigest": "a731a5ebcf1ff89d7579a2c6fa4a53b5124fc63ebb74ed0fe7ff8228f7a58b91",
+        "relationshipDescription": null,
+        "standaloneExecutable": null,
+        "applicationContributionRaw": 0,
+        "linkedEntryContributionRaw": 0,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-query-plan.js": 189
+        },
+        "delivery": {
+          "html": [
+            3573,
+            2088,
+            1921
+          ],
+          "htmlWithoutIgnition": [
+            624,
+            375,
+            285
+          ],
+          "ignitionJson": [
+            2196,
+            1100,
+            956
+          ],
+          "documentCut": [
+            876,
+            477,
+            395
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "rich-owned-draft",
+        "receiver": [
+          413210,
+          134797,
+          113063
+        ],
+        "receiverDigest": "6bd6544a6be6f2f436aa173e95542b5d6da9a1a90d9da839b8697ed377be4670",
+        "relationshipDescription": [
+          5904,
+          1710,
+          1382
+        ],
+        "standaloneExecutable": [
+          1097,
+          588,
+          493
+        ],
+        "applicationContributionRaw": 993,
+        "linkedEntryContributionRaw": 5137,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8065,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 2975,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            4502,
+            2516,
+            2293
+          ],
+          "htmlWithoutIgnition": [
+            831,
+            425,
+            326
+          ],
+          "ignitionJson": [
+            2737,
+            1336,
+            1166
+          ],
+          "documentCut": [
+            1265,
+            656,
+            539
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": true,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "rich-owned-draft",
+        "receiver": [
+          361485,
+          117877,
+          100653
+        ],
+        "receiverDigest": "f784758753727cfec6e2c8fdf90fce18c59b7af9d30af364b80c3dfc56291ed5",
+        "relationshipDescription": [
+          5904,
+          1711,
+          1381
+        ],
+        "standaloneExecutable": [
+          1097,
+          588,
+          493
+        ],
+        "applicationContributionRaw": 993,
+        "linkedEntryContributionRaw": 5202,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-query-plan.js": 225,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-maintained.js": 7126,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-draft-edit.js": 449
+        },
+        "delivery": {
+          "html": [
+            4502,
+            2536,
+            2303
+          ],
+          "htmlWithoutIgnition": [
+            831,
+            426,
+            338
+          ],
+          "ignitionJson": [
+            2737,
+            1338,
+            1158
+          ],
+          "documentCut": [
+            1265,
+            653,
+            554
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": true,
+          "disclosure": true
+        }
+      }
+    },
+    {
+      "before": {
+        "name": "visitor-owned-draft-return",
+        "receiver": [
+          420879,
+          135546,
+          113485
+        ],
+        "receiverDigest": "be8e6b39f75b8e448fa34cfb590204a8cb762a4dfd9888a0e1111b01f40f8d92",
+        "relationshipDescription": [
+          14921,
+          2481,
+          2012
+        ],
+        "standaloneExecutable": [
+          486,
+          275,
+          217
+        ],
+        "applicationContributionRaw": 413,
+        "linkedEntryContributionRaw": 13386,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-part-execution.js": 1899,
+          "dist/internal/browser-query-plan.js": 8065,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9204,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-query-results.js": 2975,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-maintained.js": 8815
+        },
+        "delivery": {
+          "html": [
+            4961,
+            2814,
+            2523
+          ],
+          "htmlWithoutIgnition": [
+            889,
+            524,
+            401
+          ],
+          "ignitionJson": [
+            3038,
+            1443,
+            1265
+          ],
+          "documentCut": [
+            1580,
+            811,
+            683
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      },
+      "after": {
+        "name": "visitor-owned-draft-return",
+        "receiver": [
+          390556,
+          125888,
+          107400
+        ],
+        "receiverDigest": "16468b8018397ea3034778a57cc3895813903a9d03c0f23dcdce5321a619752d",
+        "relationshipDescription": [
+          14921,
+          2482,
+          2015
+        ],
+        "standaloneExecutable": [
+          486,
+          275,
+          217
+        ],
+        "applicationContributionRaw": 413,
+        "linkedEntryContributionRaw": 13553,
+        "reachability": {
+          "dist/internal/native-event-profiles.js": 15868,
+          "dist/internal/native-event-structured.js": 923,
+          "dist/internal/browser-query-plan.js": 225,
+          "dist/internal/browser-executable-graph.js": 6184,
+          "dist/api/continuation/closed/browser-presentation-document.js": 1356,
+          "dist/api/continuation/closed/browser-maintained.js": 7128,
+          "dist/internal/executable-receiving.js": 5848,
+          "dist/api/continuation/closed/browser-executable-graph.js": 902,
+          "dist/api/continuation/closed/browser-part-execution.js": 6720,
+          "dist/api/continuation/closed/browser-reviewed-outcomes.js": 530,
+          "dist/api/continuation/closed/browser-visitor-regions.js": 9219,
+          "dist/api/continuation/closed/browser-occurrence-returns.js": 2746,
+          "dist/api/continuation/closed/browser-draft-edit.js": 449
+        },
+        "delivery": {
+          "html": [
+            4961,
+            2796,
+            2523
+          ],
+          "htmlWithoutIgnition": [
+            889,
+            524,
+            401
+          ],
+          "ignitionJson": [
+            3038,
+            1443,
+            1255
+          ],
+          "documentCut": [
+            1580,
+            812,
+            677
+          ],
+          "layout": null,
+          "placements": null,
+          "inputs": null,
+          "standingExecution": false,
+          "disclosure": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,3462 @@
+{
+  "loc": {
+    "baseline": {
+      "source": 331244,
+      "production": 135064
+    },
+    "final": {
+      "source": 331332,
+      "production": 135119
+    }
+  },
+  "delivery": {
+    "Stock": {
+      "baseline": {
+        "fixture": "stock",
+        "profile": "closed",
+        "sha256": "36612e0fc7aaaf87d2fdf5c5bd34d91a0570037303d5dc16253cab1d9caefaee",
+        "raw": 324430,
+        "gzip": 102881,
+        "gzip9": 102711,
+        "brotli": 88217,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "stock",
+        "profile": "closed",
+        "sha256": "4ac3e51e2a1693fb8afc0c31046e9db590c9e263dd2f0dcd430d735d35dc536c",
+        "raw": 324434,
+        "gzip": 102887,
+        "gzip9": 102715,
+        "brotli": 88270,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Stock with empty extraction": {
+      "baseline": {
+        "fixture": "stock",
+        "profile": "closed",
+        "sha256": "fa157ba71d252b96c91bd0a6b54504cefd28b6e44f360b0abae647fa6efa974b",
+        "extraction": [],
+        "raw": 301101,
+        "gzip": 96976,
+        "gzip9": 96817,
+        "brotli": 83111,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "stock",
+        "profile": "closed",
+        "sha256": "14d391f0c240771eb997f7d3e2cf29ec6c6dad5bb6b47b2acffa53384deff510",
+        "extraction": [],
+        "raw": 301105,
+        "gzip": 96984,
+        "gzip9": 96822,
+        "brotli": 83238,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Context-free Actions": {
+      "baseline": {
+        "fixture": "browser-local-hosted-release.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "9e4e55634598b1670f57c68b73f0f7c9482a8a7ba94a04ae2d1810c4d8352f6e",
+        "planSha256": "2f24e9fb604f2ebe4ffd16a9ec4b3ae58f675ccc4473caea27d000c6e465beb5",
+        "plan": {
+          "route": "/linked",
+          "document": "page",
+          "scoped": [
+            "structured"
+          ],
+          "definitions": [
+            [
+              "PICK",
+              false
+            ],
+            [
+              "RESULT",
+              false
+            ],
+            [
+              "FOCUS",
+              false
+            ],
+            [
+              "LATER",
+              false
+            ]
+          ],
+          "late": false,
+          "draft": false
+        },
+        "raw": 359240,
+        "gzip": 114296,
+        "gzip9": 114067,
+        "brotli": 96071,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "browser-local-hosted-release.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "a0d240afb61b7cc2ca550c990748d1021edf85e902ef5befc20188ebd7e08b0d",
+        "planSha256": "f4e89424fa45355e3eab1e490330bd368ce99f702de26306499136028fd92019",
+        "plan": {
+          "route": "/linked",
+          "document": "page",
+          "scoped": [
+            "structured"
+          ],
+          "definitions": [
+            [
+              "PICK",
+              false
+            ],
+            [
+              "RESULT",
+              false
+            ],
+            [
+              "FOCUS",
+              false
+            ],
+            [
+              "LATER",
+              false
+            ]
+          ],
+          "late": false,
+          "draft": false
+        },
+        "raw": 359241,
+        "gzip": 114297,
+        "gzip9": 114067,
+        "brotli": 95961,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Informational pointer packet": {
+      "baseline": {
+        "fixture": "packet-pointer.mjs",
+        "profile": "browser-local",
+        "sha256": "8cba0f4f13aa201a18d05a8ca6077c67be8831a59ba345a5c684eb3a6cf505e4",
+        "planSha256": "01a4f8a979f4815d93a100cb4accd2fec20538391e354daa7f44bd93dcb13132",
+        "plan": {
+          "route": "/packet-pointer",
+          "document": "packet",
+          "definitions": [],
+          "events": 1,
+          "querySites": 0,
+          "late": false,
+          "draft": false
+        },
+        "raw": 361367,
+        "gzip": 116416,
+        "gzip9": 116223,
+        "brotli": 99340,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 8823,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "packet-pointer.mjs",
+        "profile": "browser-local",
+        "sha256": "1d8dc65baa0c61124d569d1dd26f895a5b797d8b8535db593c6d06e6ad1aad34",
+        "planSha256": "679a7031cecff124a3542c0add4de589e06c7f06a2259f4e26195faaf3eba7ff",
+        "plan": {
+          "route": "/packet-pointer",
+          "document": "packet",
+          "definitions": [],
+          "events": 1,
+          "querySites": 0,
+          "late": false,
+          "draft": false
+        },
+        "raw": 361206,
+        "gzip": 116342,
+        "gzip9": 116153,
+        "brotli": 99391,
+        "selectedModules": {
+          "scheduler": 0,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 8583,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Unsigned scalar Query": {
+      "baseline": {
+        "fixture": "maintained-graphics.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "b84dbf7dc1ced2ac8ab729f121062d7b7403e8eea68ed22e64c0f0c605a1a127",
+        "planSha256": "526df91f5f7d249255d666aa604d1208b4dd0a74a285bbb13e1c8744c92ed15c",
+        "plan": {
+          "route": "/unsigned",
+          "document": "unsigned",
+          "definitions": [
+            [
+              "UNSIGNED",
+              false
+            ]
+          ],
+          "events": 0,
+          "querySites": 1,
+          "late": false,
+          "draft": false
+        },
+        "raw": 368850,
+        "gzip": 118977,
+        "gzip9": 118778,
+        "brotli": 101478,
+        "selectedModules": {
+          "scheduler": 5848,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 8823,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "maintained-graphics.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "c04bf156dad010dfc30f9e7f88ab051dea396ffa09979e7ec546441e83df1f18",
+        "planSha256": "9fc2f65d655b0ee81be267109b547c706f52bb890356e5ff5dadfab02e2f8e01",
+        "plan": {
+          "route": "/unsigned",
+          "document": "unsigned",
+          "definitions": [
+            [
+              "UNSIGNED",
+              false
+            ]
+          ],
+          "events": 0,
+          "querySites": 1,
+          "late": false,
+          "draft": false
+        },
+        "raw": 367506,
+        "gzip": 118483,
+        "gzip9": 118290,
+        "brotli": 101167,
+        "selectedModules": {
+          "scheduler": 5568,
+          "invocation": 1079,
+          "authoredBinding": 0,
+          "queryResults": 8583,
+          "partExecution": 0,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Typed scalar Part": {
+      "baseline": {
+        "fixture": "ordinary-part-execution.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "8803711f0b2a1962e30111b1a292f55dd9b467c970c833b9cf5f5144352bed59",
+        "planSha256": "1e67f1d5ef3b71b640727e5fa6e05c481fec72fa3058b64f552a4a0f0a310d90",
+        "plan": {
+          "route": "/inline",
+          "document": "inlinePage",
+          "definitions": [
+            [
+              "DISTANCE",
+              true
+            ]
+          ],
+          "events": 2,
+          "querySites": 0,
+          "late": true,
+          "draft": false
+        },
+        "raw": 387294,
+        "gzip": 124725,
+        "gzip9": 124503,
+        "brotli": 106281,
+        "selectedModules": {
+          "scheduler": 5848,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 8810,
+          "partExecution": 6728,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "ordinary-part-execution.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "024fbf26fce2c4db9568ab51b37f60ffbcd3c764bc8ce802f16e9dd74675dec7",
+        "planSha256": "1ba15cd7dfaa19a14ca2e2f36ed9e3749e8ff3df3e6712af66b1f2f6174e3128",
+        "plan": {
+          "route": "/inline",
+          "document": "inlinePage",
+          "definitions": [
+            [
+              "DISTANCE",
+              true
+            ]
+          ],
+          "events": 2,
+          "querySites": 0,
+          "late": true,
+          "draft": false
+        },
+        "raw": 385593,
+        "gzip": 124180,
+        "gzip9": 123965,
+        "brotli": 105914,
+        "selectedModules": {
+          "scheduler": 5568,
+          "invocation": 1079,
+          "authoredBinding": 0,
+          "queryResults": 8564,
+          "partExecution": 6370,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Late-capable route": {
+      "baseline": {
+        "fixture": "ordinary-part-execution.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "6a70e5d4822617d4907ba83a7b11e8730048887bf24d29b1f9e7f1a09ea60ee3",
+        "planSha256": "75d15e0889dd22c55ae75cfc6f95cb610c86bae485df7216ed255afad3fe8145",
+        "plan": {
+          "route": "/late",
+          "document": "latePage",
+          "definitions": [
+            [
+              "DISTANCE",
+              true
+            ]
+          ],
+          "events": 1,
+          "querySites": 1,
+          "late": true,
+          "draft": false
+        },
+        "raw": 387388,
+        "gzip": 124732,
+        "gzip9": 124508,
+        "brotli": 106299,
+        "selectedModules": {
+          "scheduler": 5848,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 8810,
+          "partExecution": 6728,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "ordinary-part-execution.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "c3a10cf54906ac0303ac6dc99e3b31c1c1699315e709a298da93a7f07a6d7be4",
+        "planSha256": "be44881fef9d3aa6dd9ce999e0c8e623d176c51003d7fbb7abcde302243d936e",
+        "plan": {
+          "route": "/late",
+          "document": "latePage",
+          "definitions": [
+            [
+              "DISTANCE",
+              true
+            ]
+          ],
+          "events": 1,
+          "querySites": 1,
+          "late": true,
+          "draft": false
+        },
+        "raw": 385687,
+        "gzip": 124185,
+        "gzip9": 123970,
+        "brotli": 105946,
+        "selectedModules": {
+          "scheduler": 5568,
+          "invocation": 1079,
+          "authoredBinding": 0,
+          "queryResults": 8564,
+          "partExecution": 6370,
+          "richEvaluation": 0,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Reviewed maintained graph": {
+      "baseline": {
+        "fixture": "bl07-maintained-execution.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "6b816ae6220aaca9ad7e2942e0db9c6173694212f5fc271f434f71012dd506f0",
+        "planSha256": "04f6dd2c4a74aaaa3b66ddcd4a07f6a91b7dbf5834017bea2e4e3b1ec95bf522",
+        "plan": {
+          "route": "/",
+          "document": "page",
+          "scoped": [],
+          "definitions": [
+            [
+              "COUNT_WORDS",
+              false
+            ],
+            [
+              "LINES",
+              false
+            ],
+            [
+              "STEPS",
+              false
+            ],
+            [
+              "LABEL",
+              false
+            ],
+            [
+              "STEP_LABEL",
+              false
+            ],
+            [
+              "CAPTION",
+              false
+            ],
+            [
+              "ORDER",
+              false
+            ],
+            [
+              "COUNT_LABEL",
+              false
+            ],
+            [
+              "ORIGIN",
+              false
+            ]
+          ],
+          "late": false,
+          "graphSites": 9,
+          "draft": true
+        },
+        "raw": 365838,
+        "gzip": 119662,
+        "gzip9": 119466,
+        "brotli": 102064,
+        "selectedModules": {
+          "scheduler": 5850,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 6380,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "bl07-maintained-execution.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "7cf8c13f35beeed8b78e30e40e91e670e34b6b0b389eee13b80f104081ef1a6f",
+        "planSha256": "b205d3c59e78f7195bc589a06b0dd6211be3d9add851fd3db1754be5f734d705",
+        "plan": {
+          "route": "/",
+          "document": "page",
+          "scoped": [],
+          "definitions": [
+            [
+              "COUNT_WORDS",
+              false
+            ],
+            [
+              "LINES",
+              false
+            ],
+            [
+              "STEPS",
+              false
+            ],
+            [
+              "LABEL",
+              false
+            ],
+            [
+              "STEP_LABEL",
+              false
+            ],
+            [
+              "CAPTION",
+              false
+            ],
+            [
+              "ORDER",
+              false
+            ],
+            [
+              "COUNT_LABEL",
+              false
+            ],
+            [
+              "ORIGIN",
+              false
+            ]
+          ],
+          "late": false,
+          "graphSites": 9,
+          "draft": true
+        },
+        "raw": 364700,
+        "gzip": 119214,
+        "gzip9": 119018,
+        "brotli": 101666,
+        "selectedModules": {
+          "scheduler": 5568,
+          "invocation": 1079,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 0,
+          "richEvaluation": 6307,
+          "visitorComposition": 0,
+          "editableCore": 0
+        }
+      }
+    },
+    "Visitor composition": {
+      "baseline": {
+        "fixture": "bl-visitor-regions.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "bb88cd4f3bd8a2b58f6aa6b2329d044f0be8bb731bb28ab55e0dd47486c3a697",
+        "planSha256": "0764329cf3df3a1c34d9c23da0179961d56782196efaa779523eb8b3d8e2baa6",
+        "plan": {
+          "route": "/",
+          "document": "page",
+          "scoped": [],
+          "definitions": [
+            [
+              "OUTCOME",
+              false
+            ],
+            [
+              "ROWS",
+              false
+            ],
+            [
+              "PREVIEW",
+              false
+            ],
+            [
+              "PICK",
+              false
+            ],
+            [
+              "FORMAT",
+              false
+            ],
+            [
+              "NESTED",
+              false
+            ]
+          ],
+          "late": false,
+          "graphSites": 1,
+          "draft": true,
+          "regions": 1
+        },
+        "raw": 395557,
+        "gzip": 127880,
+        "gzip9": 127669,
+        "brotli": 108830,
+        "selectedModules": {
+          "scheduler": 5848,
+          "invocation": 0,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 6720,
+          "richEvaluation": 6365,
+          "visitorComposition": 9833,
+          "editableCore": 0
+        }
+      },
+      "final": {
+        "fixture": "bl-visitor-regions.dist.test.mjs",
+        "profile": "browser-local",
+        "sha256": "a2a1b4e9b9d43244488923f1d83214d6ff63968fe65f37a09517430414e3c4d9",
+        "planSha256": "f5063a64e838e44ccdbba93e24a0fe89a5dc2d17d4276b1e76ba0aa01cac5bec",
+        "plan": {
+          "route": "/",
+          "document": "page",
+          "scoped": [],
+          "definitions": [
+            [
+              "OUTCOME",
+              false
+            ],
+            [
+              "ROWS",
+              false
+            ],
+            [
+              "PREVIEW",
+              false
+            ],
+            [
+              "PICK",
+              false
+            ],
+            [
+              "FORMAT",
+              false
+            ],
+            [
+              "NESTED",
+              false
+            ]
+          ],
+          "late": false,
+          "graphSites": 1,
+          "draft": true,
+          "regions": 1
+        },
+        "raw": 394059,
+        "gzip": 127360,
+        "gzip9": 127155,
+        "brotli": 108446,
+        "selectedModules": {
+          "scheduler": 5568,
+          "invocation": 1079,
+          "authoredBinding": 0,
+          "queryResults": 0,
+          "partExecution": 6364,
+          "richEvaluation": 6301,
+          "visitorComposition": 9844,
+          "editableCore": 0
+        }
+      }
+    }
+  },
+  "graph": {
+    "baseline": {
+      "1": [
+        {
+          "profile": "scalar",
+          "sites": 1,
+          "turns": 1000,
+          "mountMs": 0.5981250000000031,
+          "submissionMs": {
+            "median": 0.0019159999999942556,
+            "min": 0.0009579999999971278,
+            "max": 0.6750410000000073
+          },
+          "settlementMs": {
+            "median": 0.009709000000000856,
+            "min": 0.004792000000001906,
+            "max": 0.7571660000000122
+          },
+          "allocation": 7777408,
+          "byModule": {
+            "dist/internal/executable-receiving.js": 2707864,
+            "dist/internal/executable-signature.js": 255752,
+            "dist/api/data/hson-data.js": 343872,
+            "dist/core/projected-value-materialization.js": 94752,
+            "dist/core/projected-value-graph.js": 29560,
+            "dist/core/projected-value-admission.js": 350224
+          },
+          "published": 2040,
+          "total": 2087940
+        },
+        {
+          "profile": "rich",
+          "sites": 16,
+          "turns": 200,
+          "mountMs": 0.5136669999999981,
+          "submissionMs": {
+            "median": 0.09354200000001356,
+            "min": 0.08445899999998119,
+            "max": 1.0493749999999977
+          },
+          "settlementMs": {
+            "median": 2.09216600000002,
+            "min": 1.5866249999999695,
+            "max": 4.925999999999988
+          },
+          "allocation": 896323344,
+          "byModule": {
+            "dist/internal/browser-executable-graph.js": 312418760,
+            "dist/internal/data-construction.js": 126984232,
+            "dist/internal/executable-receiving.js": 22826088,
+            "dist/core/ordered-projected-value.js": 60768304,
+            "dist/core/projected-value-graph.js": 16150600,
+            "dist/core/projected-value-materialization.js": 1024152,
+            "dist/api/data/hson-data.js": 948048,
+            "dist/internal/executable-signature.js": 1719904,
+            "dist/core/ordered-projected-value-mutation.js": 152472,
+            "dist/api/continuation/closed/browser-executable-graph.js": 5719832,
+            "dist/core/projected-value-admission.js": 288408
+          },
+          "published": 7040,
+          "total": 15935040
+        }
+      ],
+      "2": [
+        {
+          "profile": "scalar",
+          "sites": 1,
+          "turns": 1000,
+          "mountMs": 0.6133330000000043,
+          "submissionMs": {
+            "median": 0.0009999999999976694,
+            "min": 0.0009159999999965862,
+            "max": 0.0032910000000043738
+          },
+          "settlementMs": {
+            "median": 0.004875000000005514,
+            "min": 0.004457999999999629,
+            "max": 0.512791
+          },
+          "allocation": 8139776,
+          "byModule": {
+            "dist/internal/executable-receiving.js": 2812200,
+            "dist/internal/executable-signature.js": 408704,
+            "dist/api/data/hson-data.js": 286824,
+            "dist/core/projected-value-materialization.js": 144272,
+            "dist/core/projected-value-graph.js": 41368,
+            "dist/core/projected-value-admission.js": 300720
+          },
+          "published": 2040,
+          "total": 2087940
+        },
+        {
+          "profile": "rich",
+          "sites": 16,
+          "turns": 200,
+          "mountMs": 0.5413340000000062,
+          "submissionMs": {
+            "median": 0.08787499999999682,
+            "min": 0.0785420000000272,
+            "max": 0.9213750000000118
+          },
+          "settlementMs": {
+            "median": 1.9700829999999883,
+            "min": 1.4891250000000014,
+            "max": 4.450333999999998
+          },
+          "allocation": 897003288,
+          "byModule": {
+            "dist/internal/browser-executable-graph.js": 364339800,
+            "dist/internal/data-construction.js": 65344520,
+            "dist/core/ordered-projected-value.js": 59543712,
+            "dist/internal/executable-receiving.js": 22365464,
+            "dist/core/projected-value-graph.js": 26888984,
+            "dist/internal/executable-signature.js": 1932736,
+            "dist/core/projected-value-materialization.js": 1144168,
+            "dist/api/data/hson-data.js": 952120,
+            "dist/core/hson-name.js": 42360,
+            "dist/core/ordered-projected-value-mutation.js": 160688,
+            "dist/api/continuation/closed/browser-executable-graph.js": 5418872,
+            "dist/core/projected-value-admission.js": 234872
+          },
+          "published": 7040,
+          "total": 15935040
+        }
+      ],
+      "3": [
+        {
+          "profile": "scalar",
+          "sites": 1,
+          "turns": 1000,
+          "mountMs": 0.8505830000000003,
+          "submissionMs": {
+            "median": 0.0011669999999952552,
+            "min": 0.0010000000000047748,
+            "max": 0.5095000000000027
+          },
+          "settlementMs": {
+            "median": 0.0063330000000121345,
+            "min": 0.004958000000002016,
+            "max": 0.5434170000000051
+          },
+          "allocation": 7794408,
+          "byModule": {
+            "dist/internal/executable-receiving.js": 2742856,
+            "dist/internal/executable-signature.js": 313672,
+            "dist/api/data/hson-data.js": 281400,
+            "dist/core/projected-value-materialization.js": 152480,
+            "dist/core/projected-value-graph.js": 37144,
+            "dist/core/projected-value-admission.js": 218304
+          },
+          "published": 2040,
+          "total": 2087940
+        },
+        {
+          "profile": "rich",
+          "sites": 16,
+          "turns": 200,
+          "mountMs": 0.5752500000000111,
+          "submissionMs": {
+            "median": 0.10054200000001856,
+            "min": 0.08508299999999736,
+            "max": 1.639709000000039
+          },
+          "settlementMs": {
+            "median": 2.481625000000008,
+            "min": 1.616375000000005,
+            "max": 5.941499999999962
+          },
+          "allocation": 895552576,
+          "byModule": {
+            "dist/internal/browser-executable-graph.js": 310260864,
+            "dist/internal/data-construction.js": 128880832,
+            "dist/core/ordered-projected-value.js": 59982104,
+            "dist/internal/executable-receiving.js": 22677752,
+            "dist/core/projected-value-graph.js": 16076400,
+            "dist/internal/executable-signature.js": 1706344,
+            "dist/core/projected-value-materialization.js": 1069576,
+            "dist/api/data/hson-data.js": 989384,
+            "dist/core/ordered-projected-value-mutation.js": 177200,
+            "dist/api/continuation/closed/browser-executable-graph.js": 5200104,
+            "dist/core/projected-value-admission.js": 308984
+          },
+          "published": 7040,
+          "total": 15935040
+        }
+      ]
+    },
+    "final": {
+      "1": [
+        {
+          "profile": "scalar",
+          "sites": 1,
+          "turns": 1000,
+          "mountMs": 0.5140409999999989,
+          "submissionMs": {
+            "median": 0.0011249999999947136,
+            "min": 0.0009590000000017085,
+            "max": 0.027042000000001565
+          },
+          "settlementMs": {
+            "median": 0.005624999999994884,
+            "min": 0.004457999999999629,
+            "max": 0.4667910000000006
+          },
+          "allocation": 7420488,
+          "byModule": {
+            "dist/internal/executable-receiving.js": 2498264,
+            "dist/internal/executable-invocation.js": 376552,
+            "dist/core/projected-value-materialization.js": 115392,
+            "dist/api/data/hson-data.js": 194208,
+            "dist/core/projected-value-graph.js": 16520,
+            "dist/internal/executable-signature.js": 119560,
+            "dist/core/projected-value-admission.js": 263600
+          },
+          "published": 2040,
+          "total": 2087940
+        },
+        {
+          "profile": "rich",
+          "sites": 16,
+          "turns": 200,
+          "mountMs": 0.8158339999999953,
+          "submissionMs": {
+            "median": 0.08604199999996354,
+            "min": 0.08129100000002154,
+            "max": 0.8959160000000566
+          },
+          "settlementMs": {
+            "median": 1.8934169999999995,
+            "min": 1.5419580000000224,
+            "max": 3.6230000000000473
+          },
+          "allocation": 834880192,
+          "byModule": {
+            "dist/internal/browser-executable-graph.js": 269572408,
+            "dist/internal/data-construction.js": 128405216,
+            "dist/core/ordered-projected-value.js": 60502256,
+            "dist/internal/executable-receiving.js": 61826912,
+            "dist/core/projected-value-graph.js": 15816968,
+            "dist/internal/executable-invocation.js": 2957112,
+            "dist/core/projected-value-materialization.js": 1015752,
+            "dist/api/data/hson-data.js": 12312,
+            "dist/core/projected-value-admission.js": 268024,
+            "dist/internal/executable-signature.js": 7744,
+            "dist/core/ordered-projected-value-mutation.js": 164800
+          },
+          "published": 7040,
+          "total": 15935040
+        }
+      ],
+      "2": [
+        {
+          "profile": "scalar",
+          "sites": 1,
+          "turns": 1000,
+          "mountMs": 0.4503750000000011,
+          "submissionMs": {
+            "median": 0.0009170000000011669,
+            "min": 0.0008330000000000837,
+            "max": 0.28379199999999827
+          },
+          "settlementMs": {
+            "median": 0.004249999999998977,
+            "min": 0.0037909999999996558,
+            "max": 0.311916999999994
+          },
+          "allocation": 7149584,
+          "byModule": {
+            "dist/internal/executable-receiving.js": 2370536,
+            "dist/internal/executable-invocation.js": 161056,
+            "dist/api/data/hson-data.js": 356136,
+            "dist/core/projected-value-materialization.js": 144256,
+            "dist/core/projected-value-graph.js": 28968,
+            "dist/internal/executable-signature.js": 160832,
+            "dist/core/projected-value-admission.js": 321320
+          },
+          "published": 2040,
+          "total": 2087940
+        },
+        {
+          "profile": "rich",
+          "sites": 16,
+          "turns": 200,
+          "mountMs": 0.375,
+          "submissionMs": {
+            "median": 0.08320899999998232,
+            "min": 0.06962499999997362,
+            "max": 0.7930409999999881
+          },
+          "settlementMs": {
+            "median": 1.7240830000000074,
+            "min": 1.320791999999983,
+            "max": 5.118790999999987
+          },
+          "allocation": 837892672,
+          "byModule": {
+            "dist/internal/browser-executable-graph.js": 268498480,
+            "dist/internal/data-construction.js": 128717184,
+            "dist/core/ordered-projected-value.js": 60211424,
+            "dist/internal/executable-receiving.js": 67624272,
+            "dist/core/projected-value-graph.js": 16072496,
+            "dist/internal/executable-invocation.js": 2995968,
+            "dist/core/projected-value-materialization.js": 991632,
+            "dist/api/data/hson-data.js": 32920,
+            "dist/core/projected-value-admission.js": 127728,
+            "dist/internal/executable-signature.js": 4160,
+            "dist/core/ordered-projected-value-mutation.js": 177224
+          },
+          "published": 7040,
+          "total": 15935040
+        }
+      ],
+      "3": [
+        {
+          "profile": "scalar",
+          "sites": 1,
+          "turns": 1000,
+          "mountMs": 1.613540999999998,
+          "submissionMs": {
+            "median": 0.001208000000005427,
+            "min": 0.0010410000000007358,
+            "max": 0.08308300000000202
+          },
+          "settlementMs": {
+            "median": 0.005915999999999144,
+            "min": 0.004832999999990761,
+            "max": 0.7374170000000078
+          },
+          "allocation": 7272336,
+          "byModule": {
+            "dist/internal/executable-receiving.js": 2482616,
+            "dist/internal/executable-invocation.js": 380392,
+            "dist/core/projected-value-materialization.js": 107128,
+            "dist/core/ordered-projected-value.js": 21960,
+            "dist/api/data/hson-data.js": 256464,
+            "dist/internal/executable-signature.js": 127848,
+            "dist/core/projected-value-admission.js": 300752
+          },
+          "published": 2040,
+          "total": 2087940
+        },
+        {
+          "profile": "rich",
+          "sites": 16,
+          "turns": 200,
+          "mountMs": 0.5305830000000071,
+          "submissionMs": {
+            "median": 0.09712500000000546,
+            "min": 0.08237499999995634,
+            "max": 1.6363339999999766
+          },
+          "settlementMs": {
+            "median": 2.286707999999976,
+            "min": 1.5536670000000186,
+            "max": 6.397832999999991
+          },
+          "allocation": 836843536,
+          "byModule": {
+            "dist/internal/browser-executable-graph.js": 269440632,
+            "dist/internal/data-construction.js": 129902336,
+            "dist/core/ordered-projected-value.js": 60092648,
+            "dist/internal/executable-receiving.js": 62605872,
+            "dist/core/projected-value-graph.js": 16224832,
+            "dist/internal/executable-invocation.js": 3125824,
+            "dist/core/projected-value-materialization.js": 970448,
+            "dist/core/projected-value-admission.js": 230880,
+            "dist/api/data/hson-data.js": 16456,
+            "dist/core/ordered-projected-value-mutation.js": 173096,
+            "dist/internal/executable-signature.js": 8392
+          },
+          "published": 7040,
+          "total": 15935040
+        }
+      ]
+    }
+  },
+  "ssr": {
+    "baseline": [
+      {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 174.265625,
+        "maxRssMiB": 228.796875,
+        "finalHeapMiB": 61.60887145996094,
+        "growthMiB": 54.53125
+      },
+      {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 171.0625,
+        "maxRssMiB": 239.8125,
+        "finalHeapMiB": 61.608123779296875,
+        "growthMiB": 68.75
+      },
+      {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 171.640625,
+        "maxRssMiB": 240.9375,
+        "finalHeapMiB": 61.593292236328125,
+        "growthMiB": 69.296875
+      }
+    ],
+    "final": [
+      {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 171.09375,
+        "maxRssMiB": 234.15625,
+        "finalHeapMiB": 61.621307373046875,
+        "growthMiB": 63.0625
+      },
+      {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 170.3125,
+        "maxRssMiB": 227.046875,
+        "finalHeapMiB": 61.61937713623047,
+        "growthMiB": 56.734375
+      },
+      {
+        "encodedBytes": 6290754,
+        "baselineRssMiB": 169.65625,
+        "maxRssMiB": 229.21875,
+        "finalHeapMiB": 61.62023162841797,
+        "growthMiB": 59.5625
+      }
+    ]
+  },
+  "visitor": {
+    "baseline": {
+      "episodes": [
+        {
+          "name": "preview",
+          "position": 0,
+          "errors": 1,
+          "rows": [
+            [
+              0,
+              "First \u00b7 0",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              1,
+              "Second \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              0,
+              "One",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": null,
+          "mutations": [
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 3,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 3,
+            "completeChecks": 3,
+            "schemaChecks": 3,
+            "resourceReconciliations": 4,
+            "identityVisits": 20,
+            "issued": 0,
+            "mintAttempts": 0,
+            "copiedLedgerEntries": 0,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 30,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 14310,
+            "fullRootAccounting": 2,
+            "fullRootAccountingBytes": 14310,
+            "incrementalRootAccounting": 0,
+            "nativeQualifications": 260,
+            "nativeVerificationPasses": 5,
+            "nativePlanningPasses": 1,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 52,
+            "nativeResourceReconciliations": 1,
+            "nativePlacements": 3,
+            "nativeAllocations": 2,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.7000000029802322,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 1,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.20000000298023224,
+            "nativeQualificationMs": 0.29999998211860657,
+            "localQueryMs": 0.09999999403953552,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 3.5,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          }
+        },
+        {
+          "name": "row-movement",
+          "position": 0,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              0,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              -1,
+              "Third \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              0,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": "Third",
+          "mutations": [
+            [
+              "attributes",
+              "style",
+              0,
+              0
+            ],
+            [
+              "attributes",
+              "title",
+              0,
+              0
+            ],
+            [
+              "characterData",
+              null,
+              0,
+              0
+            ],
+            [
+              "characterData",
+              null,
+              0,
+              0
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 27,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 19,
+            "completeChecks": 4,
+            "schemaChecks": 4,
+            "resourceReconciliations": 29,
+            "identityVisits": 37,
+            "issued": 16,
+            "mintAttempts": 16,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 80,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 17818,
+            "fullRootAccounting": 2,
+            "fullRootAccountingBytes": 17818,
+            "incrementalRootAccounting": 1,
+            "nativeQualifications": 602,
+            "nativeVerificationPasses": 11,
+            "nativePlanningPasses": 2,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 119,
+            "nativeResourceReconciliations": 2,
+            "nativePlacements": 17,
+            "nativeAllocations": 15,
+            "nativeAttributeWrites": 18,
+            "nativeCharacterWrites": 3,
+            "listenerAdds": 2,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 1.5000000149011612,
+            "semanticMs": 0,
+            "admittedPeers": 15,
+            "registeredEvents": 2,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 2,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.4999999850988388,
+            "nativeQualificationMs": 0.5000000149011612,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 9.599999994039536,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          }
+        },
+        {
+          "name": "settlement",
+          "position": 0,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              0,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              -1,
+              "Third \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              0,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": "Third",
+          "mutations": [
+            [
+              "characterData",
+              null,
+              0,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 1,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 0,
+            "completeChecks": 2,
+            "schemaChecks": 2,
+            "resourceReconciliations": 2,
+            "identityVisits": 0,
+            "issued": 0,
+            "mintAttempts": 0,
+            "copiedLedgerEntries": 0,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 0,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 0,
+            "fullRootAccounting": 0,
+            "fullRootAccountingBytes": 0,
+            "incrementalRootAccounting": 1,
+            "nativeQualifications": 335,
+            "nativeVerificationPasses": 5,
+            "nativePlanningPasses": 1,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 67,
+            "nativeResourceReconciliations": 1,
+            "nativePlacements": 0,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 1,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.6000000089406967,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 1,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.20000000298023224,
+            "nativeQualificationMs": 0.20000001788139343,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 1.2999999970197678,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          }
+        },
+        {
+          "name": "authority-movement",
+          "position": 1,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              0,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              -1,
+              "Third \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              0,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": "Third",
+          "mutations": [
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 29,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 20,
+            "completeChecks": 5,
+            "schemaChecks": 5,
+            "resourceReconciliations": 30,
+            "identityVisits": 40,
+            "issued": 16,
+            "mintAttempts": 16,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 84,
+            "encodedNodeTerms": 39,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 22570,
+            "fullRootAccounting": 3,
+            "fullRootAccountingBytes": 22570,
+            "incrementalRootAccounting": 2,
+            "nativeQualifications": 268,
+            "nativeVerificationPasses": 4,
+            "nativePlanningPasses": 1,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 67,
+            "nativeResourceReconciliations": 1,
+            "nativePlacements": 1,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 1,
+            "nativeMs": 9.799999997019768,
+            "semanticMs": 1.2999999970197678,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 0,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.29999999701976776,
+            "nativeQualificationMs": 0.09999999403953552,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0.10000000894069672,
+            "localCompositionMs": 9,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 1,
+            "hashInputBytes": 2933,
+            "scanned": 4
+          }
+        },
+        {
+          "name": "retirement",
+          "position": 1,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": null,
+          "mutations": [
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 13,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 9,
+            "completeChecks": 5,
+            "schemaChecks": 5,
+            "resourceReconciliations": 14,
+            "identityVisits": 16,
+            "issued": 5,
+            "mintAttempts": 5,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 30,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 11346,
+            "fullRootAccounting": 2,
+            "fullRootAccountingBytes": 11346,
+            "incrementalRootAccounting": 2,
+            "nativeQualifications": 677,
+            "nativeVerificationPasses": 11,
+            "nativePlanningPasses": 2,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 104,
+            "nativeResourceReconciliations": 2,
+            "nativePlacements": 3,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 1,
+            "listenerAdds": 0,
+            "listenerRemoves": 4,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.9000000059604645,
+            "semanticMs": 0,
+            "admittedPeers": -30,
+            "registeredEvents": -5,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 2,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.19999998807907104,
+            "nativeQualificationMs": 0.20000001788139343,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 3.8999999910593033,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0,
+            "scanned": 0
+          }
+        },
+        {
+          "name": "reinsertion",
+          "position": 1,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              -1,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": null,
+          "mutations": [
+            [
+              "childList",
+              null,
+              1,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 21,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 13,
+            "completeChecks": 4,
+            "schemaChecks": 4,
+            "resourceReconciliations": 22,
+            "identityVisits": 26,
+            "issued": 12,
+            "mintAttempts": 12,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 58,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 10342,
+            "fullRootAccounting": 1,
+            "fullRootAccountingBytes": 10342,
+            "incrementalRootAccounting": 2,
+            "nativeQualifications": 441,
+            "nativeVerificationPasses": 11,
+            "nativePlanningPasses": 2,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 91,
+            "nativeResourceReconciliations": 2,
+            "nativePlacements": 17,
+            "nativeAllocations": 17,
+            "nativeAttributeWrites": 17,
+            "nativeCharacterWrites": 1,
+            "listenerAdds": 4,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.7000000029802322,
+            "semanticMs": 0,
+            "admittedPeers": 17,
+            "registeredEvents": 4,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 2,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.30000001192092896,
+            "nativeQualificationMs": 0.4999999701976776,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 5.600000008940697,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0,
+            "scanned": 0
+          }
+        }
+      ],
+      "resource": [
+        {
+          "kind": "changing",
+          "n": 48,
+          "samples": [
+            1.2000000029802322,
+            1.2000000029802322,
+            1.0999999940395355,
+            1,
+            1.1000000089406967,
+            1,
+            1.0999999940395355,
+            1,
+            1,
+            1.2000000029802322,
+            1.1000000089406967,
+            1.2999999970197678,
+            1.2000000029802322,
+            1.2999999970197678,
+            1.2000000029802322,
+            1,
+            1.199999988079071,
+            1.1000000089406967,
+            1.3999999910593033,
+            1.0999999940395355,
+            1,
+            1,
+            1,
+            1.5,
+            1.1000000089406967,
+            1.1000000089406967,
+            1.5999999940395355,
+            1,
+            1,
+            1.5,
+            0.7000000029802322,
+            0.9000000059604645,
+            1.3999999910593033,
+            0.800000011920929,
+            1,
+            1.2000000029802322,
+            0.9000000059604645,
+            0.8999999910593033,
+            1.199999988079071,
+            1.0999999940395355,
+            1.1000000089406967,
+            0.9000000059604645,
+            1.2000000029802322,
+            1.0999999940395355,
+            0.8999999910593033,
+            1.300000011920929,
+            1,
+            0.9000000059604645
+          ],
+          "settledSamples": [
+            7.0999999940395355,
+            6.799999997019768,
+            6.299999997019768,
+            6.5,
+            6.799999997019768,
+            6.800000011920929,
+            6.899999991059303,
+            6.4000000059604645,
+            7.0999999940395355,
+            7,
+            7.200000002980232,
+            7.0999999940395355,
+            6.600000008940697,
+            6.799999997019768,
+            6.799999997019768,
+            6.600000008940697,
+            6.699999988079071,
+            6.800000011920929,
+            6.5999999940395355,
+            6.4000000059604645,
+            6.5999999940395355,
+            6.700000002980232,
+            6.399999991059303,
+            7,
+            7.200000002980232,
+            6.200000002980232,
+            7.5,
+            7.4000000059604645,
+            6.399999991059303,
+            6.299999997019768,
+            7.700000002980232,
+            6.4000000059604645,
+            6.399999991059303,
+            7.4000000059604645,
+            6.0999999940395355,
+            5.9000000059604645,
+            6.700000002980232,
+            5.700000002980232,
+            6.5,
+            6.399999991059303,
+            6,
+            6.4000000059604645,
+            6,
+            6,
+            6.399999991059303,
+            5.700000002980232,
+            6,
+            6
+          ],
+          "native": {
+            "attributes": 144
+          },
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 864,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 624,
+            "completeChecks": 144,
+            "schemaChecks": 144,
+            "resourceReconciliations": 960,
+            "identityVisits": 1296,
+            "issued": 528,
+            "mintAttempts": 528,
+            "copiedLedgerEntries": 144,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 2784,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 488064,
+            "fullRootAccounting": 48,
+            "fullRootAccountingBytes": 488064,
+            "incrementalRootAccounting": 0,
+            "nativeQualifications": 27456,
+            "nativeVerificationPasses": 528,
+            "nativePlanningPasses": 96,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 4992,
+            "nativeResourceReconciliations": 96,
+            "nativePlacements": 0,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 144,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 37.2999999076128,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 96,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 13.099999964237213,
+            "nativeQualificationMs": 21.39999996125698,
+            "localQueryMs": 0.9000000506639481,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 263.2999999523163,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          },
+          "output": [
+            "--probe: .25",
+            "--probe:.25",
+            "--probe: .25"
+          ],
+          "allocation": 340808292,
+          "heap": [
+            4334156,
+            4626312
+          ],
+          "gc": {
+            "minor": 82,
+            "major": 0,
+            "ms": 11.670000000000002
+          }
+        },
+        {
+          "kind": "equal",
+          "n": 48,
+          "samples": [
+            0.8999999910593033,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.9000000059604645,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7000000029802322,
+            0.699999988079071,
+            0.5999999940395355,
+            1.0999999940395355,
+            0.7999999970197678,
+            0.699999988079071,
+            0.800000011920929,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7999999970197678,
+            1.1000000089406967,
+            1,
+            1,
+            0.8999999910593033,
+            0.9000000059604645,
+            0.7000000029802322,
+            0.699999988079071,
+            0.800000011920929,
+            0.699999988079071,
+            0.7000000029802322,
+            1,
+            1,
+            0.9000000059604645,
+            0.8999999910593033,
+            1,
+            1,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.9000000059604645,
+            0.7999999970197678,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.9000000059604645
+          ],
+          "settledSamples": [
+            0.8999999910593033,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.9000000059604645,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7000000029802322,
+            1.0999999940395355,
+            0.9000000059604645,
+            0.699999988079071,
+            0.800000011920929,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7999999970197678,
+            1.1000000089406967,
+            1,
+            1,
+            0.8999999910593033,
+            0.9000000059604645,
+            0.7000000029802322,
+            0.699999988079071,
+            0.800000011920929,
+            0.699999988079071,
+            0.7000000029802322,
+            1,
+            1,
+            0.9000000059604645,
+            0.8999999910593033,
+            1,
+            1,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.9000000059604645,
+            0.7999999970197678,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.9000000059604645
+          ],
+          "native": {},
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 0,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 0,
+            "completeChecks": 48,
+            "schemaChecks": 48,
+            "resourceReconciliations": 48,
+            "identityVisits": 0,
+            "issued": 0,
+            "mintAttempts": 0,
+            "copiedLedgerEntries": 0,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 0,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 0,
+            "fullRootAccounting": 0,
+            "fullRootAccountingBytes": 0,
+            "incrementalRootAccounting": 0,
+            "nativeQualifications": 14976,
+            "nativeVerificationPasses": 288,
+            "nativePlanningPasses": 48,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 2496,
+            "nativeResourceReconciliations": 48,
+            "nativePlacements": 0,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 12.000000014901161,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 0,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 2.399999976158142,
+            "nativeQualificationMs": 7.700000107288361,
+            "localQueryMs": 0.19999998807907104,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 23.09999991953373,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          },
+          "output": [
+            "--probe: .25",
+            "--probe:.25",
+            "--probe: .25"
+          ],
+          "allocation": 46806260,
+          "heap": [
+            4757096,
+            4813804
+          ],
+          "gc": {
+            "minor": 23,
+            "major": 0,
+            "ms": 2.0750000000000006
+          }
+        }
+      ]
+    },
+    "final": {
+      "episodes": [
+        {
+          "name": "preview",
+          "position": 0,
+          "errors": 1,
+          "rows": [
+            [
+              0,
+              "First \u00b7 0",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              1,
+              "Second \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              0,
+              "One",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": null,
+          "mutations": [
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 3,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 3,
+            "completeChecks": 3,
+            "schemaChecks": 3,
+            "resourceReconciliations": 4,
+            "identityVisits": 20,
+            "issued": 0,
+            "mintAttempts": 0,
+            "copiedLedgerEntries": 0,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 30,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 14310,
+            "fullRootAccounting": 2,
+            "fullRootAccountingBytes": 14310,
+            "incrementalRootAccounting": 0,
+            "nativeQualifications": 260,
+            "nativeVerificationPasses": 5,
+            "nativePlanningPasses": 1,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 52,
+            "nativeResourceReconciliations": 1,
+            "nativePlacements": 3,
+            "nativeAllocations": 2,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.7000000029802322,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 1,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.09999999403953552,
+            "nativeQualificationMs": 0.40000002086162567,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 3.5,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          }
+        },
+        {
+          "name": "row-movement",
+          "position": 0,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              0,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              -1,
+              "Third \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              0,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": "Third",
+          "mutations": [
+            [
+              "attributes",
+              "style",
+              0,
+              0
+            ],
+            [
+              "attributes",
+              "title",
+              0,
+              0
+            ],
+            [
+              "characterData",
+              null,
+              0,
+              0
+            ],
+            [
+              "characterData",
+              null,
+              0,
+              0
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 27,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 19,
+            "completeChecks": 4,
+            "schemaChecks": 4,
+            "resourceReconciliations": 29,
+            "identityVisits": 37,
+            "issued": 16,
+            "mintAttempts": 16,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 80,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 17818,
+            "fullRootAccounting": 2,
+            "fullRootAccountingBytes": 17818,
+            "incrementalRootAccounting": 1,
+            "nativeQualifications": 602,
+            "nativeVerificationPasses": 11,
+            "nativePlanningPasses": 2,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 119,
+            "nativeResourceReconciliations": 2,
+            "nativePlacements": 17,
+            "nativeAllocations": 15,
+            "nativeAttributeWrites": 18,
+            "nativeCharacterWrites": 3,
+            "listenerAdds": 2,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 1.300000011920929,
+            "semanticMs": 0,
+            "admittedPeers": 15,
+            "registeredEvents": 2,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 2,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.3999999910593033,
+            "nativeQualificationMs": 0.30000002682209015,
+            "localQueryMs": 0.10000000894069672,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 9.099999994039536,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          }
+        },
+        {
+          "name": "settlement",
+          "position": 0,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              0,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              -1,
+              "Third \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              0,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": "Third",
+          "mutations": [
+            [
+              "characterData",
+              null,
+              0,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 1,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 0,
+            "completeChecks": 2,
+            "schemaChecks": 2,
+            "resourceReconciliations": 2,
+            "identityVisits": 0,
+            "issued": 0,
+            "mintAttempts": 0,
+            "copiedLedgerEntries": 0,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 0,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 0,
+            "fullRootAccounting": 0,
+            "fullRootAccountingBytes": 0,
+            "incrementalRootAccounting": 1,
+            "nativeQualifications": 335,
+            "nativeVerificationPasses": 5,
+            "nativePlanningPasses": 1,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 67,
+            "nativeResourceReconciliations": 1,
+            "nativePlacements": 0,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 1,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.4000000059604645,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 1,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.19999998807907104,
+            "nativeQualificationMs": 0.10000000894069672,
+            "localQueryMs": 0.10000000894069672,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 1.2999999970197678,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          }
+        },
+        {
+          "name": "authority-movement",
+          "position": 1,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              0,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ],
+            [
+              -1,
+              "Third \u00b7 0",
+              "Waiting",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              0,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": "Third",
+          "mutations": [
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              1,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 29,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 20,
+            "completeChecks": 5,
+            "schemaChecks": 5,
+            "resourceReconciliations": 30,
+            "identityVisits": 40,
+            "issued": 16,
+            "mintAttempts": 16,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 84,
+            "encodedNodeTerms": 39,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 22570,
+            "fullRootAccounting": 3,
+            "fullRootAccountingBytes": 22570,
+            "incrementalRootAccounting": 2,
+            "nativeQualifications": 268,
+            "nativeVerificationPasses": 4,
+            "nativePlanningPasses": 1,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 67,
+            "nativeResourceReconciliations": 1,
+            "nativePlacements": 1,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 1,
+            "nativeMs": 9,
+            "semanticMs": 1.5,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 0,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.20000000298023224,
+            "nativeQualificationMs": 0.09999999403953552,
+            "localQueryMs": 0.10000000894069672,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 8.200000002980232,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 1,
+            "hashInputBytes": 2933,
+            "scanned": 4
+          }
+        },
+        {
+          "name": "retirement",
+          "position": 1,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": null,
+          "mutations": [
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ],
+            [
+              "childList",
+              null,
+              0,
+              1
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 13,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 9,
+            "completeChecks": 5,
+            "schemaChecks": 5,
+            "resourceReconciliations": 14,
+            "identityVisits": 16,
+            "issued": 5,
+            "mintAttempts": 5,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 30,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 11346,
+            "fullRootAccounting": 2,
+            "fullRootAccountingBytes": 11346,
+            "incrementalRootAccounting": 2,
+            "nativeQualifications": 677,
+            "nativeVerificationPasses": 11,
+            "nativePlanningPasses": 2,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 104,
+            "nativeResourceReconciliations": 2,
+            "nativePlacements": 3,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 1,
+            "listenerAdds": 0,
+            "listenerRemoves": 4,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.7999999970197678,
+            "semanticMs": 0,
+            "admittedPeers": -30,
+            "registeredEvents": -5,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 2,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.29999999701976776,
+            "nativeQualificationMs": 0.29999999701976776,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 3.7000000029802322,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0,
+            "scanned": 0
+          }
+        },
+        {
+          "name": "reinsertion",
+          "position": 1,
+          "errors": 1,
+          "rows": [
+            [
+              1,
+              "Second \u00b7 0",
+              "Second accepted",
+              "rgb(0, 0, 180)"
+            ],
+            [
+              -1,
+              "Renamed \u00b7 17",
+              "Waiting",
+              "rgb(180, 0, 0)"
+            ]
+          ],
+          "nested": [
+            [
+              2,
+              "Three",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "Two",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New title",
+              "rgb(0, 130, 0)"
+            ],
+            [
+              -1,
+              "New descendant",
+              "rgb(0, 130, 0)"
+            ]
+          ],
+          "preview": "Composed preview",
+          "note": null,
+          "mutations": [
+            [
+              "childList",
+              null,
+              1,
+              0
+            ]
+          ],
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 21,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 13,
+            "completeChecks": 4,
+            "schemaChecks": 4,
+            "resourceReconciliations": 22,
+            "identityVisits": 26,
+            "issued": 12,
+            "mintAttempts": 12,
+            "copiedLedgerEntries": 3,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 58,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 10342,
+            "fullRootAccounting": 1,
+            "fullRootAccountingBytes": 10342,
+            "incrementalRootAccounting": 2,
+            "nativeQualifications": 441,
+            "nativeVerificationPasses": 11,
+            "nativePlanningPasses": 2,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 91,
+            "nativeResourceReconciliations": 2,
+            "nativePlacements": 17,
+            "nativeAllocations": 17,
+            "nativeAttributeWrites": 17,
+            "nativeCharacterWrites": 1,
+            "listenerAdds": 4,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 0.8999999910593033,
+            "semanticMs": 0,
+            "admittedPeers": 17,
+            "registeredEvents": 4,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 2,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 0.29999999701976776,
+            "nativeQualificationMs": 0,
+            "localQueryMs": 0,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 5.299999997019768,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0,
+            "scanned": 0
+          }
+        }
+      ],
+      "resource": [
+        {
+          "kind": "changing",
+          "n": 48,
+          "samples": [
+            1,
+            1.1000000089406967,
+            1,
+            1.2000000029802322,
+            1.2000000029802322,
+            1.1000000089406967,
+            1.2000000029802322,
+            1,
+            1,
+            1.2000000029802322,
+            0.8999999910593033,
+            1.4000000059604645,
+            1.0999999940395355,
+            1.2000000029802322,
+            1,
+            1,
+            1.199999988079071,
+            0.9000000059604645,
+            1.2000000029802322,
+            0.9000000059604645,
+            1,
+            1.199999988079071,
+            1.2999999970197678,
+            0.9000000059604645,
+            0.9000000059604645,
+            1.5,
+            1.0999999940395355,
+            1,
+            1.1000000089406967,
+            0.8999999910593033,
+            1.2000000029802322,
+            0.7999999970197678,
+            0.8999999910593033,
+            1.5,
+            0.9000000059604645,
+            1,
+            0.8999999910593033,
+            1.2000000029802322,
+            1,
+            1,
+            1.2000000029802322,
+            0.9000000059604645,
+            1.0999999940395355,
+            0.800000011920929,
+            1,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.8999999910593033
+          ],
+          "settledSamples": [
+            7.199999988079071,
+            6.4000000059604645,
+            7,
+            6.5999999940395355,
+            7.200000002980232,
+            7,
+            7.100000008940697,
+            6.399999991059303,
+            6.5,
+            7.100000008940697,
+            6.0999999940395355,
+            7.4000000059604645,
+            6.899999991059303,
+            6.600000008940697,
+            6.199999988079071,
+            5.800000011920929,
+            6.399999991059303,
+            5.799999997019768,
+            6.200000002980232,
+            6,
+            6.100000008940697,
+            6.5999999940395355,
+            6.799999997019768,
+            6.799999997019768,
+            5.600000008940697,
+            7.700000002980232,
+            6.799999997019768,
+            5.899999991059303,
+            6.100000008940697,
+            6,
+            5.5,
+            7.5,
+            6.5,
+            6.299999997019768,
+            6.9000000059604645,
+            5.799999997019768,
+            5.799999997019768,
+            6.200000002980232,
+            6.0999999940395355,
+            5.4000000059604645,
+            6.0999999940395355,
+            5.4000000059604645,
+            5.899999991059303,
+            5.600000008940697,
+            6,
+            5.799999997019768,
+            5.4000000059604645,
+            5.5999999940395355
+          ],
+          "native": {
+            "attributes": 144
+          },
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 864,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 624,
+            "completeChecks": 144,
+            "schemaChecks": 144,
+            "resourceReconciliations": 960,
+            "identityVisits": 1296,
+            "issued": 528,
+            "mintAttempts": 528,
+            "copiedLedgerEntries": 144,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 2784,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 488064,
+            "fullRootAccounting": 48,
+            "fullRootAccountingBytes": 488064,
+            "incrementalRootAccounting": 0,
+            "nativeQualifications": 27456,
+            "nativeVerificationPasses": 528,
+            "nativePlanningPasses": 96,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 4992,
+            "nativeResourceReconciliations": 96,
+            "nativePlacements": 0,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 144,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 33.60000005364418,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 96,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 10.499999925494194,
+            "nativeQualificationMs": 20.500000044703484,
+            "localQueryMs": 0.8999999761581421,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 254.5000000745058,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          },
+          "output": [
+            "--probe: .25",
+            "--probe:.25",
+            "--probe: .25"
+          ],
+          "allocation": 335103184,
+          "heap": [
+            4328772,
+            4600540
+          ],
+          "gc": {
+            "minor": 82,
+            "major": 0,
+            "ms": 12.883000000000003
+          }
+        },
+        {
+          "kind": "equal",
+          "n": 48,
+          "samples": [
+            0.8999999910593033,
+            0.7000000029802322,
+            0.7999999970197678,
+            1,
+            0.8999999910593033,
+            0.9000000059604645,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.9000000059604645,
+            1.2000000029802322,
+            1.0999999940395355,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.800000011920929,
+            0.8999999910593033,
+            0.7999999970197678,
+            0.800000011920929,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.7999999970197678,
+            1.1000000089406967,
+            0.8999999910593033,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.7999999970197678,
+            1,
+            0.7999999970197678,
+            0.800000011920929,
+            0.8999999910593033,
+            0.7999999970197678,
+            0.800000011920929,
+            1.0999999940395355,
+            0.7999999970197678,
+            0.9000000059604645,
+            0.7999999970197678,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.7999999970197678,
+            1.2000000029802322,
+            0.7999999970197678,
+            0.800000011920929,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.8999999910593033
+          ],
+          "settledSamples": [
+            0.8999999910593033,
+            0.7000000029802322,
+            0.9000000059604645,
+            1,
+            0.8999999910593033,
+            1,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.9000000059604645,
+            1.2000000029802322,
+            1.0999999940395355,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.800000011920929,
+            0.8999999910593033,
+            0.7999999970197678,
+            0.800000011920929,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.7999999970197678,
+            1.1000000089406967,
+            1,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.7999999970197678,
+            1,
+            0.7999999970197678,
+            0.800000011920929,
+            0.8999999910593033,
+            0.7999999970197678,
+            0.800000011920929,
+            1.0999999940395355,
+            0.7999999970197678,
+            0.9000000059604645,
+            0.7999999970197678,
+            0.9000000059604645,
+            0.8999999910593033,
+            0.9000000059604645,
+            0.7999999970197678,
+            0.7999999970197678,
+            0.7999999970197678,
+            1.2000000029802322,
+            0.7999999970197678,
+            0.800000011920929,
+            0.7999999970197678,
+            0.7000000029802322,
+            0.7999999970197678,
+            0.8999999910593033
+          ],
+          "native": {},
+          "counters": {
+            "operandBytes": 0,
+            "graphOperations": 0,
+            "pathNodeVisits": 0,
+            "clonedNodes": 0,
+            "edgeArrays": 0,
+            "copiedEdges": 0,
+            "displacedEdges": 0,
+            "wrapperNodes": 0,
+            "lineagePairs": 0,
+            "fingerprintCalls": 0,
+            "fingerprintUtf8Bytes": 0,
+            "structuralChecks": 0,
+            "completeChecks": 48,
+            "schemaChecks": 48,
+            "resourceReconciliations": 48,
+            "identityVisits": 0,
+            "issued": 0,
+            "mintAttempts": 0,
+            "copiedLedgerEntries": 0,
+            "copiedIdentityEntries": 0,
+            "demandVisits": 0,
+            "encodedNodeTerms": 0,
+            "decodedNodeTerms": 0,
+            "derivedOccurrenceRetirements": 0,
+            "derivedBindingRemovals": 0,
+            "exactRootBytes": 0,
+            "fullRootAccounting": 0,
+            "fullRootAccountingBytes": 0,
+            "incrementalRootAccounting": 0,
+            "nativeQualifications": 14976,
+            "nativeVerificationPasses": 288,
+            "nativePlanningPasses": 48,
+            "nativeReusedModels": 0,
+            "nativeApplicationVisits": 2496,
+            "nativeResourceReconciliations": 48,
+            "nativePlacements": 0,
+            "nativeAllocations": 0,
+            "nativeAttributeWrites": 0,
+            "nativeCharacterWrites": 0,
+            "listenerAdds": 0,
+            "listenerRemoves": 0,
+            "cuts": 0,
+            "updates": 0,
+            "nativeMs": 13.099999979138374,
+            "semanticMs": 0,
+            "admittedPeers": 0,
+            "registeredEvents": 0,
+            "scopeIds": 0,
+            "ledgerIds": 0,
+            "localRevision": 0,
+            "localAttempts": 0,
+            "localInvocationMs": 0,
+            "nativePlanningMs": 3.200000047683716,
+            "nativeQualificationMs": 8.69999997317791,
+            "localQueryMs": 0.19999998807907104,
+            "localQueryReuses": 0,
+            "localInvalidationMs": 0,
+            "localCompositionMs": 23.80000001192093,
+            "legacyEventBudgetBytes": 0,
+            "hashes": 0,
+            "hashInputBytes": 0
+          },
+          "output": [
+            "--probe: .25",
+            "--probe:.25",
+            "--probe: .25"
+          ],
+          "allocation": 46382336,
+          "heap": [
+            4750424,
+            4806504
+          ],
+          "gc": {
+            "minor": 23,
+            "major": 0,
+            "ms": 2.9010000000000002
+          }
+        }
+      ]
+    }
+  },
+  "locus": {
+    "baseline": {
+      "esbuild": "0.25.9",
+      "locus": {
+        "sizes": [
+          1172166,
+          354002,
+          292678
+        ],
+        "strictDefaultGzip": 355038
+      },
+      "hosted-document": [
+        1197059,
+        361716,
+        297572
+      ],
+      "hosted-document-closed": [
+        324430,
+        102711,
+        88217
+      ],
+      "hosted-document-ordinary": [
+        853187,
+        255497,
+        213948
+      ]
+    },
+    "candidate": {
+      "esbuild": "0.25.9",
+      "locus": {
+        "sizes": [
+          1173143,
+          354344,
+          292958
+        ],
+        "strictDefaultGzip": 355386
+      },
+      "hosted-document": [
+        1198120,
+        362073,
+        297842
+      ],
+      "hosted-document-closed": [
+        324434,
+        102715,
+        88270
+      ],
+      "hosted-document-ordinary": [
+        853335,
+        255526,
+        213879
+      ]
+    }
+  }
+}

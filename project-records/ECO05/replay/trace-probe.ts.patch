@@ -1,0 +1,11 @@
+--- trace-probe.ts
++++ trace-probe.ts
+@@ -158,7 +158,7 @@
+       nodes: previousIdentity.nodes.size,
+     } : undefined;
+     const record = { ...observation, continuity, pageRevisionDelta: page.rev - revision, sameQuids, sameNodes, total: entries.size,
+-      outputChanged: afterHtml !== previousHtml };
++      afterHtmlSha256: digest(afterHtml), afterHsonSha256: digest(page.hson()), outputChanged: afterHtml !== previousHtml };
+     (result.phases as any)[name].observation = record;
+     previous = entries;
+     previousIdentity = currentIdentity;

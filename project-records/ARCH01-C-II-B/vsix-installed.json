@@ -1,0 +1,132 @@
+{
+  "assets": 124,
+  "mode": "--installed",
+  "profiles": [
+    {
+      "evidence": {
+        "accepted": true,
+        "corrected": true,
+        "diagnostic": "/private/tmp/hson-m07-vsix-OqMEWs/trusted/work/authoring.ts",
+        "hostedRequest": true,
+        "lastGoodAfterFailedBuild": true,
+        "mixedScratchpad": true,
+        "path": "/private/tmp/hson-m07-vsix-OqMEWs/trusted/ext/terminal-gothic.hson-language-0.1.6",
+        "redo": true,
+        "restricted": false,
+        "undo": true,
+        "version": "0.1.6",
+        "workspace": "/private/tmp/hson-m07-vsix-OqMEWs/trusted/work"
+      },
+      "installerPid": 40334,
+      "paints": [
+        {
+          "colors": [
+            "rgb(34, 119, 238)",
+            "rgb(34, 119, 238)",
+            "rgb(153, 0, 68)",
+            "rgb(153, 85, 17)",
+            "rgb(102, 85, 153)",
+            "rgb(0, 102, 85)"
+          ],
+          "id": 92,
+          "label": "saved distinct construct foregrounds and effective links",
+          "pairs": [],
+          "tokens": [
+            {
+              "character": 16,
+              "expected": "rgb(34, 119, 238)",
+              "length": 14,
+              "lineText": "<section title=\"attributeproof\" \"documentproof\"/>"
+            },
+            {
+              "character": 33,
+              "expected": "rgb(34, 119, 238)",
+              "length": 13,
+              "lineText": "<section title=\"attributeproof\" \"documentproof\"/>"
+            },
+            {
+              "character": 10,
+              "expected": "rgb(153, 0, 68)",
+              "length": 9,
+              "lineText": "<product \"dataproof\">"
+            },
+            {
+              "character": 1,
+              "expected": "rgb(153, 85, 17)",
+              "length": 4,
+              "lineText": "<hson:event on:click {local:go()}>"
+            },
+            {
+              "character": 5,
+              "expected": "rgb(102, 85, 153)",
+              "length": 1,
+              "lineText": "<hson:event on:click {local:go()}>"
+            },
+            {
+              "character": 6,
+              "expected": "rgb(0, 102, 85)",
+              "length": 5,
+              "lineText": "<hson:event on:click {local:go()}>"
+            }
+          ]
+        },
+        {
+          "colors": [
+            "rgb(223, 39, 168)",
+            "rgb(223, 39, 168)",
+            "rgb(223, 39, 168)"
+          ],
+          "id": 98,
+          "label": "maintained delimiters retain the Appearance foreground with native brackets enabled",
+          "pairs": [],
+          "tokens": [
+            {
+              "character": 27,
+              "expected": "rgb(223, 39, 168)",
+              "length": 1,
+              "lineText": "<hson:query ?{scratchState \u00abwitnessPath\u00bb}>"
+            },
+            {
+              "character": 39,
+              "expected": "rgb(223, 39, 168)",
+              "length": 1,
+              "lineText": "<hson:query ?{scratchState \u00abwitnessPath\u00bb}>"
+            },
+            {
+              "character": 27,
+              "expected": "rgb(223, 39, 168)",
+              "length": 1,
+              "lineText": "<hson:query ?{scratchState \u00abunfinished"
+            }
+          ]
+        }
+      ],
+      "profile": "trusted",
+      "workbenchPid": 40397
+    },
+    {
+      "evidence": {
+        "accepted": true,
+        "blocked": true,
+        "diagnostic": "/private/tmp/hson-m07-vsix-OqMEWs/restricted/work/authoring.ts",
+        "mixedScratchpad": true,
+        "path": "/private/tmp/hson-m07-vsix-OqMEWs/restricted/ext/terminal-gothic.hson-language-0.1.6",
+        "processWitnesses": "absent",
+        "redo": true,
+        "restricted": true,
+        "undo": true,
+        "version": "0.1.6",
+        "workspace": "/private/tmp/hson-m07-vsix-OqMEWs/restricted/work"
+      },
+      "installerPid": 41617,
+      "profile": "restricted",
+      "workbenchPid": 41641
+    }
+  ],
+  "profilesRemoved": true,
+  "scope": "m07-vsix-installed-v1",
+  "sha256": "5fde7e8909f800d6a89d68a9e95d2f85817339e5863d1a51876852bc240564dc",
+  "standardLibraries": 100,
+  "status": "passed",
+  "version": "0.1.6"
+}

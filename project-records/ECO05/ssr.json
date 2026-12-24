@@ -1,0 +1,48 @@
+{
+  "baseline": [
+    {
+      "encodedBytes": 6290754,
+      "baselineRssMiB": 181.96875,
+      "maxRssMiB": 245.1875,
+      "finalHeapMiB": 61.551490783691406,
+      "growthMiB": 63.21875
+    },
+    {
+      "encodedBytes": 6290754,
+      "baselineRssMiB": 167.90625,
+      "maxRssMiB": 228.375,
+      "finalHeapMiB": 61.57164764404297,
+      "growthMiB": 60.46875
+    },
+    {
+      "encodedBytes": 6290754,
+      "baselineRssMiB": 168.328125,
+      "maxRssMiB": 229.6875,
+      "finalHeapMiB": 61.56068420410156,
+      "growthMiB": 61.359375
+    }
+  ],
+  "candidate": [
+    {
+      "encodedBytes": 6290754,
+      "baselineRssMiB": 168.796875,
+      "maxRssMiB": 239.296875,
+      "finalHeapMiB": 61.58830261230469,
+      "growthMiB": 70.5
+    },
+    {
+      "encodedBytes": 6290754,
+      "baselineRssMiB": 173,
+      "maxRssMiB": 234.421875,
+      "finalHeapMiB": 61.58190155029297,
+      "growthMiB": 61.421875
+    },
+    {
+      "encodedBytes": 6290754,
+      "baselineRssMiB": 166.265625,
+      "maxRssMiB": 237.125,
+      "finalHeapMiB": 61.57914733886719,
+      "growthMiB": 70.859375
+    }
+  ]
+}

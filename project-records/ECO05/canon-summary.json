@@ -1,0 +1,3558 @@
+{
+  "baseline": {
+    "1": {
+      "input": {
+        "bytes": 500,
+        "sha256": "fb841886122fbb76acc78897f249cf969ab806981a14a5dfcf0b334a146de920"
+      },
+      "output": {
+        "htmlBytes": 748,
+        "htmlDigest": "c71558507f2546396ea7c561ab27720a427820276b045bb140b66d8e54ff5c75",
+        "hsonBytes": 900,
+        "hsonDigest": "7b1b8a52e55516b3544f2205359b645208f3e6aad998c8ca9ace6ba1125030d0",
+        "elements": 69,
+        "primitives": 18,
+        "subOccurrences": 2,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 20.906749999999988,
+        "samplesMs": [
+          21.36850000000001,
+          20.676625,
+          20.906749999999988
+        ],
+        "processCpuMs": 54.635,
+        "sampledAllocationBytes": 13474208,
+        "retainedHeapBytes": 19977824,
+        "peakRssBytes": 127549440,
+        "partExpansions": 9,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 10,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 22.52129099999999,
+        "samplesMs": [
+          22.667750000000012,
+          22.52129099999999,
+          22.121667000000002
+        ],
+        "processCpuMs": 48.565,
+        "sampledAllocationBytes": 25639936,
+        "retainedHeapBytes": 20836368,
+        "peakRssBytes": 131350528,
+        "partExpansions": 8,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 9,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 2,
+            "quids": 5,
+            "sameLifetimes": 2,
+            "lifetimes": 5,
+            "sameNodes": 6,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "4d62647dcb6422d8fca7cdc68e8aeabe599348aa0002e4b515a92a06b1b9c16e",
+          "afterHsonSha256": "081fc2e2544cc839e79c5f5ae19fa71030327774b7e2f640d5d6df5ee07aa1f2",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 13.428291999999999,
+        "samplesMs": [
+          13.517082999999985,
+          13.158667000000008,
+          13.428291999999999
+        ],
+        "processCpuMs": 29.668,
+        "sampledAllocationBytes": 19248104,
+        "retainedHeapBytes": 21031312,
+        "peakRssBytes": 131743744,
+        "partExpansions": 8,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 9,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 2,
+            "quids": 5,
+            "sameLifetimes": 2,
+            "lifetimes": 5,
+            "sameNodes": 6,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 2.6505000000000223,
+        "samplesMs": [
+          2.2109159999999974,
+          2.6505000000000223,
+          2.7430000000000234
+        ],
+        "processCpuMs": 9.554,
+        "sampledAllocationBytes": 2756272,
+        "retainedHeapBytes": 21064776,
+        "peakRssBytes": 132136960,
+        "partExpansions": 4,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 66,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 5,
+            "quids": 5,
+            "sameLifetimes": 5,
+            "lifetimes": 5,
+            "sameNodes": 68,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 5.610540999999984,
+        "samplesMs": [
+          8.83362500000004,
+          4.025374999999997,
+          5.610540999999984
+        ],
+        "processCpuMs": 19.847,
+        "sampledAllocationBytes": 3787480,
+        "retainedHeapBytes": 21413872,
+        "peakRssBytes": 133758976,
+        "partExpansions": 4,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 66,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 5,
+            "quids": 5,
+            "sameLifetimes": 5,
+            "lifetimes": 5,
+            "sameNodes": 68,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 11.542916999999989,
+        "samplesMs": [
+          13.407582999999988,
+          10.831792000000007,
+          11.542916999999989
+        ],
+        "processCpuMs": 39.92,
+        "sampledAllocationBytes": 8902376,
+        "retainedHeapBytes": 21632808,
+        "peakRssBytes": 143622144,
+        "partExpansions": 8,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 9,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 5,
+            "quids": 5,
+            "sameLifetimes": 5,
+            "lifetimes": 5,
+            "sameNodes": 68,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": false
+        }
+      }
+    },
+    "10": {
+      "input": {
+        "bytes": 6878,
+        "sha256": "84315d39c172e1827121b825f59c0eb03cce83913030005541bf204bd145bae3"
+      },
+      "output": {
+        "htmlBytes": 7866,
+        "htmlDigest": "5554cbc85ee2d87e49991cd28f149e4bf1df70d817118105c9530f202e032add",
+        "hsonBytes": 9713,
+        "hsonDigest": "ea429bafc02360e4fbbe23def644cf0d27f14695b725d6ac5e2ae4a2ea37d757",
+        "elements": 671,
+        "primitives": 190,
+        "subOccurrences": 27,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 70.04549999999998,
+        "samplesMs": [
+          70.04549999999998,
+          67.58929199999997,
+          71.828667
+        ],
+        "processCpuMs": 227.038,
+        "sampledAllocationBytes": 86001264,
+        "retainedHeapBytes": 21470768,
+        "peakRssBytes": 141492224,
+        "partExpansions": 77,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 741,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 72.75524999999999,
+        "samplesMs": [
+          72.75524999999999,
+          75.56570800000003,
+          71.741333
+        ],
+        "processCpuMs": 314.515,
+        "sampledAllocationBytes": 104643552,
+        "retainedHeapBytes": 22445416,
+        "peakRssBytes": 213483520,
+        "partExpansions": 76,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 111,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 36,
+            "quids": 39,
+            "sameLifetimes": 36,
+            "lifetimes": 39,
+            "sameNodes": 608,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "4beb595fdcc1d06e6ae338565dbd9439975e904b1b8e2589cbd58acf0c35a33d",
+          "afterHsonSha256": "8a8eb89f18fef1c4ef6c4711b48580265eb39ab1f409b70e5c84ba5f9c85cc2a",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 51.70587499999999,
+        "samplesMs": [
+          50.79816699999998,
+          51.70587499999999,
+          56.59787499999999
+        ],
+        "processCpuMs": 118.478,
+        "sampledAllocationBytes": 90002816,
+        "retainedHeapBytes": 23040576,
+        "peakRssBytes": 213483520,
+        "partExpansions": 76,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 111,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 36,
+            "quids": 39,
+            "sameLifetimes": 36,
+            "lifetimes": 39,
+            "sameNodes": 608,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 9.008583999999985,
+        "samplesMs": [
+          8.913250000000005,
+          9.008583999999985,
+          9.944291999999962
+        ],
+        "processCpuMs": 28.5,
+        "sampledAllocationBytes": 18065320,
+        "retainedHeapBytes": 23047080,
+        "peakRssBytes": 213483520,
+        "partExpansions": 38,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 834,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 39,
+            "quids": 39,
+            "sameLifetimes": 39,
+            "lifetimes": 39,
+            "sameNodes": 670,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 15.707125000000019,
+        "samplesMs": [
+          15.707125000000019,
+          15.651499999999999,
+          18.764333999999963
+        ],
+        "processCpuMs": 67.625,
+        "sampledAllocationBytes": 31073408,
+        "retainedHeapBytes": 23538952,
+        "peakRssBytes": 213483520,
+        "partExpansions": 38,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 834,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 39,
+            "quids": 39,
+            "sameLifetimes": 39,
+            "lifetimes": 39,
+            "sameNodes": 670,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 34.58549999999997,
+        "samplesMs": [
+          34.58549999999997,
+          33.71470899999997,
+          36.499874999999975
+        ],
+        "processCpuMs": 75.856,
+        "sampledAllocationBytes": 64424776,
+        "retainedHeapBytes": 23620832,
+        "peakRssBytes": 213483520,
+        "partExpansions": 76,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 111,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 39,
+            "quids": 39,
+            "sameLifetimes": 39,
+            "lifetimes": 39,
+            "sameNodes": 670,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": false
+        }
+      }
+    },
+    "50": {
+      "input": {
+        "bytes": 40810,
+        "sha256": "e19bca8e27cabb608931aabe9213b59dbe8c4038515efc53f5c4e439ec033d65"
+      },
+      "output": {
+        "htmlBytes": 48177,
+        "htmlDigest": "b10cb343f7db5e41c11e1343634dafc1626e2d7da7314399b899be04f3766d4f",
+        "hsonBytes": 59347,
+        "hsonDigest": "9ae5a736800bb711fcbb56eb7902e5f06a17742778f726f24b51829f30d3ee29",
+        "elements": 3989,
+        "primitives": 1138,
+        "subOccurrences": 184,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 308.88162499999993,
+        "samplesMs": [
+          308.489625,
+          308.88162499999993,
+          334.95220800000004
+        ],
+        "processCpuMs": 944.276,
+        "sampledAllocationBytes": 503920208,
+        "retainedHeapBytes": 27354768,
+        "peakRssBytes": 228392960,
+        "partExpansions": 471,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 27730,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 252.17012499999998,
+        "samplesMs": [
+          251.22558400000003,
+          252.17012499999998,
+          271.591583
+        ],
+        "processCpuMs": 697.447,
+        "sampledAllocationBytes": 477705400,
+        "retainedHeapBytes": 29282312,
+        "peakRssBytes": 261668864,
+        "partExpansions": 470,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 702,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 233,
+            "quids": 236,
+            "sameLifetimes": 233,
+            "lifetimes": 236,
+            "sameNodes": 3926,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "4857b906a90bde4ae249e710d6411e72b316fb83774ba0b37214d22eea4053fc",
+          "afterHsonSha256": "00c7435a9dcf47ac9c7ae988363cb580333d07c2f855ee8acba3f3ff30f5ebd6",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 218.33745799999997,
+        "samplesMs": [
+          218.33745799999997,
+          216.85812499999997,
+          239.30575
+        ],
+        "processCpuMs": 484.886,
+        "sampledAllocationBytes": 463298016,
+        "retainedHeapBytes": 31575976,
+        "peakRssBytes": 273776640,
+        "partExpansions": 470,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 702,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 233,
+            "quids": 236,
+            "sameLifetimes": 233,
+            "lifetimes": 236,
+            "sameNodes": 3926,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 48.72575000000006,
+        "samplesMs": [
+          48.72575000000006,
+          51.83445800000004,
+          47.845792000000074
+        ],
+        "processCpuMs": 123.228,
+        "sampledAllocationBytes": 93381096,
+        "retainedHeapBytes": 31570736,
+        "peakRssBytes": 273776640,
+        "partExpansions": 235,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 4912,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 236,
+            "quids": 236,
+            "sameLifetimes": 236,
+            "lifetimes": 236,
+            "sameNodes": 3988,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 73.46766699999989,
+        "samplesMs": [
+          73.46766699999989,
+          67.86191599999984,
+          76.934125
+        ],
+        "processCpuMs": 177.893,
+        "sampledAllocationBytes": 173017104,
+        "retainedHeapBytes": 31675688,
+        "peakRssBytes": 286408704,
+        "partExpansions": 235,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 4912,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 236,
+            "quids": 236,
+            "sameLifetimes": 236,
+            "lifetimes": 236,
+            "sameNodes": 3988,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 163.76316599999996,
+        "samplesMs": [
+          162.3154159999999,
+          171.7370410000001,
+          163.76316599999996
+        ],
+        "processCpuMs": 220.73,
+        "sampledAllocationBytes": 369732440,
+        "retainedHeapBytes": 31792352,
+        "peakRssBytes": 296173568,
+        "partExpansions": 470,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 702,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 236,
+            "quids": 236,
+            "sameLifetimes": 236,
+            "lifetimes": 236,
+            "sameNodes": 3988,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": false
+        }
+      }
+    },
+    "100": {
+      "input": {
+        "bytes": 77682,
+        "sha256": "77c957d6dbe3addc1b82e1e1d88c15d2639e53f0e3c8cab8db5e9ad731527196"
+      },
+      "output": {
+        "htmlBytes": 88209,
+        "htmlDigest": "ffbf539b8016b28bf64d71d37f93fcb3360d1d25894cb4359dcd8950b0b2da63",
+        "hsonBytes": 108692,
+        "hsonDigest": "ec9318effbe75effabee02d833bb949ebb7ef42ae0115e09630fb1aa20099c48",
+        "elements": 7336,
+        "primitives": 2099,
+        "subOccurrences": 323,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 537.494417,
+        "samplesMs": [
+          519.568708,
+          537.494417,
+          604.570875
+        ],
+        "processCpuMs": 1225.222,
+        "sampledAllocationBytes": 923814728,
+        "retainedHeapBytes": 33209984,
+        "peakRssBytes": 250576896,
+        "partExpansions": 849,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 90100,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 454.30441700000006,
+        "samplesMs": [
+          435.28720899999985,
+          454.30441700000006,
+          466.09695899999997
+        ],
+        "processCpuMs": 966.847,
+        "sampledAllocationBytes": 838975656,
+        "retainedHeapBytes": 35288080,
+        "peakRssBytes": 345866240,
+        "partExpansions": 848,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 1269,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 422,
+            "quids": 425,
+            "sameLifetimes": 422,
+            "lifetimes": 425,
+            "sameNodes": 7273,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "dc9fca5610bb640584560bc364573b79026b63c894d2c9921e15886dc14790ff",
+          "afterHsonSha256": "60f1d05e46a08229bca4ea82b745123ff61290933ee909b64a2cb72b41d025e6",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 381.3517499999998,
+        "samplesMs": [
+          375.70225000000005,
+          381.3517499999998,
+          387.40266700000006
+        ],
+        "processCpuMs": 751.354,
+        "sampledAllocationBytes": 827171448,
+        "retainedHeapBytes": 39064808,
+        "peakRssBytes": 345866240,
+        "partExpansions": 848,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 1269,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 422,
+            "quids": 425,
+            "sameLifetimes": 422,
+            "lifetimes": 425,
+            "sameNodes": 7273,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 74.39262499999995,
+        "samplesMs": [
+          73.30962499999987,
+          74.39262499999995,
+          79.60775000000012
+        ],
+        "processCpuMs": 152.08,
+        "sampledAllocationBytes": 167230584,
+        "retainedHeapBytes": 39334032,
+        "peakRssBytes": 345866240,
+        "partExpansions": 424,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 9173,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 425,
+            "quids": 425,
+            "sameLifetimes": 425,
+            "lifetimes": 425,
+            "sameNodes": 7335,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 129.87633300000016,
+        "samplesMs": [
+          126.63499999999976,
+          130.81633299999976,
+          129.87633300000016
+        ],
+        "processCpuMs": 197.752,
+        "sampledAllocationBytes": 310292336,
+        "retainedHeapBytes": 39174272,
+        "peakRssBytes": 345866240,
+        "partExpansions": 424,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 9173,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 425,
+            "quids": 425,
+            "sameLifetimes": 425,
+            "lifetimes": 425,
+            "sameNodes": 7335,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 317.75116700000035,
+        "samplesMs": [
+          324.60699999999997,
+          314.6268329999998,
+          317.75116700000035
+        ],
+        "processCpuMs": 582.307,
+        "sampledAllocationBytes": 677014504,
+        "retainedHeapBytes": 39374936,
+        "peakRssBytes": 345866240,
+        "partExpansions": 848,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 1269,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 425,
+            "quids": 425,
+            "sameLifetimes": 425,
+            "lifetimes": 425,
+            "sameNodes": 7335,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": false
+        }
+      }
+    },
+    "200": {
+      "input": {
+        "bytes": 102836,
+        "sha256": "1aee19e43d1b79dfab6e5511f8c14038ed7e0351f05b6fd0b0a97af0a2809ec1"
+      },
+      "output": {
+        "htmlBytes": 117831,
+        "htmlDigest": "ce1bd4a0b8249706c6335a034c30ff35b2d68175935042e54457d75954e13c65",
+        "hsonBytes": 145569,
+        "hsonDigest": "fcc4b1bc94c76bddcef7bcbdc19532dd6d5155b231e01fe3b6569ee5778ecbe8",
+        "elements": 10236,
+        "primitives": 2999,
+        "subOccurrences": 323,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 711.058084,
+        "samplesMs": [
+          693.292375,
+          711.058084,
+          723.9382919999998
+        ],
+        "processCpuMs": 1549.634,
+        "sampledAllocationBytes": 1257663880,
+        "retainedHeapBytes": 38215368,
+        "peakRssBytes": 278904832,
+        "partExpansions": 1049,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 137550,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 581.5726659999998,
+        "samplesMs": [
+          569.4217920000001,
+          581.5726659999998,
+          636.2252920000001
+        ],
+        "processCpuMs": 1318.324,
+        "sampledAllocationBytes": 1113899768,
+        "retainedHeapBytes": 40949664,
+        "peakRssBytes": 377733120,
+        "partExpansions": 1048,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 1569,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 522,
+            "quids": 525,
+            "sameLifetimes": 522,
+            "lifetimes": 525,
+            "sameNodes": 10173,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "fc0a30c3a9954989802b8d064420a6867508c3fbe6607c76480955338ecac4d2",
+          "afterHsonSha256": "d24077f280686376d73d55bd27aba8edb399febc1416ccb92581d14afd0f7c75",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 503.8073340000001,
+        "samplesMs": [
+          503.8073340000001,
+          502.1492500000004,
+          517.3859590000002
+        ],
+        "processCpuMs": 818.545,
+        "sampledAllocationBytes": 1077540800,
+        "retainedHeapBytes": 46037056,
+        "peakRssBytes": 385318912,
+        "partExpansions": 1048,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 1569,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 522,
+            "quids": 525,
+            "sameLifetimes": 522,
+            "lifetimes": 525,
+            "sameNodes": 10173,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 108.48575000000028,
+        "samplesMs": [
+          108.48575000000028,
+          109.91033299999981,
+          97.47104200000012
+        ],
+        "processCpuMs": 194.996,
+        "sampledAllocationBytes": 221176696,
+        "retainedHeapBytes": 45882584,
+        "peakRssBytes": 385318912,
+        "partExpansions": 524,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 13173,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 525,
+            "quids": 525,
+            "sameLifetimes": 525,
+            "lifetimes": 525,
+            "sameNodes": 10235,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 172.31883400000015,
+        "samplesMs": [
+          174.1440419999999,
+          169.58374999999978,
+          172.31883400000015
+        ],
+        "processCpuMs": 399.228,
+        "sampledAllocationBytes": 432434880,
+        "retainedHeapBytes": 46028832,
+        "peakRssBytes": 385318912,
+        "partExpansions": 524,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 13173,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 525,
+            "quids": 525,
+            "sameLifetimes": 525,
+            "lifetimes": 525,
+            "sameNodes": 10235,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 411.0392079999997,
+        "samplesMs": [
+          411.0392079999997,
+          404.0027500000001,
+          430.17758300000014
+        ],
+        "processCpuMs": 724.165,
+        "sampledAllocationBytes": 891542920,
+        "retainedHeapBytes": 46198216,
+        "peakRssBytes": 404111360,
+        "partExpansions": 1048,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 1569,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 525,
+            "quids": 525,
+            "sameLifetimes": 525,
+            "lifetimes": 525,
+            "sameNodes": 10235,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": false
+        }
+      }
+    },
+    "383": {
+      "input": {
+        "bytes": 174402,
+        "sha256": "c392600bbe7de303793963cedc412806b0ff3444354b8725e7a4d63bb8da8b6c"
+      },
+      "output": {
+        "htmlBytes": 201863,
+        "htmlDigest": "e079bc88d694eaa894cb621dac29d9a6b363d97a9b505354aef40993efeebaa4",
+        "hsonBytes": 249434,
+        "hsonDigest": "06e50fc646342a2a617ac7bf7d82565cfeb0bd9a4a1c441564bbb741026024d8",
+        "elements": 17703,
+        "primitives": 5193,
+        "subOccurrences": 515,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 1244.078916,
+        "samplesMs": [
+          1185.733,
+          1294.934041,
+          1244.078916
+        ],
+        "processCpuMs": 2326.879,
+        "sampledAllocationBytes": 2190172072,
+        "retainedHeapBytes": 50539008,
+        "peakRssBytes": 410730496,
+        "partExpansions": 1799,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 404550,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 984.3494999999998,
+        "samplesMs": [
+          967.3791249999999,
+          1153.116959,
+          984.3494999999998
+        ],
+        "processCpuMs": 1792.962,
+        "sampledAllocationBytes": 1880002744,
+        "retainedHeapBytes": 54601464,
+        "peakRssBytes": 455081984,
+        "partExpansions": 1798,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 2694,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 897,
+            "quids": 900,
+            "sameLifetimes": 897,
+            "lifetimes": 900,
+            "sameNodes": 17640,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "715beb363139765fe0382c41c92b65478bc63327ee90c808eb243f5eb034febc",
+          "afterHsonSha256": "af157e31e1659f78c3b54716cd33a83e0b017387390cde99bbf3f81ef68e0bcb",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 895.1573330000001,
+        "samplesMs": [
+          895.1573330000001,
+          1121.0245,
+          887.8145829999994
+        ],
+        "processCpuMs": 1401.981,
+        "sampledAllocationBytes": 1863260224,
+        "retainedHeapBytes": 62826584,
+        "peakRssBytes": 473661440,
+        "partExpansions": 1798,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 2694,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 897,
+            "quids": 900,
+            "sameLifetimes": 897,
+            "lifetimes": 900,
+            "sameNodes": 17640,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 184.9439999999995,
+        "samplesMs": [
+          173.86704099999952,
+          213.40108299999974,
+          184.9439999999995
+        ],
+        "processCpuMs": 295.962,
+        "sampledAllocationBytes": 377900976,
+        "retainedHeapBytes": 62689584,
+        "peakRssBytes": 473661440,
+        "partExpansions": 899,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 23172,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 900,
+            "quids": 900,
+            "sameLifetimes": 900,
+            "lifetimes": 900,
+            "sameNodes": 17702,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 319.8733749999992,
+        "samplesMs": [
+          316.09854200000063,
+          371.4222499999996,
+          319.8733749999992
+        ],
+        "processCpuMs": 550.393,
+        "sampledAllocationBytes": 730047720,
+        "retainedHeapBytes": 61944032,
+        "peakRssBytes": 473661440,
+        "partExpansions": 899,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 1
+        },
+        "canonicalNodesProjected": 23172,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 900,
+            "quids": 900,
+            "sameLifetimes": 900,
+            "lifetimes": 900,
+            "sameNodes": 17702,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 695.9229160000004,
+        "samplesMs": [
+          692.0762919999997,
+          732.0691670000006,
+          695.9229160000004
+        ],
+        "processCpuMs": 946.178,
+        "sampledAllocationBytes": 1506036912,
+        "retainedHeapBytes": 61809656,
+        "peakRssBytes": 497778688,
+        "partExpansions": 1798,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 2694,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 900,
+            "quids": 900,
+            "sameLifetimes": 900,
+            "lifetimes": 900,
+            "sameNodes": 17702,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": false
+        }
+      }
+    }
+  },
+  "candidate": {
+    "1": {
+      "input": {
+        "bytes": 500,
+        "sha256": "fb841886122fbb76acc78897f249cf969ab806981a14a5dfcf0b334a146de920"
+      },
+      "output": {
+        "htmlBytes": 748,
+        "htmlDigest": "c71558507f2546396ea7c561ab27720a427820276b045bb140b66d8e54ff5c75",
+        "hsonBytes": 900,
+        "hsonDigest": "7b1b8a52e55516b3544f2205359b645208f3e6aad998c8ca9ace6ba1125030d0",
+        "elements": 69,
+        "primitives": 18,
+        "subOccurrences": 2,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 21.151916,
+        "samplesMs": [
+          21.469333000000006,
+          21.151916,
+          20.28937499999998
+        ],
+        "processCpuMs": 46.522,
+        "sampledAllocationBytes": 11881208,
+        "retainedHeapBytes": 19977016,
+        "peakRssBytes": 122437632,
+        "partExpansions": 9,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 21.690166000000005,
+        "samplesMs": [
+          21.983625000000018,
+          21.690166000000005,
+          21.233874999999983
+        ],
+        "processCpuMs": 46.772,
+        "sampledAllocationBytes": 25361808,
+        "retainedHeapBytes": 20851216,
+        "peakRssBytes": 125042688,
+        "partExpansions": 8,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 2,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 2,
+            "quids": 5,
+            "sameLifetimes": 2,
+            "lifetimes": 5,
+            "sameNodes": 6,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "4d62647dcb6422d8fca7cdc68e8aeabe599348aa0002e4b515a92a06b1b9c16e",
+          "afterHsonSha256": "081fc2e2544cc839e79c5f5ae19fa71030327774b7e2f640d5d6df5ee07aa1f2",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 13.346000000000004,
+        "samplesMs": [
+          13.346000000000004,
+          13.166750000000008,
+          13.436499999999995
+        ],
+        "processCpuMs": 26.937,
+        "sampledAllocationBytes": 23323768,
+        "retainedHeapBytes": 21050640,
+        "peakRssBytes": 125288448,
+        "partExpansions": 8,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 2,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 2,
+            "quids": 5,
+            "sameLifetimes": 2,
+            "lifetimes": 5,
+            "sameNodes": 6,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 0.5024170000000083,
+        "samplesMs": [
+          0.5024170000000083,
+          0.47212500000000546,
+          0.5162090000000035
+        ],
+        "processCpuMs": 2.447,
+        "sampledAllocationBytes": 393552,
+        "retainedHeapBytes": 21079360,
+        "peakRssBytes": 126320640,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 5,
+            "quids": 5,
+            "sameLifetimes": 5,
+            "lifetimes": 5,
+            "sameNodes": 68,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 2.1656250000000057,
+        "samplesMs": [
+          2.1629999999999825,
+          2.2485420000000147,
+          2.1656250000000057
+        ],
+        "processCpuMs": 10.892,
+        "sampledAllocationBytes": 984568,
+        "retainedHeapBytes": 21475416,
+        "peakRssBytes": 129318912,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 5,
+            "quids": 5,
+            "sameLifetimes": 5,
+            "lifetimes": 5,
+            "sameNodes": 68,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 7.164625000000001,
+        "samplesMs": [
+          7.13779199999999,
+          7.164625000000001,
+          8.385458000000028
+        ],
+        "processCpuMs": 42.38,
+        "sampledAllocationBytes": 9754712,
+        "retainedHeapBytes": 21568624,
+        "peakRssBytes": 140492800,
+        "partExpansions": 8,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 132,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 2,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 5,
+            "quids": 5,
+            "sameLifetimes": 5,
+            "lifetimes": 5,
+            "sameNodes": 68,
+            "nodes": 68
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 69,
+          "afterHtmlSha256": "715d39954199d7c2f7ed9722ecbc258c14e663336cf7c723dcd2c12634438540",
+          "afterHsonSha256": "2bda189c468ccd86b63f4d7e02c3a01ffce288492cf928e97489a156a1c76a89",
+          "outputChanged": false
+        }
+      }
+    },
+    "10": {
+      "input": {
+        "bytes": 6878,
+        "sha256": "84315d39c172e1827121b825f59c0eb03cce83913030005541bf204bd145bae3"
+      },
+      "output": {
+        "htmlBytes": 7866,
+        "htmlDigest": "5554cbc85ee2d87e49991cd28f149e4bf1df70d817118105c9530f202e032add",
+        "hsonBytes": 9713,
+        "hsonDigest": "ea429bafc02360e4fbbe23def644cf0d27f14695b725d6ac5e2ae4a2ea37d757",
+        "elements": 671,
+        "primitives": 190,
+        "subOccurrences": 27,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 67.31695800000003,
+        "samplesMs": [
+          67.31695800000003,
+          65.48570800000002,
+          74.97329100000002
+        ],
+        "processCpuMs": 234.808,
+        "sampledAllocationBytes": 88323008,
+        "retainedHeapBytes": 21456384,
+        "peakRssBytes": 145981440,
+        "partExpansions": 77,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 72.14387500000004,
+        "samplesMs": [
+          72.14387500000004,
+          69.98254200000002,
+          76.082291
+        ],
+        "processCpuMs": 317.099,
+        "sampledAllocationBytes": 108368800,
+        "retainedHeapBytes": 22441864,
+        "peakRssBytes": 206225408,
+        "partExpansions": 76,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 36,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 36,
+            "quids": 39,
+            "sameLifetimes": 36,
+            "lifetimes": 39,
+            "sameNodes": 608,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "4beb595fdcc1d06e6ae338565dbd9439975e904b1b8e2589cbd58acf0c35a33d",
+          "afterHsonSha256": "8a8eb89f18fef1c4ef6c4711b48580265eb39ab1f409b70e5c84ba5f9c85cc2a",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 48.02179100000001,
+        "samplesMs": [
+          45.11004200000002,
+          48.02179100000001,
+          49.53054099999997
+        ],
+        "processCpuMs": 139.492,
+        "sampledAllocationBytes": 93144464,
+        "retainedHeapBytes": 23058664,
+        "peakRssBytes": 206225408,
+        "partExpansions": 76,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 36,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 36,
+            "quids": 39,
+            "sameLifetimes": 36,
+            "lifetimes": 39,
+            "sameNodes": 608,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 0.555041000000017,
+        "samplesMs": [
+          0.5557919999999967,
+          0.5527079999999955,
+          0.555041000000017
+        ],
+        "processCpuMs": 2.318,
+        "sampledAllocationBytes": 196808,
+        "retainedHeapBytes": 23069656,
+        "peakRssBytes": 206225408,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 39,
+            "quids": 39,
+            "sameLifetimes": 39,
+            "lifetimes": 39,
+            "sameNodes": 670,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 6.800083000000029,
+        "samplesMs": [
+          6.819749999999999,
+          6.664708000000019,
+          6.800083000000029
+        ],
+        "processCpuMs": 17.368,
+        "sampledAllocationBytes": 15372320,
+        "retainedHeapBytes": 23441984,
+        "peakRssBytes": 206225408,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 39,
+            "quids": 39,
+            "sameLifetimes": 39,
+            "lifetimes": 39,
+            "sameNodes": 670,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 34.862041999999974,
+        "samplesMs": [
+          34.082749999999976,
+          34.862041999999974,
+          35.84416699999997
+        ],
+        "processCpuMs": 88.32,
+        "sampledAllocationBytes": 65845984,
+        "retainedHeapBytes": 23849256,
+        "peakRssBytes": 206225408,
+        "partExpansions": 76,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 1668,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 36,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 39,
+            "quids": 39,
+            "sameLifetimes": 39,
+            "lifetimes": 39,
+            "sameNodes": 670,
+            "nodes": 670
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 671,
+          "afterHtmlSha256": "5ecb700ceaadc0bcee7922ebd7ece2e3f68622b4ed0f6e0c727f860600b86eb6",
+          "afterHsonSha256": "6d15d3c253980ea50c530827d6c7addcb11d3833039b42f0b2117e09af69b609",
+          "outputChanged": false
+        }
+      }
+    },
+    "50": {
+      "input": {
+        "bytes": 40810,
+        "sha256": "e19bca8e27cabb608931aabe9213b59dbe8c4038515efc53f5c4e439ec033d65"
+      },
+      "output": {
+        "htmlBytes": 48177,
+        "htmlDigest": "b10cb343f7db5e41c11e1343634dafc1626e2d7da7314399b899be04f3766d4f",
+        "hsonBytes": 59347,
+        "hsonDigest": "9ae5a736800bb711fcbb56eb7902e5f06a17742778f726f24b51829f30d3ee29",
+        "elements": 3989,
+        "primitives": 1138,
+        "subOccurrences": 184,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 307.053667,
+        "samplesMs": [
+          298.764541,
+          307.053667,
+          326.71200000000005
+        ],
+        "processCpuMs": 879.49,
+        "sampledAllocationBytes": 497055880,
+        "retainedHeapBytes": 27346616,
+        "peakRssBytes": 233308160,
+        "partExpansions": 471,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 259.05950000000007,
+        "samplesMs": [
+          251.71683300000007,
+          259.05950000000007,
+          271.801209
+        ],
+        "processCpuMs": 763.411,
+        "sampledAllocationBytes": 473165360,
+        "retainedHeapBytes": 29238088,
+        "peakRssBytes": 271466496,
+        "partExpansions": 470,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 233,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 233,
+            "quids": 236,
+            "sameLifetimes": 233,
+            "lifetimes": 236,
+            "sameNodes": 3926,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "4857b906a90bde4ae249e710d6411e72b316fb83774ba0b37214d22eea4053fc",
+          "afterHsonSha256": "00c7435a9dcf47ac9c7ae988363cb580333d07c2f855ee8acba3f3ff30f5ebd6",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 220.39108299999998,
+        "samplesMs": [
+          220.39108299999998,
+          216.52887499999997,
+          235.25604099999987
+        ],
+        "processCpuMs": 448.268,
+        "sampledAllocationBytes": 462724776,
+        "retainedHeapBytes": 31585688,
+        "peakRssBytes": 282345472,
+        "partExpansions": 470,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 233,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 233,
+            "quids": 236,
+            "sameLifetimes": 233,
+            "lifetimes": 236,
+            "sameNodes": 3926,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 1.0060829999999896,
+        "samplesMs": [
+          1.0060829999999896,
+          1.0171250000000782,
+          0.9049159999999574
+        ],
+        "processCpuMs": 1.368,
+        "sampledAllocationBytes": 657792,
+        "retainedHeapBytes": 31745456,
+        "peakRssBytes": 282345472,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 236,
+            "quids": 236,
+            "sameLifetimes": 236,
+            "lifetimes": 236,
+            "sameNodes": 3988,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 29.288792000000058,
+        "samplesMs": [
+          29.245582999999897,
+          29.288792000000058,
+          29.93399999999997
+        ],
+        "processCpuMs": 39.575,
+        "sampledAllocationBytes": 84898304,
+        "retainedHeapBytes": 31616128,
+        "peakRssBytes": 282345472,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 236,
+            "quids": 236,
+            "sameLifetimes": 236,
+            "lifetimes": 236,
+            "sameNodes": 3988,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 189.0218749999999,
+        "samplesMs": [
+          185.98283300000003,
+          189.0218749999999,
+          191.75175000000013
+        ],
+        "processCpuMs": 426.374,
+        "sampledAllocationBytes": 379420144,
+        "retainedHeapBytes": 31642928,
+        "peakRssBytes": 282345472,
+        "partExpansions": 470,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 9824,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 233,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 236,
+            "quids": 236,
+            "sameLifetimes": 236,
+            "lifetimes": 236,
+            "sameNodes": 3988,
+            "nodes": 3988
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 3989,
+          "afterHtmlSha256": "e0ebd3b529609a6fbeb1ddfd28439f06ed3f319f398bf25195e642b76a4a076a",
+          "afterHsonSha256": "6ef39d2e646d92730d44b60cf6cbc1c16e65a4da75c3c4a8ee734dd1c7c2ed0d",
+          "outputChanged": false
+        }
+      }
+    },
+    "100": {
+      "input": {
+        "bytes": 77682,
+        "sha256": "77c957d6dbe3addc1b82e1e1d88c15d2639e53f0e3c8cab8db5e9ad731527196"
+      },
+      "output": {
+        "htmlBytes": 88209,
+        "htmlDigest": "ffbf539b8016b28bf64d71d37f93fcb3360d1d25894cb4359dcd8950b0b2da63",
+        "hsonBytes": 108692,
+        "hsonDigest": "ec9318effbe75effabee02d833bb949ebb7ef42ae0115e09630fb1aa20099c48",
+        "elements": 7336,
+        "primitives": 2099,
+        "subOccurrences": 323,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 501.32624999999996,
+        "samplesMs": [
+          486.685625,
+          501.32624999999996,
+          522.5528750000001
+        ],
+        "processCpuMs": 1229.372,
+        "sampledAllocationBytes": 887713920,
+        "retainedHeapBytes": 33329448,
+        "peakRssBytes": 259293184,
+        "partExpansions": 849,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 447.20287499999995,
+        "samplesMs": [
+          431.62024999999994,
+          447.20287499999995,
+          454.9239170000001
+        ],
+        "processCpuMs": 984.285,
+        "sampledAllocationBytes": 848469160,
+        "retainedHeapBytes": 35633536,
+        "peakRssBytes": 345227264,
+        "partExpansions": 848,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 422,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 422,
+            "quids": 425,
+            "sameLifetimes": 422,
+            "lifetimes": 425,
+            "sameNodes": 7273,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "dc9fca5610bb640584560bc364573b79026b63c894d2c9921e15886dc14790ff",
+          "afterHsonSha256": "60f1d05e46a08229bca4ea82b745123ff61290933ee909b64a2cb72b41d025e6",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 379.1694160000002,
+        "samplesMs": [
+          375.25633300000004,
+          379.1694160000002,
+          410.44404099999974
+        ],
+        "processCpuMs": 632.656,
+        "sampledAllocationBytes": 831289448,
+        "retainedHeapBytes": 39424736,
+        "peakRssBytes": 345227264,
+        "partExpansions": 848,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 422,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 422,
+            "quids": 425,
+            "sameLifetimes": 422,
+            "lifetimes": 425,
+            "sameNodes": 7273,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 1.380167000000256,
+        "samplesMs": [
+          1.389042000000245,
+          1.380167000000256,
+          1.11725000000024
+        ],
+        "processCpuMs": 1.659,
+        "sampledAllocationBytes": 1138752,
+        "retainedHeapBytes": 39441136,
+        "peakRssBytes": 345227264,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 425,
+            "quids": 425,
+            "sameLifetimes": 425,
+            "lifetimes": 425,
+            "sameNodes": 7335,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 54.213166999999885,
+        "samplesMs": [
+          54.213166999999885,
+          53.83029099999976,
+          62.8489169999998
+        ],
+        "processCpuMs": 68.239,
+        "sampledAllocationBytes": 150347448,
+        "retainedHeapBytes": 39436168,
+        "peakRssBytes": 345227264,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 425,
+            "quids": 425,
+            "sameLifetimes": 425,
+            "lifetimes": 425,
+            "sameNodes": 7335,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 320.98587499999985,
+        "samplesMs": [
+          320.98587499999985,
+          329.32566700000007,
+          318.1721670000002
+        ],
+        "processCpuMs": 606.218,
+        "sampledAllocationBytes": 678601632,
+        "retainedHeapBytes": 39573472,
+        "peakRssBytes": 367050752,
+        "partExpansions": 848,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 18346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 422,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 425,
+            "quids": 425,
+            "sameLifetimes": 425,
+            "lifetimes": 425,
+            "sameNodes": 7335,
+            "nodes": 7335
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 7336,
+          "afterHtmlSha256": "ec163354c5de6f2659fc71411dc4918a45d22d3885d5c6fc18d49c0b3d382ed8",
+          "afterHsonSha256": "6e78ddce5536b00b1b262d397cd26a4e838631f4ed84c524d04bfc52f8ebfa3d",
+          "outputChanged": false
+        }
+      }
+    },
+    "200": {
+      "input": {
+        "bytes": 102836,
+        "sha256": "1aee19e43d1b79dfab6e5511f8c14038ed7e0351f05b6fd0b0a97af0a2809ec1"
+      },
+      "output": {
+        "htmlBytes": 117831,
+        "htmlDigest": "ce1bd4a0b8249706c6335a034c30ff35b2d68175935042e54457d75954e13c65",
+        "hsonBytes": 145569,
+        "hsonDigest": "fcc4b1bc94c76bddcef7bcbdc19532dd6d5155b231e01fe3b6569ee5778ecbe8",
+        "elements": 10236,
+        "primitives": 2999,
+        "subOccurrences": 323,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 666.6625839999999,
+        "samplesMs": [
+          666.521333,
+          666.6625839999999,
+          708.0360000000001
+        ],
+        "processCpuMs": 1543.853,
+        "sampledAllocationBytes": 1214775960,
+        "retainedHeapBytes": 38144152,
+        "peakRssBytes": 285032448,
+        "partExpansions": 1049,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 589.6434160000001,
+        "samplesMs": [
+          575.329041,
+          589.6434160000001,
+          616.279833
+        ],
+        "processCpuMs": 1245.855,
+        "sampledAllocationBytes": 1100308192,
+        "retainedHeapBytes": 40945080,
+        "peakRssBytes": 360464384,
+        "partExpansions": 1048,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 522,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 522,
+            "quids": 525,
+            "sameLifetimes": 522,
+            "lifetimes": 525,
+            "sameNodes": 10173,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "fc0a30c3a9954989802b8d064420a6867508c3fbe6607c76480955338ecac4d2",
+          "afterHsonSha256": "d24077f280686376d73d55bd27aba8edb399febc1416ccb92581d14afd0f7c75",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 503.5824580000003,
+        "samplesMs": [
+          503.5824580000003,
+          502.22904100000005,
+          528.0495000000001
+        ],
+        "processCpuMs": 833.14,
+        "sampledAllocationBytes": 1093517920,
+        "retainedHeapBytes": 46035072,
+        "peakRssBytes": 377929728,
+        "partExpansions": 1048,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 522,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 522,
+            "quids": 525,
+            "sameLifetimes": 522,
+            "lifetimes": 525,
+            "sameNodes": 10173,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 1.5139170000002196,
+        "samplesMs": [
+          1.5139170000002196,
+          1.4534169999997175,
+          1.5293750000000728
+        ],
+        "processCpuMs": 1.565,
+        "sampledAllocationBytes": 1268072,
+        "retainedHeapBytes": 46327968,
+        "peakRssBytes": 377929728,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 525,
+            "quids": 525,
+            "sameLifetimes": 525,
+            "lifetimes": 525,
+            "sameNodes": 10235,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 80.57741699999997,
+        "samplesMs": [
+          76.01966600000014,
+          81.12012500000037,
+          80.57741699999997
+        ],
+        "processCpuMs": 99.198,
+        "sampledAllocationBytes": 203082800,
+        "retainedHeapBytes": 46059360,
+        "peakRssBytes": 377929728,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 525,
+            "quids": 525,
+            "sameLifetimes": 525,
+            "lifetimes": 525,
+            "sameNodes": 10235,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 420.24741700000004,
+        "samplesMs": [
+          420.24741700000004,
+          415.4557090000003,
+          436.9453749999998
+        ],
+        "processCpuMs": 755.647,
+        "sampledAllocationBytes": 886150680,
+        "retainedHeapBytes": 45158696,
+        "peakRssBytes": 398278656,
+        "partExpansions": 1048,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 26346,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 522,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 525,
+            "quids": 525,
+            "sameLifetimes": 525,
+            "lifetimes": 525,
+            "sameNodes": 10235,
+            "nodes": 10235
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 10236,
+          "afterHtmlSha256": "a1c223b72c44a52952967254904cf41358663668173d8161734f04bf6238cecf",
+          "afterHsonSha256": "f66a875e0aaf91eb906e524e4f100fc2c80723dd0e813fb7b41ea7f7decd5850",
+          "outputChanged": false
+        }
+      }
+    },
+    "383": {
+      "input": {
+        "bytes": 174402,
+        "sha256": "c392600bbe7de303793963cedc412806b0ff3444354b8725e7a4d63bb8da8b6c"
+      },
+      "output": {
+        "htmlBytes": 201863,
+        "htmlDigest": "e079bc88d694eaa894cb621dac29d9a6b363d97a9b505354aef40993efeebaa4",
+        "hsonBytes": 249434,
+        "hsonDigest": "06e50fc646342a2a617ac7bf7d82565cfeb0bd9a4a1c441564bbb741026024d8",
+        "elements": 17703,
+        "primitives": 5193,
+        "subOccurrences": 515,
+        "quids": 0
+      },
+      "admit": {
+        "medianMs": 1084.075375,
+        "samplesMs": [
+          1075.810792,
+          1084.075375,
+          1119.2442500000002
+        ],
+        "processCpuMs": 2161.118,
+        "sampledAllocationBytes": 2027674768,
+        "retainedHeapBytes": 50562376,
+        "peakRssBytes": 412631040,
+        "partExpansions": 1799,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": null
+      },
+      "scalar": {
+        "medianMs": 962.0723330000001,
+        "samplesMs": [
+          950.4277080000002,
+          962.0723330000001,
+          982.7094999999999
+        ],
+        "processCpuMs": 1817.357,
+        "sampledAllocationBytes": 1881880024,
+        "retainedHeapBytes": 54610632,
+        "peakRssBytes": 469221376,
+        "partExpansions": 1798,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 897,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 897,
+            "quids": 900,
+            "sameLifetimes": 897,
+            "lifetimes": 900,
+            "sameNodes": 17640,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "715beb363139765fe0382c41c92b65478bc63327ee90c808eb243f5eb034febc",
+          "afterHsonSha256": "af157e31e1659f78c3b54716cd33a83e0b017387390cde99bbf3f81ef68e0bcb",
+          "outputChanged": true
+        }
+      },
+      "nested": {
+        "medianMs": 888.7603750000003,
+        "samplesMs": [
+          874.0158330000004,
+          888.7603750000003,
+          901.7586249999995
+        ],
+        "processCpuMs": 1369.87,
+        "sampledAllocationBytes": 1867280440,
+        "retainedHeapBytes": 62837192,
+        "peakRssBytes": 484622336,
+        "partExpansions": 1798,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 897,
+        "scopedCaptures": 1,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ],
+              [
+                "application",
+                "graph",
+                "replace-content"
+              ]
+            ],
+            "replayOperations": 2
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 897,
+            "quids": 900,
+            "sameLifetimes": 897,
+            "lifetimes": 900,
+            "sameNodes": 17640,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": true
+        }
+      },
+      "unrelated": {
+        "medianMs": 1.639416999999412,
+        "samplesMs": [
+          1.6312079999997877,
+          1.639416999999412,
+          1.7209579999998823
+        ],
+        "processCpuMs": 1.869,
+        "sampledAllocationBytes": 1482792,
+        "retainedHeapBytes": 62884264,
+        "peakRssBytes": 484720640,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": true,
+            "operations": [
+              [
+                "application",
+                "set",
+                "set"
+              ]
+            ],
+            "replayOperations": 1
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 900,
+            "quids": 900,
+            "sameLifetimes": 900,
+            "lifetimes": 900,
+            "sameNodes": 17702,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 1,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": false
+        }
+      },
+      "unchanged": {
+        "medianMs": 151.57074999999986,
+        "samplesMs": [
+          139.635542,
+          155.0770419999999,
+          151.57074999999986
+        ],
+        "processCpuMs": 181.042,
+        "sampledAllocationBytes": 354642920,
+        "retainedHeapBytes": 62895840,
+        "peakRssBytes": 484720640,
+        "partExpansions": 0,
+        "maintainedReads": {},
+        "canonicalNodesProjected": 0,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 0,
+        "scopedCaptures": 0,
+        "effects": [
+          {
+            "changed": false,
+            "operations": [],
+            "replayOperations": 0
+          }
+        ],
+        "observation": {
+          "accepted": true,
+          "continuity": {
+            "sameQuids": 900,
+            "quids": 900,
+            "sameLifetimes": 900,
+            "lifetimes": 900,
+            "sameNodes": 17702,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": false
+        }
+      },
+      "rejected": {
+        "medianMs": 720.6699589999998,
+        "samplesMs": [
+          720.6699589999998,
+          712.425542,
+          721.8641670000006
+        ],
+        "processCpuMs": 1123.91,
+        "sampledAllocationBytes": 1542748528,
+        "retainedHeapBytes": 62046408,
+        "peakRssBytes": 510836736,
+        "partExpansions": 1798,
+        "maintainedReads": {
+          "[\"recipes\",null,[]]": 2
+        },
+        "canonicalNodesProjected": 46344,
+        "queryEvaluations": 0,
+        "fieldEvaluations": 0,
+        "overlayEntriesCopied": 897,
+        "scopedCaptures": 1,
+        "effects": [],
+        "observation": {
+          "accepted": false,
+          "message": "HsonSchemaError: Hson Schema validation failed.",
+          "continuity": {
+            "sameQuids": 900,
+            "quids": 900,
+            "sameLifetimes": 900,
+            "lifetimes": 900,
+            "sameNodes": 17702,
+            "nodes": 17702
+          },
+          "pageRevisionDelta": 0,
+          "sameQuids": 0,
+          "sameNodes": 0,
+          "total": 17703,
+          "afterHtmlSha256": "a47769ccc40c3b5bebf9ebe238e029cffc1709a346d3c2ebfad4a219cdf6f22e",
+          "afterHsonSha256": "77f427a5372634d37b284a1c6dc07fc38d939bec2e7cc0717d3648b8d0786dfc",
+          "outputChanged": false
+        }
+      }
+    }
+  }
+}

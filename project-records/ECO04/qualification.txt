@@ -1,0 +1,179 @@
+Exact ordinary certification
+root locked install ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js","ci","--no-audit","--no-fund","--offline"]
+editor locked install ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js","--prefix","editors/vscode-hson","ci","--no-audit","--no-fund","--offline"]
+root build ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js","run","build"]
+editor and plugin typecheck ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js","run","check:editor"]
+editor and plugin build ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js","run","build:editor"]
+adapter fixture build ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","/Users/philliphanson/.nvm/versions/node/v22.20.0/lib/node_modules/npm/bin/npm-cli.js","run","build:editor-tests"]
+construction-and-interchange ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","--unhandled-rejections=strict","tests/pilot/public.mjs"]
+downstream-types ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","--unhandled-rejections=strict","tests/pilot/types.mjs"]
+authority-and-recovery ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","--unhandled-rejections=strict","tests/pilot/state.mjs"]
+native-livehost ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","--unhandled-rejections=strict","tests/pilot/web.mjs"]
+window-and-worker ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","--unhandled-rejections=strict","scripts/run-transform-trust-ingress-browser.mjs","--ordinary"]
+stock-tsserver ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","--unhandled-rejections=strict","tests/pilot/tsserver.mjs"]
+restricted-adapter ["/Users/philliphanson/.nvm/versions/node/v22.20.0/bin/node","--unhandled-rejections=strict","editors/vscode-hson/.test-dist/local-host-extension.local-host.test.cjs","--ordinary"]
+passed /Users/philliphanson/Documents/Design/web/hson/hson-live/.git/integration-reports/d180c716e1017547a1969baff867ed67aa536248/attempt-WOWMbn/receipt.json
+
+Exact certification eligibility
+Eligible for promotion: d180c716e1017547a1969baff867ed67aa536248 (tree a11dc26650e347a7ef409ea88854b18cd1d6f54f, hson-integration-v1, attempt-WOWMbn). Ref update requires a separate guarded transaction.
+
+Extended gate
+Extended passed: build 48955 ms
+Extended passed: build:editor 6555 ms
+Extended passed: build:editor-tests 564 ms
+Extended passed: check:entrypoints 8896 ms
+Extended passed: library representation, identity, authority and compiler watch 224905 ms
+Extended passed: scripts/run-browser-realization-parser-closure.mjs 1025 ms
+Extended passed: scripts/run-livemap-occurrence-data-browser.mjs 2286 ms
+Extended passed: scripts/run-document-css-reconciliation-browser.mjs 1410 ms
+Extended passed: scripts/run-livetree-form-properties-browser.mjs 953 ms
+Extended passed: scripts/run-hosted-continuation-browser.mjs 7152 ms
+Extended passed: scripts/run-queries-deck-browser.mjs 2790 ms
+Extended passed: tests/browser-local-hosted-release.dist.test.mjs 6906 ms
+Extended passed: tests/bl06-authored-writing.dist.test.mjs 4217 ms
+Extended passed: tests/bl07-maintained-execution.dist.test.mjs 4000 ms
+Extended passed: tests/bl08-part-results.dist.test.mjs 8455 ms
+Extended passed: tests/bl-part-standing.dist.test.mjs 7200 ms
+Extended passed: tests/ordinary-part-execution.dist.test.mjs 20592 ms
+Extended passed: tests/bl-visitor-regions.dist.test.mjs 7091 ms
+Extended passed: scripts/run-native-placement-browser.mjs 24111 ms
+Extended passed: tests/echo-http-completion.acceptance.mts 933 ms
+Extended passed: tests/echo-http2.acceptance.mts 835 ms
+Extended passed: tests/schema-editor-tsserver.acceptance.mjs 39171 ms
+Extended passed: editor Node source 15520 ms
+Extended passed: editor local host 57423 ms
+Extended verification passed
+
+Focused source
+ok 1 - each disjoint owner narrows one covered use, retains its scopes and rejects independent writes
+ok 2 - selection and absence preserve the surrounding pane and retire the omitted subject
+ok 3 - a changed Event capture renews its registration while the subject continues
+ok 4 - a hosted edit narrows the canonical change without projecting private input or activity
+ok 5 - an invisible change to an optional root refreshes proof without replacing the region
+ok 6 - a scalar ordinal stays in place across an independent visible edit
+ok 7 - a single ordered proposal covers nested uses per owner and is reusable after restore
+ok 8 - stale preparation and a rejected later write publish nothing, reentry sees complete turns
+ok 9 - changed capture and two display edits retain the enclosing occurrence
+ok 10 - dense changes preserve qualified surroundings beyond eight edits
+ok 11 - a rejected final scoped effect leaves the receiving predecessor available for valid replay
+ok 12 - dense compound text keeps both structural regions and recovers from a rejected last effect
+ok 13 - Projected bootstrap and current replacement recover the expected state
+ok 14 - Projected hosted cut preserves session and topology boundaries
+ok 15 - Continuous and interrupted projections distinguish authority progress, composed state and occurrence lifetime
+ok 16 - Projected hosted cut agrees in Node and Worker without private graph leakage
+ok 17 - Hosted runtime fallback reconciles large retained roots within snapshot bounds
+ok 18 - Live socket wire preserves projected state and authority
+# tests 18
+# pass 18
+# fail 0
+
+Focused Chrome and reference outcomes
+ok 1 - reviewed Event argument decoding retains exact positional and named Data
+ok 2 - Complete Parts lower inline Events into separate one-shot hosted destinations
+ok 3 - exact scalar accounting shadows UTF-8, escapes and numeric semantics for flat and scoped writes
+ok 4 - budget enforcement and rollback match full encoding at an exact byte boundary
+ok 5 - fresh cuts, uncharged versions and structural changes use complete accounting
+ok 6 - identical replacement bytes do not carry occurrence lifetime or predecessor authority
+ok 7 - same-slot edits preserve codec depth and occurrence-count boundaries
+# ECO04 native differential {"fault":"none","resources":1,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":39,"passes":3,"reused":1}
+# ECO04 native differential {"fault":"displacement","error":"native peer displaced at 0.0.c.0.1.c.0.0.c.0.3.c.0.0","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":12,"passes":1,"reused":0}
+# ECO04 native differential {"fault":"attribute","error":"native attributes at 0.0.c.0.1.c.0.0.c.0.3","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":12,"passes":1,"reused":0}
+# ECO04 native differential {"fault":"cssom","error":"inactive managed CSS","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[true,1],"visits":4,"passes":1,"reused":0}
+# ECO04 native differential {"fault":"resource-cssom","error":"managed CSSOM changed","resources":1,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,2],"visits":30,"passes":3,"reused":0}
+# ECO04 native differential {"fault":"intermediate","error":"native hook changed data predecessor","resources":0,"first":"before","second":"external","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":26,"passes":2,"reused":0}
+# ECO04 native differential {"fault":"last-write","error":"last write interrupted","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":26,"passes":2,"reused":0}
+# ECO04 native differential {"fault":"resource-throw","error":"resource interrupted","resources":1,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":39,"passes":3,"reused":0}
+ok 8 - closed native reuse observes interference and compensates failed writes
+ok 9 - an unsigned hosted executable Query keeps the documented string and successive result contract
+ok 10 - ordinary hosted HTML and SVG maintain occurrence-local attributes and text
+ok 11 - unchanged maintained attributes leave native text and once-registration continuity intact
+ok 12 - ordinary scalar destinations share the Document budget and reject oversized results atomically
+ok 13 - text-only authority updates retain local scalar sources and pending occurrence work
+ok 14 - GFX02 pointer-driven CSS inherits, rolls back and retires without replacing continuing native elements
+ok 15 - GFX02 remediation preserves native URL siblings and structured var() fallback
+ok 16 - GFX02 R5 static direct values have the same native effect across style forms
+ok 17 - GFX02 R5 and R6 maintained CSS retains native value and authored presence
+ok 18 - GFX02 R9 hosted withdrawal follows the authored style through qualified sibling edits
+ok 19 - review desk keeps a fixed slot and follows a disclosed item using the same hosted Action
+ok 20 - reviewed registration evidence provisions managed iterators before closed delivery
+# tests 20
+# pass 20
+# fail 0
+
+Complete-path Chrome reference
+# ECO04 native differential {"fault":"none","resources":1,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":52,"passes":0,"reused":0}
+# ECO04 native differential {"fault":"displacement","error":"native peer displaced at 0.0.c.0.1.c.0.0.c.0.3.c.0.0","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":12,"passes":0,"reused":0}
+# ECO04 native differential {"fault":"attribute","error":"native attributes at 0.0.c.0.1.c.0.0.c.0.3","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":12,"passes":0,"reused":0}
+# ECO04 native differential {"fault":"cssom","error":"inactive managed CSS","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[true,1],"visits":4,"passes":0,"reused":0}
+# ECO04 native differential {"fault":"resource-cssom","error":"managed CSSOM changed","resources":1,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,2],"visits":43,"passes":0,"reused":0}
+# ECO04 native differential {"fault":"intermediate","error":"native hook changed data predecessor","resources":0,"first":"before","second":"external","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":26,"passes":0,"reused":0}
+# ECO04 native differential {"fault":"last-write","error":"last write interrupted","resources":0,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":26,"passes":0,"reused":0}
+# ECO04 native differential {"fault":"resource-throw","error":"resource interrupted","resources":1,"first":"before","second":"previous","continued":true,"dirty":["dirty value",2,5,true],"css":[false,1],"visits":39,"passes":0,"reused":0}
+# tests 1
+# pass 1
+# fail 0
+
+CR01 native failure acceptance boundary
+{"witness":"direct receiving counter checkpoint","pid":73220,"version":"Chrome/159.0.8154.113","initial":{"nodes":18,"native":10,"exact":10,"identity":1,"libraries":["page"],"handleCurrent":true},"successor":{"nodes":18,"native":10,"exact":10,"identity":1,"libraries":["page"],"handleCurrent":true},"failure":{"status":"failed","realized":1,"receiver":2,"text":"1"},"path":[{"type":"property","key":"echo","name":"Object"},{"type":"property","key":"connect","name":"connect"},{"type":"internal","key":"context","name":"system / Context / scope @71287"},{"type":"context","key":"releaseHandoff","name":"releaseInitialHandoff"},{"type":"internal","key":"context","name":"system / Context / scope @71741"},{"type":"internal","key":"previous","name":"system / Context / scope @61439"},{"type":"context","key":"states","name":"Array"},{"type":"element","key":0,"name":"Object"},{"type":"property","key":"root","name":"Object"}]}
+
+Exact npm pilot
+{"scope":"m07-npm-v1","status":"passed","sha256":"cdb7e48ba05b0ceb04c5218261d19f16bdc884818272897ce105254d6904a3ad","bytes":4857424,"moduleSha256":"d4b9d7ecfd45c3d759e6350d36c6d1aee6d24d1eef9790511edfc1ee7023557a","ordinaryModuleSha256":"e8ebbb68120b0494ac33c433c7a63799fdd293a2cb92e54c1b120bd405c8be03","files":3502,"browser":{"pid":70011,"version":"Chrome/159.0.8154.113","profile":"ordinary","servedSha256":"e8ebbb68120b0494ac33c433c7a63799fdd293a2cb92e54c1b120bd405c8be03","negativeControls":["wrong profile","altered bytes","wrong URL digest"]},"consumerRemoved":true}
+
+Archive-installed closed receiver digest
+Installed archive resolved public Transform and exact closed receiver bytes
+
+Exact VSIX inspection
+{"scope":"m07-vsix-archive-v1","sha256":"a82a4ef5fb4d196dc8b7ef68e7d60edf259b0087f7cb78fac6d45f1c13af6fd5","version":"0.1.6","mode":"--inspect","assets":124,"standardLibraries":100,"profiles":[],"status":"passed"}
+
+Standard packed baseline
+PASS tests/hosted-bootstrap.packed.test.mts (2 native results)
+PASS tests/hson-schema-compiler-project.packed.test.mts (28 native results)
+PASS tests/hson-schema-public-declarations.packed.test.mjs (10 native results)
+PASS tests/livehost-action-declarations.packed.test.mts (1 native results)
+PASS tests/public-entrypoint-surface.packed.test.mts (17 native results)
+PASS tests/vscode-schema-tooling.packed.test.mts (1 native results)
+
+Open broader packed results baseline
+FAILED tests/hson-schema-packaged-types.packed-full.test.mts {
+FAILED tests/livehost-ordinary-delivery.packed-full.test.mjs {
+
+Strict Locus baseline
+{"livemapNamespaceBundles":{"empty":{"raw":938817,"gzip":284319},"data":{"raw":938841,"gzip":284331},"echo":{"raw":292387,"gzip":86590},"locus":{"raw":1168200,"gzip":353501}}}
+PASS tests/production-dependency-boundary.editor-dist.test.mts (13 native results)
+
+Resource ceilings baseline
+# SSR bootstrap near-limit memory acceptance passed: {"encodedBytes":62915858,"baselineRssMiB":213.15625,"maxRssMiB":649.0625,"finalHeapMiB":339.3252868652344}
+# SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":169.328125,"maxRssMiB":188.71875,"finalHeapMiB":34.53076171875},"moderate":{"encodedBytes":6290754,"baselineRssMiB":173.25,"maxRssMiB":233.84375,"finalHeapMiB":61.553871154785156},"constrained":{"encodedBytes":12582410,"baselineRssMiB":175.46875,"maxRssMiB":309.4375,"finalHeapMiB":98.89192199707031},"large":{"encodedBytes":27262974,"baselineRssMiB":188.25,"maxRssMiB":436.875,"finalHeapMiB":183.51727294921875}}
+# pass 2
+# fail 0
+
+Standard packed candidate
+PASS tests/hosted-bootstrap.packed.test.mts (2 native results)
+PASS tests/hson-schema-compiler-project.packed.test.mts (28 native results)
+PASS tests/hson-schema-public-declarations.packed.test.mjs (10 native results)
+PASS tests/livehost-action-declarations.packed.test.mts (1 native results)
+PASS tests/public-entrypoint-surface.packed.test.mts (17 native results)
+PASS tests/vscode-schema-tooling.packed.test.mts (1 native results)
+
+Open broader packed results candidate
+FAILED tests/hson-schema-packaged-types.packed-full.test.mts {
+FAILED tests/livehost-ordinary-delivery.packed-full.test.mjs {
+
+Strict Locus candidate
+{"livemapNamespaceBundles":{"empty":{"raw":938817,"gzip":284319},"data":{"raw":938841,"gzip":284331},"echo":{"raw":292387,"gzip":86590},"locus":{"raw":1168200,"gzip":353501}}}
+PASS tests/production-dependency-boundary.editor-dist.test.mts (13 native results)
+
+Resource ceilings candidate
+# SSR bootstrap near-limit memory acceptance passed: {"encodedBytes":62915858,"baselineRssMiB":219.953125,"maxRssMiB":654,"finalHeapMiB":339.76050567626953}
+# SSR bootstrap codec memory acceptance passed: {"small":{"encodedBytes":1571962,"baselineRssMiB":169.859375,"maxRssMiB":187.671875,"finalHeapMiB":34.524169921875},"moderate":{"encodedBytes":6290754,"baselineRssMiB":170.421875,"maxRssMiB":231.109375,"finalHeapMiB":61.544898986816406},"constrained":{"encodedBytes":12582410,"baselineRssMiB":177.078125,"maxRssMiB":295.09375,"finalHeapMiB":98.8136215209961},"large":{"encodedBytes":27262974,"baselineRssMiB":189.28125,"maxRssMiB":434.875,"finalHeapMiB":183.52383422851562}}
+# pass 2
+# fail 0
+
+Cumulative qualification ledger
+# pass 7
+# fail 0
+    "deferred": 0,
+    "deferred": 7,
+    "closed": 92,
+    "open": 13,
+    "deferred": 7
