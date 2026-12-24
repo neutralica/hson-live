@@ -71,3 +71,20 @@ If `README.md` already has working-tree changes, treat them as user-owned and do
 - `npm run check:extended` runs broader unattended checks in the current checkout. Use the tracked pre-push hook for owner-authorized updates to a remote `main`. It must verify the exact outgoing commit's ordinary receipt and run extended checks from that commit in a disposable checkout.
 - Read [hook activation and qualification policy](docs/tooling-validation.txt) before a push. Preserve the gate and its positive completion checks. Remote pushes require owner authorization.
 - Keep graphical VS Code checks, qualification of exact npm and VSIX archives, compatibility sampling, and controlled performance and resource measurements on their separate relevant-change, periodic and publication schedules.
+
+
+## Repository hygiene and assignment records
+
+Agents are responsible for the disposition of all files they create during an assignment, including reports, investigation records, test evidence and temporary artifacts.
+
+- Record the initial tracked and untracked repository state.
+- Preserve pre-existing files and concurrent work.
+- Retain worthwhile assignment records in an appropriate tracked location or designated private archive.
+- Remove disposable artifacts once they have served their purpose.
+- Do not leave completed assignment records accumulating as untracked files under `project-records/`.
+- Where certification requires an exact production commit, retain subsequent records in a separate records-only commit or verified archive. Do not invalidate certification merely to incorporate documentation.
+- Before returning a completed assignment, inspect the final repository state and account for every file introduced by that assignment.
+
+Do not indiscriminately stage, delete, ignore or archive files belonging to other assignments.
+
+An assignment is not operationally complete until its own files have been appropriately retained or removed, and any intentionally outstanding files have been explicitly accounted for.
