@@ -212,6 +212,7 @@ function gitFixture(context) {
   }
   const file = resolve(repository, "evidence.txt");
   writeFileSync(resolve(repository, ".gitattributes"), "evidence.txt export-ignore text eol=crlf\n");
+  writeFileSync(resolve(repository, "scripts/check-extended.mjs"), "export function checkExtended() { return true; }\n");
   writeFileSync(file, "committed\n");
   author("add", "--", ".");
   author("commit", "--quiet", "-m", "initial fixture");
@@ -321,4 +322,63 @@ test("promotion uses only the latest complete exact result under the attempt loc
   author("commit", "--quiet", "-m", "move target");
   author("branch", "-f", "promotion", author("rev-parse", "HEAD"));
   assert.equal(await eligible(), false);
+});
+
+test("promotion inherits only a valid ancestor receipt across documentation and records", async context => {
+  const { repository, author } = gitFixture(context);
+  const reports = resolve(repository, ".git/integration-reports");
+  mkdirSync(resolve(repository, "docs"), { recursive: true });
+  mkdirSync(resolve(repository, "project-records"), { recursive: true });
+  const npmExecutable = "/fixture/npm";
+  const certifyAncestor = commit => {
+    const directory = resolve(reports, commit), run = "attempt-ancestor";
+    mkdirSync(resolve(directory, run), { recursive: true });
+    writeFileSync(resolve(directory, "latest"), run + "\n");
+    writeFileSync(resolve(directory, run, "receipt.json"), JSON.stringify({
+      scope: "hson-integration-v1", run, status: "passed", commit,
+      tree: author("rev-parse", commit + "^{tree}"), checked: true, checkoutRemoved: true,
+      endedAt: "2026-12-09T01:00:00Z", offline: false, tools: { npmExecutable },
+      groups: integrationPlan(npmExecutable).map(([name, tasks]) => ({ name, results: tasks.map(([name, command, requirement]) => ({
+        name, command, status: "passed", cleaned: true, exit: 0, signal: null,
+        ...(requirement && { completion: { witness: name, pid: 100 } }),
+      })) })),
+    }));
+  };
+  const eligible = reviewed => promotionEligibility(reviewed, reviewed, { cwd: repository });
+  const base = author("rev-parse", "HEAD");
+  certifyAncestor(base);
+  writeFileSync(resolve(repository, "docs/notes.md"), "first docs successor\n");
+  author("add", "--", "docs/notes.md"); author("commit", "--quiet", "-m", "docs one");
+  const first = author("rev-parse", "HEAD");
+  writeFileSync(resolve(repository, "project-records/record.md"), "records successor\n");
+  author("add", "--", "project-records/record.md"); author("commit", "--quiet", "-m", "records one");
+  const second = author("rev-parse", "HEAD");
+  writeFileSync(resolve(repository, "docs/notes.md"), "second docs successor\n");
+  author("add", "--", "docs/notes.md"); author("commit", "--quiet", "-m", "docs two");
+  const third = author("rev-parse", "HEAD");
+  assert.equal(await eligible(first), true);
+  assert.equal(await eligible(second), true);
+  assert.equal(await eligible(third), true);
+
+  writeFileSync(resolve(repository, "evidence.txt"), "qualification input changed\n");
+  author("add", "--", "evidence.txt"); author("commit", "--quiet", "-m", "change qualification input");
+  const changed = author("rev-parse", "HEAD");
+  assert.equal(await eligible(changed), false);
+
+  writeFileSync(resolve(repository, "package.json"), "{}\n");
+  author("add", "--", "package.json"); author("commit", "--quiet", "-m", "change qualification configuration");
+  assert.equal(await eligible(author("rev-parse", "HEAD")), false);
+
+  author("checkout", "--quiet", "-b", "changed-machinery", base);
+  writeFileSync(resolve(repository, "scripts/check-extended.mjs"), "export function checkExtended() { return false; }\n");
+  author("add", "--", "scripts/check-extended.mjs"); author("commit", "--quiet", "-m", "change qualification machinery");
+  assert.equal(await eligible(author("rev-parse", "HEAD")), false);
+
+  author("checkout", "--quiet", "-b", "invalid-evidence", base);
+  mkdirSync(resolve(repository, "docs"), { recursive: true });
+  writeFileSync(resolve(repository, "docs/invalid.md"), "invalid receipt successor\n");
+  author("add", "--", "docs/invalid.md"); author("commit", "--quiet", "-m", "invalid evidence successor");
+  const invalidEvidence = author("rev-parse", "HEAD");
+  writeFileSync(resolve(reports, base, "attempt-ancestor", "receipt.json"), "{}");
+  assert.equal(await eligible(invalidEvidence), false);
 });

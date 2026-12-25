@@ -82,6 +82,11 @@ test("the pre-push hook checks the exact outgoing main commit and blocks failed 
   }
 
   const passing = commit("outgoing", runner);
+  mkdirSync(join(cwd, "docs"), { recursive: true });
+  write("docs/release.md", "documentation successor\n");
+  git("add", "--", "docs/release.md");
+  git("commit", "--quiet", "-m", "documentation successor");
+  const documentationSuccessor = git("rev-parse", "HEAD");
   const failing = commit("failure", runner);
   const incomplete = commit("incomplete", runner);
   const wrongPolicy = commit("wrong extended policy", "export function checkExtended() { return true; }");
@@ -105,10 +110,13 @@ test("the pre-push hook checks the exact outgoing main commit and blocks failed 
   const [allowed, output] = invoke(passing);
   assert.equal(allowed, 0, output);
   assert.ok(output.includes("Outgoing main verified " + passing));
+  const [inherited, inheritedOutput] = invoke(documentationSuccessor);
+  assert.equal(inherited, 0, inheritedOutput);
+  assert.ok(inheritedOutput.includes("Outgoing main verified " + documentationSuccessor));
   assert.equal(git("rev-parse", "HEAD"), current);
   for (const [sha, reason] of [[failing, /extended fixture failed/], [incomplete, /did not complete/],
     [wrongPolicy, /differs from the installed hook policy/], [wrongVerifier, /supervisor mismatch/],
-    [uncertified, /missing receipt/], [zeros, /non-deletion/]]) {
+    [uncertified, /qualification inputs changed/], [zeros, /non-deletion/]]) {
     const [status, output] = invoke(sha);
     assert.equal(status, 1, output);
     assert.match(output, reason);

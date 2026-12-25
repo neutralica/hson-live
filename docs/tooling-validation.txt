@@ -67,6 +67,25 @@ and tree while the attempt lock is still held. Compare the destination ref
 with the expected prior object in the same Git transaction. An earlier
 eligibility result provides no authority for a later unguarded update.
 
+Qualification-equivalent successors
+
+When an exact receipt directory does not exist, promotion verification may
+use the nearest ancestor commit with a complete valid receipt. It validates
+that receipt using the same receipt, completion, cleanup and scope rules as
+exact verification, while holding the ancestor's verification lock. Git
+ancestry must establish provenance from that certified commit to the reviewed
+candidate.
+
+The committed trees must match for every tracked path except docs/** and
+project-records/**. This treats source, tests, lockfiles, dependencies,
+configuration, build and verification tooling, and qualification machinery
+as qualification inputs. Any difference in those paths requires fresh exact
+certification. The current verifier must also match the reviewed candidate's
+supervisor files. An invalid or incomplete nearest ancestor receipt is refused;
+the verifier does not skip it in favor of older evidence. No receipt is copied
+or rewritten. The result reports both the reviewed commit and its certified
+ancestor provenance. Exact receipts retain precedence and exact-tree checks.
+
 Interrupted build and verification locks
 
 Checkout-local builds and packaging share .hson-build/active. Exact

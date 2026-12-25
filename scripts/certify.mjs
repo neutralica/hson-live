@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
@@ -106,7 +106,35 @@ export async function withPromotionEligibility(target, reviewed, action, { cwd =
   try {
     lstatSync(directory);
   } catch (error) {
-    if (error.code === "ENOENT") throw new VerificationError("missing receipt", `No attempt directory at ${directory}`);
+    if (error.code === "ENOENT") {
+      const reports = resolve(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"), "integration-reports");
+      let certified;
+      try {
+        const receiptCommits = new Set(readdirSync(reports, { withFileTypes: true })
+          .filter(entry => entry.isDirectory() && shaPattern.test(entry.name)).map(entry => entry.name));
+        certified = git(cwd, "rev-list", candidate.commit).split("\n").slice(1).find(commit => receiptCommits.has(commit));
+      } catch (readError) {
+        if (readError.code !== "ENOENT") throw readError;
+      }
+      if (!certified) throw new VerificationError("missing receipt", `No exact receipt or certified ancestor for ${candidate.commit}`);
+      const ancestor = identity(cwd, certified);
+      const ancestorDirectory = reportsAt(cwd, certified);
+      return withAttemptLock(ancestorDirectory, "promotion verification", () => {
+        verifySupervisor(cwd, candidate.commit);
+        const receipt = requireReceipt(ancestorDirectory, ancestor);
+        const changed = git(cwd, "diff", "--name-only", ancestor.commit, candidate.commit, "--",
+          ".", ":(exclude)docs/**", ":(exclude)project-records/**");
+        if (changed) {
+          throw new VerificationError("qualification inputs changed",
+            `Certified ancestor ${ancestor.commit} differs in qualification inputs: ${changed.split("\n")[0]}`);
+        }
+        if (!isDeepStrictEqual(identity(cwd, target, { recheck: true }), candidate)) {
+          throw new VerificationError("candidate identity changed", `Target ${target} changed during promotion verification. Resolve and review it again.`);
+        }
+        return action(Object.freeze({ ...receipt, commit: candidate.commit, tree: candidate.tree,
+          inheritedFrom: Object.freeze({ commit: ancestor.commit, tree: ancestor.tree }) }));
+      });
+    }
     throw error;
   }
   return withAttemptLock(directory, "promotion verification", () => {
@@ -270,8 +298,9 @@ async function cli() {
     return checkWorkingTree(process.cwd());
   }
   if (values["verify-promotion"] && !values["working-tree"] && offline === undefined && positionals.length === 2) {
-    const { commit, tree, run, scope } = await requirePromotionEligibility(target, reviewed);
-    console.log(`Eligible for promotion: ${commit} (tree ${tree}, ${scope}, ${run}). Ref update requires a separate guarded transaction.`);
+    const { commit, tree, run, scope, inheritedFrom } = await requirePromotionEligibility(target, reviewed);
+    const provenance = inheritedFrom ? `; qualification inherited from ${inheritedFrom.commit} (tree ${inheritedFrom.tree})` : "";
+    console.log(`Eligible for promotion: ${commit} (tree ${tree}, ${scope}, ${run}${provenance}). Ref update requires a separate guarded transaction.`);
     return 0;
   }
   if (!values["working-tree"] && !values["verify-promotion"] && positionals.length === 1 && offline !== "") {

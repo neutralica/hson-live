@@ -1,69 +1,127 @@
 
-Hson 4.0 — Release notes
-Hson 4.0 brings Schema, Parts, Events and Queries together as HsonDeclarative. The same notation you use to write Data and Documents can now describe how they relate to one another, how they respond to interaction and what must remain true as they change.
+# Hson 4.0 — Release notes
 
-Server-side rendering and progressive enhancement now follow directly from the Document an application serves. A LiveHost route can deliver styled HTML with native links and forms, then continue the same Document in the browser. The application can keep its source Data and computations on the server.
+### Hson 4.0 demonstrates its potential as a full-stack platform
 
-Both developments build on a substantial redesign of LiveMap. A single map can hold many named Libraries and accept changes across them in one transaction. With Locus and Echo, different recipients can follow different authorized portions of that graph, even in applications that never render a page.
+With the latest version, Hson finally begins to deliver on the promise identified at the project's outset: a full-stack end-to-end hosted application deployment environment. Refinements to the LiveHost API enable the first glimpses of a fully server-rendered application architecture that enables distributed application state shared across clients. "Progressive enhancement as default" and a quest for the thinnest browser client possible have led to significant changes in both the browser and server architectures, with more opportunities identified for future releases.
 
-HsonDeclarative
-Consider a photo gallery. A Schema describes the collection. A Query selects the current photo. Parts compose the image, caption and credits. An Event connects each thumbnail to an Action that changes the selection.
+LiveMap in particular has undergone significant change. From its starting point as the maintainer of a single Hson graph, LiveMap now accepts any number of graphs in either HTML or JSON in 'libraries', alongside their Schema or CSS, with configurable access levels. LiveMap libraries may be a JSON graph of application state data, a full HTML document for rendering, a component collection, or a set of event listener definitions.
 
-Selecting a photo takes one write to the index. Hson updates the selected record and its presentation together. If an index satisfies its numeric Schema but points past the end of the collection, the required Query fails. The index, selected photo and page all retain their previous values.
+LiveMap's core responsibility has been refocused as the Hson graph authority. Prior auxiliary responsibilities like interaction (Action) management have been moved to LiveHost, the application layer. 'Locus' and 'Echo' have been de-emphasized as distinct architectural systems and their operations streamlined for automatic deployment of Hson's internal systems without requiring participation and configuration by the author.
 
-Schema 2.0
-Data Schemas now have a single root expression, including for primitive roots. Object declarations support ordered members and typed wildcards. Unions can contain several ordered alternatives. Collections can enforce uniqueness across selected keys.
-Schema identity follows the ordered definition. Equivalent definitions can differ in source formatting without changing the contract.
-Admission fixes the governing Schema for the lifetime of a Data or Document Library, including through compatible restoration. Omitting a Schema selects the general contract for that family.
-A Schema can certify a native Data value directly. Applications can use the same Data contracts for stored information and for arguments supplied to Actions.
-Parts, composition & portable addresses
-Define reusable Parts in named collections and mark each definition's single root with the valueless hson:part flag. A connector such as <hson-part at=ui/header/> composes the Part in its receiving Document. Hson checks definitions at admission, including those an application has yet to invoke.
-A Part's .write(args?) method takes ordinary JavaScript argument names and produces a deferred invocation. The receiving Part declares how to interpret scalars, structured Data, authored Documents and nested invocations.
+LiveHost remains a work in progress. Sweeping changes are planned for the LiveHost API, and the experience of authoring a hosted application in Hson will dramatically change in future releases. 
+
+### Hson 4.0 introduces HsonLive: Schema, Parts, Events and Queries
+
+Alongside the notation used to express JSON (HsonData) and HTML (HsonDocument), a third HSON syntax now expresses the relationships between them.
+
+HsonLive could be loosely understood as 'JSON with metadata'. This declarative Hson notation shares structural rules with HsonData/JSON objects, but carries attributes like HsonDocument/HTML. HsonLive was not designed to represent either JSON or HTML faithfully and cannot be cleanly serialized in either format.
+
+Among other things, HsonLive is used to establish reactive relationships between Hson graphs at runtime. Initially developed for Hson's templating system, it has evolved to solve many of the challenges of a full-stack system in a concise, declarative, portable notation.
+
+#### Parts 
+```
+<hson:part:div @:column part:optional
+  data:blocks=%blocks
+  <hson-part
+    for:each=^blocks
+    lib:at=^each.kind
+    :block:data=^each
+/>/>
+```
+Hson's templating system enables flexible and composable application construction from immutable markup components. Part-specific attributes and "flags" (boolean attributes) enable recursive template composition, insertion of HsonData as document text, and argument passing. Hson's language extension provides intelligent autocomplete, type ands schema validation, and robust error-checking within a Hson tagged template string.
+
+
+#### Schema 2.0
+```hson
+<hson:schema:data <
+    def:Label <'label' <string>>
+    def:Settings <'kind' <oneof «"slider", "knob"»> 'value' <number>>
+    def:Control <join «^Label, ^Settings»>
+    def:Slider <ref ^Control 'kind' "slider" 'value' <number min=-20 max=20>>
+    def:Knob <ref ^Control 'kind' "knob" 'value' <number min=0 max=100>>
+
+    root <array ^Slider>
+>>
+```
+
+HsonSchema have evolved from a crude imperative system to a concise and legible declarative Hson syntax with reusable definitions, constraint and refinement, and support for composition and interpolation. Data and Document libraries now accept governing schema at admission. In addition to runtime validation, the Hson language extension uses a library's associated schema to check authored Hson as well, creating a chain of validation that enforces correctness across the system from the first '<'. Automatic TypeScript type generation is still a core feature of HsonSchema, allowing data structures to be defined once and avoiding duplication between types and schema.
+
+#### Events
+```hson
+<hson:event on:key:down throttle=250
+  str:keypress=^key.key
+  str:keycode=^key.code
+  bool:isShift=^key.shiftKey
+  bool:isRepeat=^key.repeat
+  
+  {local:LOG_KEYSTROKES(
+    ^keypress
+    ^keycode
+    ^isShift
+    ^isRepeat
+)}>
+```
+Declarative Events represent event listener selectors and options, destination Action handlers, and Native Event properties as structured Hson. Segmented selector flags such as `on:animation:end` or `on:pointer:down` capture and read native event properties including pointer, keyboard, focus, input, forms, animation, transitions, and others. Custom events are selected using  on="custom-name". HsonEvents cover Element, Document, Window, Visual Viewport, FontFaceSet, and other listener placement contexts. Native listener options including once, capture, passive, and preventDefault, allow full control over listener behavior and lifecycle.
+Common developer affordances such as debounce, throttle, and conditional handling have been implemented natively within HsonEvents' syntax, reducing common sources of application boilerplate.
+Events can be associated directly with a single Part or Document library at admission, or held in a general Events library and applied to multiple targets.
+
+#### Queries
+```hson
+<hson:query
+    data:photos=?{catalog «photos»}
+    num:current=?{selection «index»}
+    <pick 
+      for::ix=^{photos} 
+      where={ix IS current}
+    >
+>
+```
+Queries maintain live references to HsonData or HsonDocument library values, as well as to other Queries. They can be used to expose session-specific application state from private data libraries, to select members of a collection according to specified criteria, or to derive new information from existing information according to application rules. 
+
+Typed outgoing arguments use :name:type.
+
 Use %{...} for incoming arguments and ^{...} for lexical references. Typed locals can unpack structured information and pass selections to nested Parts. An ordinary value supplies a snapshot. A maintained argument carries its live relationship through the same bindings.
 part:optional tests presence. Values such as zero, false and the empty string remain present. Iteration and dynamic Part selection allow a single definition to compose collections whose members call for different layouts.
 QUADs (Quantum Unique Addresses) give authors portable names for subjects within a Document. Declare a name with @:name, follow nested scopes with chained .q() calls and use .at() for relative navigation. Each occurrence of a repeated Part has its own namespace.
 A handle follows its subject through supported moves and expires when that subject retires. A later occurrence with the same name has a fresh identity. Runtime QUIDs belong to the local graph. Use authored addresses to locate subjects again after portable reconstruction.
-Queries & maintained Data
-A maintained reference can read ordinary Data directly. For example, ?{selection «index»} keeps a displayed index up to date. A named Query gives a selection or derivation an address of its own.
 
-Suppose the gallery stores its photos in a catalog Library and its current index in a selection Library. Both can supply one Query.
+Parts, Events, Schema, and Queries can each be held in separate libraries for general use throughout an application, or composed inline into self-contained structures that offer a first glimpse of Hson's evolving component system.
+```hson
 
-const currentPhoto = Hson.query`
-  <hson:query
-    data:photos=?{catalog «photos»}
-    num:current=?{selection «index»}
-    <pick for::ix=^{photos} where={ix IS current}>
-  >
-`
-
-map.admit({ gallery: { queries: { currentPhoto } } })
-pick returns the first matching array member in order. Here IS compares the candidate index with the current position using exact scalar equality. The result is the complete photo record. A Part can receive it directly.
-
-<hson-part
-  at=ui/photo
-  :photo:data=?{gallery/currentPhoto}
+<hson:part:section
+  style="padding: 2rem; border: 1px solid gray"
+  event:track={<hson:event on:pointer:move
+      document 
+      throttle=16
+      :x:num=^pointer.clientX
+      :y:num=^pointer.clientY
+>}
+  event:mark={
+    <hson:event on:click :x:num=^click.clientX
+      :y:num=^click.clientY
+>}
+  num:distance=?{local:DISTANCE(
+      ?{track «x»}
+      ?{track «y»}
+    ) OR 0}
+  num:roundedX=?{local:ROUND(?{track «x»}) OR 0} 
+  num:roundedY=?{local:ROUND(?{track «y»}) OR 0}
+  <div "X: ^{roundedX}"/>
+  <div "Y: ^{roundedY}"/>
+  <div "Distance: {distance}"/>
+  <div "last click: ?{mark «x» OR 0}, ?{mark «y» OR 0}"/>
 />
-The Part receives data:photo=%{photo} and can read ^{photo.caption} as usual. The same Part works with a fixed photo or a maintained selection. Nested Parts inherit the relationship through their existing arguments.
+```
 
-A slash qualifies a member of a named collection. A guillemet path selects within its result, as in ?{gallery/currentPhoto «caption»}. One Query can depend on another.
-Each Query owns one read-only result. Use map.queries.names() and map.queries.read(name, path?), or their Locus equivalents. A read returns a detached, immutable HsonDataValue snapshot, or undefined for an absent result or path. Existing snapshots retain their values as the Query changes.
-Authored Data objects can use whole-value references to maintain fields from other Data or Query results on the same map. Hson resolves forward references within an admission batch, orders transitive dependencies and protects maintained fields against independent writes.
-A named Document Event in a trusted local LiveMap can supply information directly to Data. For example, ?{page/move «x»} can supply a pointer coordinate without an intervening Action. The field can remain absent until the first accepted occurrence. A sampled zero remains zero.
-Required derivations run as part of the originating transaction. Dependency cycles, missing required selections and invalid results reject the proposed change. An optional region retains the dependencies that determine when it should appear again.
-Events & Actions
-Hson now represents an interaction's subject, listener options, destination and arguments as structured information. A Document can carry this description through composition, storage and authorized delivery before a browser has installed a single listener. Executable handlers remain with the application or local environment that supplies them.
-
-Define Events in a Part's events collection and attach them with event:name. A Document Library can own Events directly, so a listener can survive compatible replacement of its root element. Writable elements also support .listen.event(source).
-Native selectors cover Element, Document and Window events, including pointer, keyboard, focus, input, forms, animation and transition families. Use segmented selectors such as on:animation:end for native events and on="custom:name" for a custom event.
-An Event can capture a Part argument or iteration index during composition and read native properties when the event occurs. Typed outgoing arguments use :name:type. Bindings support numeric path segments, quoted keys and optional traversal. Part connectors and Events can build nested objects and arrays, omit absent optional members and preserve explicit nulls. A failed required read prevents dispatch of the entire argument set.
-Each thumbnail button can capture its own index ix from the surrounding iterator and invoke the same Action.
+*a pointer-tracking component with all interaction and behavior specified inline*
 
 <hson:event
   on:click
   :index:num=^{ix}
   {host:SELECT_PHOTO}
 >
-Native listener options include once, capture, passive, preventDefault, stopProp and stopImmediateProp. Document or Window placement keeps the originating subject responsible for the listener's lifetime.
+ Document or Window placement keeps the originating subject responsible for the listener's lifetime.
 debounce="250" dispatches after a quiet interval. throttle="16" dispatches on the leading occurrence. Timing belongs to each attachment. Native cancellation and propagation controls still apply during the occurrence, and disposal cancels pending work.
 Form Events can extract selected fields through formdata:get, formdata:getAll and formdata:has. Native aliases let an Event read related browser objects through a checked interface. Hosted Actions receive captured Data. Access to native objects such as a selected File stays with supported immediate browser-local execution.
 The braced destination names a registered {local:NAME} or {host:NAME} Action. Authored outcomes can invoke local Actions at pend, ok, fail and unk, with access to the applicable arguments, result and settlement information. unk means the client could not establish the outcome of a hosted invocation.
